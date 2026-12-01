@@ -1,12 +1,18 @@
 #!/usr/bin/env bun
 /**
- * Deterministic final-report check for the `/flow-coder` wrapper: compares the
- * code agent's `skills_read` / `skills_read_late` with every path its edit-set
- * entries were required to read (per-entry `skill_docs`, plus the design rule
- * paths when any entry edits a UI file), and emits one small JSON verdict.
+ * Deterministic final-report check for the `/flow-coder` wrapper: works out
+ * which of the paths the edit-set entries were required to read (per-entry
+ * `skill_docs`, plus the design guidance when any entry edits a UI file) the
+ * code agent really read, and whether before or after its first edit / flow's
+ * follow-up, and emits one small JSON verdict.
+ *
+ * Evidence: the agent's own subagent transcript (found from the artifact path
+ * and the edit-set file's mtime, or given with `--transcript`). Without a
+ * usable transcript it falls back to the agent's self-reported `skills_read` /
+ * `skills_read_late` and names why in `evidenceSkip`.
  *
  * Usage:
- *   flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--design <path>]...
+ *   flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--design <path>]... [--transcript <path>]...
  *
  * Prints one JSON line (a `SkillsCheck`) on stdout and exits 0. The wrapper
  * sends at most one continuation when `needsContinuation` is true; step 5 of
@@ -25,12 +31,22 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { isUiFile } from "./flow-ui-validate";
+import {
+  collectEvidence,
+  type TranscriptEvidence,
+} from "./lib/coder-transcript";
 
 export const DESIGN_GAP_TITLE =
   "UI edits skipped required design guidance — layout, spacing and keyboard access were not checked against it";
+export const DESIGN_LATE_TITLE =
+  "UI edits were checked against design guidance only after they were made — layout, spacing and keyboard access";
+export const EVIDENCE_UNREADABLE_TITLE =
+  "The design-guidance check could not read the coding agent's log — Claude Code's log format may have changed";
 
 const GAP_PREFIX = "UI edits skipped required design guidance — ";
 const GAP_SUFFIX = " not checked against it";
+const LATE_PREFIX =
+  "UI edits were checked against design guidance only after they were made — ";
 const SINGULAR_CLAUSES = new Set([
   "layout",
   "keyboard and screen-reader access",
@@ -49,16 +65,32 @@ function gapClause(p: string): string {
   }
 }
 
+function clauseList(paths: string[]): string[] {
+  return [...new Set(paths.map(gapClause))];
+}
+
+function joinClauses(clauses: string[]): string {
+  return clauses.length > 1
+    ? `${clauses.slice(0, -1).join(", ")} and ${clauses[clauses.length - 1]}`
+    : clauses[0];
+}
+
 function gapTitle(missingDesign: string[]): string {
-  const clauses = [...new Set(missingDesign.map(gapClause))];
+  const clauses = clauseList(missingDesign);
   if (clauses.length >= 4) return DESIGN_GAP_TITLE;
-  const list =
-    clauses.length > 1
-      ? `${clauses.slice(0, -1).join(", ")} and ${clauses[clauses.length - 1]}`
-      : clauses[0];
   const verb =
     clauses.length === 1 && SINGULAR_CLAUSES.has(clauses[0]) ? "was" : "were";
-  return `${GAP_PREFIX}${list} ${verb}${GAP_SUFFIX}`;
+  return `${GAP_PREFIX}${joinClauses(clauses)} ${verb}${GAP_SUFFIX}`;
+}
+
+function lateTitle(lateDesign: string[]): string {
+  const clauses = clauseList(lateDesign);
+  if (clauses.length >= 4) return DESIGN_LATE_TITLE;
+  return `${LATE_PREFIX}${joinClauses(clauses)}`;
+}
+
+function isDesignDoc(p: string): boolean {
+  return p.split(path.sep).join("/").includes("/flow-ui-ux/");
 }
 
 function anchorPath(p: string): string {
@@ -77,10 +109,16 @@ export type SkillsCheck = {
   missingDesign: string[];
   untrackedTitle: string | null;
   untrackedBody: string | null;
+  evidence: "transcript" | "self-report";
+  evidenceSkip: string | null;
+  /** Required paths the agent's record claims but its transcript never Read. */
+  unverified: string[];
+  /** null without transcript evidence. */
+  artifactWriteRefused: boolean | null;
 };
 
 const USAGE =
-  "usage: flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--design <path>]...";
+  "usage: flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--design <path>]... [--transcript <path>]...";
 
 function strings(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -118,10 +156,18 @@ function shortLabel(p: string): string {
   return path.join(path.basename(path.dirname(p)), path.basename(p));
 }
 
+const shortForm = (title: string, detail: string, anchor: string) =>
+  `**Short form:** [V:2|C:Small|R:Low] ${title} — ${detail} [anchor: ${anchorPath(anchor)}]`;
+
 export function checkSkillsRead(
   artifact: unknown,
   editSet: unknown,
   design: string[],
+  opts: {
+    evidence?: TranscriptEvidence | null;
+    evidenceSkip?: string | null;
+    transcripts?: string[];
+  } = {},
 ): SkillsCheck {
   const art =
     typeof artifact === "object" && artifact !== null
@@ -131,26 +177,74 @@ export function checkSkillsRead(
     (e): e is Record<string, unknown> => typeof e === "object" && e !== null,
   );
 
-  const touchesUi = entries.some(
+  const uiEntries = entries.filter(
     (e) => typeof e.file === "string" && isUiFile(e.file),
   );
-  const designRequired = touchesUi ? dedupe(design) : [];
+  const designRequired =
+    uiEntries.length > 0
+      ? dedupe([
+          ...design,
+          ...uiEntries
+            .flatMap((e) => strings(e.skill_docs))
+            .filter(isDesignDoc),
+        ])
+      : [];
   const required = dedupe([
     ...entries.flatMap((e) => strings(e.skill_docs)),
     ...designRequired,
   ]);
 
-  const read = strings(art.skills_read);
-  const isRead = matcher(read);
-  const isLate = matcher(strings(art.skills_read_late));
-
-  const missing = required.filter((p) => !isRead(p));
-  const late = required.filter((p) => isLate(p));
+  const claimed = strings(art.skills_read);
+  const ev = opts.evidence ?? null;
+  let read = claimed;
+  let missing: string[];
+  let late: string[];
+  let unverified: string[] = [];
+  if (ev) {
+    read = ev.reads.map((r) => r.path);
+    const isRead = matcher(read);
+    missing = required.filter((p) => !isRead(p));
+    late = required.filter((p) => {
+      const same = matcher([p]);
+      const rs = ev.reads.filter((r) => same(r.path));
+      return rs.length > 0 && rs.every((r) => r.afterEdit || r.afterFollowUp);
+    });
+    const isClaimed = matcher(claimed);
+    unverified = missing.filter((p) => isClaimed(p));
+  } else {
+    const isRead = matcher(claimed);
+    const isLate = matcher(strings(art.skills_read_late));
+    missing = required.filter((p) => !isRead(p));
+    late = required.filter((p) => isLate(p));
+  }
   const isMissing = matcher(missing);
   const missingDesign = designRequired.filter((p) => isMissing(p));
+  const isLateP = matcher(late);
+  const lateDesign = designRequired.filter((p) => isLateP(p));
 
-  const gap = missingDesign.length > 0;
-  const title = gap ? gapTitle(missingDesign) : null;
+  let title: string | null = null;
+  let body: string | null = null;
+  if (missingDesign.length > 0) {
+    title = gapTitle(missingDesign);
+    const detail = [
+      `skipped: ${missingDesign.map(shortLabel).join(", ")}`,
+      ...(lateDesign.length > 0
+        ? [`read late: ${lateDesign.map(shortLabel).join(", ")}`]
+        : []),
+    ].join("; ");
+    body = shortForm(title, detail, missingDesign[0]);
+  } else if (lateDesign.length > 0) {
+    title = lateTitle(lateDesign);
+    body = shortForm(
+      title,
+      `read late: ${lateDesign.map(shortLabel).join(", ")}`,
+      lateDesign[0],
+    );
+  } else if (opts.evidenceSkip === "transcript-unrecognized") {
+    title = EVIDENCE_UNREADABLE_TITLE;
+    const log = opts.transcripts?.[0] ?? required[0] ?? "~/.claude/projects";
+    body = shortForm(title, `log: ${shortLabel(log)}`, log);
+  }
   return {
     required,
     read,
@@ -159,9 +253,11 @@ export function checkSkillsRead(
     needsContinuation: missing.length > 0 || late.length > 0,
     missingDesign,
     untrackedTitle: title,
-    untrackedBody: gap
-      ? `**Short form:** [V:2|C:Small|R:Low] ${title} — skipped: ${missingDesign.map(shortLabel).join(", ")} [anchor: ${anchorPath(missingDesign[0])}]`
-      : null,
+    untrackedBody: body,
+    evidence: ev ? "transcript" : "self-report",
+    evidenceSkip: ev ? null : (opts.evidenceSkip ?? null),
+    unverified,
+    artifactWriteRefused: ev ? ev.artifactWriteRefused : null,
   };
 }
 
@@ -170,10 +266,11 @@ type Args = {
   editSetFile?: string;
   editSet?: string;
   design: string[];
+  transcripts: string[];
 };
 
 function parseArgs(argv: string[]): Args | string {
-  const args: Args = { design: [] };
+  const args: Args = { design: [], transcripts: [] };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
@@ -181,13 +278,15 @@ function parseArgs(argv: string[]): Args | string {
       flag !== "--artifact" &&
       flag !== "--edit-set-file" &&
       flag !== "--edit-set" &&
-      flag !== "--design"
+      flag !== "--design" &&
+      flag !== "--transcript"
     ) {
       return `unknown argument '${flag}'`;
     }
     if (value === undefined) return `${flag} needs a value`;
     i++;
     if (flag === "--design") args.design.push(value);
+    else if (flag === "--transcript") args.transcripts.push(value);
     else if (flag === "--artifact") args.artifact = value;
     else if (flag === "--edit-set-file") args.editSetFile = value;
     else args.editSet = value;
@@ -213,6 +312,7 @@ export function run(
     stdout: (s) => console.log(s),
     stderr: (s) => console.error(s),
   },
+  opts: { projectsRoot?: string } = {},
 ): number {
   const args = parseArgs(argv);
   if (typeof args === "string") {
@@ -229,7 +329,23 @@ export function run(
     const editSet = parseJson(editSetText, "edit-set");
     if (!Array.isArray(editSet))
       throw new Error("edit-set must be a JSON array");
-    io.stdout(JSON.stringify(checkSkillsRead(artifact, editSet, args.design)));
+    const collected = collectEvidence({
+      artifactPath: args.artifact as string,
+      transcripts: args.transcripts,
+      notBeforeMs: args.editSetFile
+        ? fs.statSync(args.editSetFile).mtimeMs
+        : Date.now() - 60 * 60 * 1000,
+      editFiles: editSet.flatMap((e) =>
+        typeof e?.file === "string" ? [e.file] : [],
+      ),
+      sessionId: process.env.CLAUDE_CODE_SESSION_ID || undefined,
+      projectsRoot: opts.projectsRoot,
+    });
+    io.stdout(
+      JSON.stringify(
+        checkSkillsRead(artifact, editSet, args.design, collected),
+      ),
+    );
     return 0;
   } catch (e) {
     io.stderr(`flow-coder-skills-check: ${(e as Error).message}`);

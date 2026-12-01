@@ -50,7 +50,7 @@ task's interface spec (files / signatures / exported symbols / call-site
 edits, or the change-type surgical form) copied from an approved plan's
 Contract block — `acceptance` — a runnable per-edit check — and
 `skill_docs` — absolute skill/reference paths the subagent Reads before
-that entry's first edit and records in the artifact's `skills_read`. Today
+any entry's first edit (up front) and records in the artifact's `skills_read`. Today
 `/flow-new-feature` step 5's plan-contract path and `/flow-verify`'s UI fix
 rounds compose them (both pass the UI rule paths as per-entry
 `skill_docs`; the Layout Intent rides `DESIGN_CONTEXT`); `/flow-refactoring`
@@ -321,19 +321,33 @@ partial`, or an `Agent stalled` failure, send exactly one `SendMessage`
    dropped guidance). On `.needsContinuation ==
    true`, load `SendMessage` and send exactly ONE continuation to the same
    agent: "Your artifact's skills_read is missing these required paths:
-   <missing>, and these were read only after the edits they govern: <late>.
-   Do not restart. Read each now with the Read tool, one file per call.
-   Recheck every edit to a file whose entry listed that path; fix any edit
-   that does not conform, re-run `flow-pre-commit --json`, record any
-   deviation you cannot fix in anti_patterns_found, add each path to
-   skills_read and remove each rechecked path from skills_read_late, write
-   status complete as your final artifact write, then return your
-   both-sides summary." Wait for the next completion notification, re-run
-   the completeness check and the skills check once, and name any residual
-   missing/late in the one-line confirmation. Cap: one skills continuation
+   <missing>, and these were first read only after the first edit: <late>.
+   Do not restart. Read each now whole with the Read tool, one file per
+   call. Recheck every edit to a file whose entry listed that path; fix any
+   edit that does not conform, re-run `flow-pre-commit --json`, add each
+   path to skills_read, record any deviation you cannot fix as a new
+   anti_patterns_found entry, and keep every existing entry. Update the
+   artifact with the Edit tool (status complete as your final write), and
+   hand back only after that write's result shows success — never in the
+   same message; if the write is refused, say so in your summary." Wait for
+   the next completion notification, re-run the completeness check and the
+   skills check once, and name any residual missing/late in the one-line
+   confirmation. Cap: one skills continuation
    per spawn, sent after any partial-result continuation has resolved; a
    refused or failed `SendMessage` falls through to reporting the residual
    (never escalates).
+
+   **Reporting the check result (every skills-check run, with or without a
+   follow-up; use the last run).** When `.artifactWriteRefused == true` or
+   `.unverified` is non-empty, the confirmation and the forwarded summary
+   lead with "the agent's reply is not reflected in its record" plus which
+   (refused record write / claimed-unread paths). When `.evidence ==
+   "self-report"`, say so in plain words by `.evidenceSkip`:
+   `transcript-not-found` -> "the coding agent's activity log could not be
+   found, so this was checked against its own report only";
+   `transcript-unrecognized` -> "the coding agent's activity log could not
+   be read (a likely Claude Code format change), so this was checked against
+   its own report only".
 
 ## Spawn prompt template
 

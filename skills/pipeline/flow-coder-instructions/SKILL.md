@@ -54,7 +54,10 @@ placeholder `verify_status`/`summary` strings. This guarantees an
 interruption at any point still leaves a consumable artifact. After every
 edit-set entry is processed (applied, rejected-alternatives / anti-patterns
 recorded), refresh that entry's disposition in the artifact with a short,
-targeted `Edit` — never a full rewrite of the file. `status` moves to
+targeted `Edit` — never a full rewrite of the file. Write and refresh the
+artifact only with the `Write` and `Edit` tools, never a Bash heredoc or
+script. Record edits are append-only: never delete or rewrite an existing
+`anti_patterns_found`, `skills_read` or `skills_read_late` entry. `status` moves to
 `"complete"` only once every entry has been attempted and `verify_status`
 is `"pass"`; otherwise it stays `"partial"`. Writing `status: "complete"`
 is your final artifact write — record `skills_read`, `skills_read_late`,
@@ -93,6 +96,18 @@ Before drafting any edit, load the inputs:
   apply the best conforming approximation and record the deviation in
   `anti_patterns_found`, same discipline as the foundation/spec sentence
   above.
+- **Skill-docs pre-check.** Before the first edit of ANY entry, Read
+  every distinct `skill_docs` path across all entries with the Read tool,
+  whole file, one file per call — never `cat`, `sed`, `head`, or
+  `>/dev/null`: piped or ranged output is truncated or discarded, and a
+  discarded read is not a read. No exemption however small the edit: never
+  decide a doc does not apply to an entry. The wrapper checks your Read
+  calls and their order in your own transcript. Add each path to
+  `skills_read` with a targeted artifact `Edit` at once, and apply the
+  docs while writing. A path that cannot be read goes to
+  `anti_patterns_found`, never silently skipped. There is no self-critique
+  pass: rendered judgment happens in verify's probe and smell-repair
+  round, not here.
 - For each edit-set entry, read the named file enough times to understand
   the surrounding context (typically ±20 lines around the area the intent
   describes). These reads stay in your context — they are read-only
@@ -113,20 +128,12 @@ You are in **fix-now mode** — you MUST attempt the edits. Specifically:
 For each entry in the edit-set:
 
 1. Open the named file at the location the intent describes.
-2. **Skill-docs pre-check (entries with skill_docs).** Before the entry's
-   first edit, Read each `skill_docs` path not already in `skills_read`
-   with the Read tool, one file per call, in full — never `cat`, `sed`,
-   `head`, or `>/dev/null`: piped or ranged output is truncated or
-   discarded, and a discarded read is not a read. Add each path to
-   `skills_read` with a targeted artifact `Edit` at once, and apply the
-   docs while writing. A path that cannot be read goes to
-   `anti_patterns_found`, never silently skipped. A doc read only AFTER
-   edits it governs already landed is ALSO added to `skills_read_late`
-   (the wrapper re-prompts on it) and obliges rechecking those edits
-   against it, recording any unfixable deviation in `anti_patterns_found`;
-   remove the path from `skills_read_late` only once that recheck is done.
-   There is no self-critique pass: rendered judgment happens in verify's
-   probe and smell-repair round, not here.
+2. **Late-read rule (entries with skill_docs).** The pre-check in step 1
+   already read every doc; a doc first Read only AFTER your first edit of
+   ANY entry is ALSO added to `skills_read_late` (the wrapper re-prompts on
+   it) and obliges rechecking those edits against it, recording any
+   unfixable deviation as a new `anti_patterns_found` entry. Keep the
+   `skills_read_late` entry: the record is append-only.
 3. **Contract pre-check (entries with a `contract` field).** The
    contract is a strong prior, not a straitjacket — honor it via a
    MECHANICAL PRE-CHECK, not a judgment call: check the contract's named
@@ -141,7 +148,8 @@ For each entry in the edit-set:
    Entries without a `contract` field skip this pre-check; either way,
    the defensible-assumption fallback still governs genuinely
    unspecified gaps.
-4. Make the `Edit` / `Write` tool call. Match the project's conventions
+4. Make every code edit with the `Edit` or `Write` tool, never a Bash
+   script. Match the project's conventions
    (commit-body style, comment policy, formatter preferences from
    `AGENTS.md`).
 5. `acceptance` is task-grained, not per-edit-grained: a task naming
@@ -285,7 +293,7 @@ The artifact MUST conform to this JSON schema:
     }
   ],
   "skills_read": ["<absolute path of each skill_docs file actually Read with the Read tool; optional>"],
-  "skills_read_late": ["<absolute path read only after edits it governs had landed; optional>"],
+  "skills_read_late": ["<absolute path first read after your first edit of any entry; optional>"],
   "summary": "<3–5 sentence both-sides return summary; see step 5>"
 }
 ```
@@ -315,6 +323,11 @@ sentences max) that surfaces **both sides** of what you learned:
   `anti_patterns_found` — what was tried and rolled back, or what
   surrounding anti-pattern the next session should pay attention to. A
   summary that names only positive findings fails the contract.
+
+Never issue your final reply or hand-back in the same message as an
+artifact write: send the write, wait for its result, then hand back. If an
+artifact write was refused or failed, your summary says so and describes
+what the artifact records, not what you meant to write.
 
 Do not paste the artifact JSON or per-edit diffs back — the wrapper only
 forwards your summary, and the artifact on disk is the durable record.

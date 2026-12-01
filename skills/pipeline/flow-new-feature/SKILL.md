@@ -563,7 +563,7 @@ Decide whether to delegate edits to `/flow-coder` based on the **hybrid threshol
    `/flow-coder` treats a bare triple exactly as today.
 
    Any entry may also carry `skill_docs: string[]` — absolute paths the
-   implementer must Read before that entry's first edit, resolved from the
+   implementer must Read up front, before any entry's first edit, resolved from the
    task's `Skill:` tag with `flow-module-status --skill-path <skill>` (a
    non-zero exit is a named skip in the step-5 summary, never a failure).
 
@@ -683,7 +683,7 @@ writes the structured artifact at
    `.untrackedTitle` is non-null, run
    `flow-untracked add --source coder --title "<untrackedTitle>" --body "<untrackedBody>"`;
    any other residual `missing`/`late` path is noted in the step-5 summary
-   only, never the owner's untracked list.
+   only (a late design read already reaches the list via `untrackedTitle`).
 
 On a missing/invalid artifact, or one with `verify_status != "pass"`,
 surface the failure to the caller — the supervisor escalates

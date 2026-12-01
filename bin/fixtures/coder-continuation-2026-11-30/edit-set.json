@@ -1,0 +1,33 @@
+[
+  {
+    "file": "src/lib/components/Report.svelte",
+    "intent": "Remove the legacy paragraph from the report component.",
+    "expected_outcome": "The component renders without the legacy paragraph.",
+    "skill_docs": [
+      "/home/u/.flow/skills/flow-svelte/SKILL.md",
+      "/home/u/.flow/skills/flow-ui-ux/SKILL.md",
+      "/home/u/.flow/skills/flow-ui-ux/references/layout.md",
+      "/home/u/.flow/skills/flow-ui-ux/references/visual-design.md",
+      "/home/u/.flow/skills/flow-ui-ux/references/accessibility.md",
+      "/home/u/.flow/skills/flow-tailwind-shadcn/SKILL.md"
+    ]
+  },
+  {
+    "file": "src/lib/components/Report.svelte.test.ts",
+    "intent": "Update the component test for the removed paragraph.",
+    "expected_outcome": "The component test passes.",
+    "skill_docs": [
+      "/home/u/.flow/skills/flow-testing/SKILL.md",
+      "/home/u/.flow/skills/flow-testing-svelte/SKILL.md"
+    ]
+  },
+  {
+    "file": "src/lib/report-format.test.ts",
+    "intent": "Update the formatter test for the removed paragraph.",
+    "expected_outcome": "The formatter test passes.",
+    "skill_docs": [
+      "/home/u/.flow/skills/flow-testing/SKILL.md",
+      "/home/u/.flow/skills/flow-testing-svelte/SKILL.md"
+    ]
+  }
+]

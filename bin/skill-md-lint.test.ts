@@ -13202,6 +13202,11 @@ describe("coder design-reading enforcement (#981)", () => {
     expect(block).toContain("SendMessage");
     expect(block).toContain("exactly ONE continuation");
     expect(block).toContain("one skills continuation");
+    expect(block).toContain("artifactWriteRefused");
+    expect(block).toContain("evidenceSkip");
+    expect(block).not.toContain(
+      "remove each rechecked path from skills_read_late",
+    );
     expect(coder).not.toContain("falling back to a bounded Monitor");
   });
 
@@ -13217,6 +13222,14 @@ describe("coder design-reading enforcement (#981)", () => {
     expect(instructions).toContain("Read tool");
     expect(instructions).toContain("skills_read_late");
     expect(instructions).toContain("final artifact write");
+    const flat = instructions.replace(/\s+/g, " ");
+    expect(flat).toContain("Before the first edit of ANY entry");
+    expect(flat).toContain("No exemption however small the edit");
+    expect(flat).toContain("append-only");
+    expect(flat).toContain("never a Bash heredoc or script");
+    expect(flat).toContain(
+      "Never issue your final reply or hand-back in the same message as an artifact write",
+    );
   });
 
   it("flow-new-feature step 5 puts UI rule paths on skill_docs and registers via the helper", () => {
