@@ -321,7 +321,7 @@ partial`, or an `Agent stalled` failure, send exactly one `SendMessage`
    dropped guidance). On `.needsContinuation ==
    true`, load `SendMessage` and send exactly ONE continuation to the same
    agent: "Your artifact's skills_read is missing these required paths:
-   <missing>, and these were read only after the edits they govern: <late>.
+   <missing>, and these were first read only after the first edit: <late>.
    Do not restart. Read each now whole with the Read tool, one file per
    call. Recheck every edit to a file whose entry listed that path; fix any
    edit that does not conform, re-run `flow-pre-commit --json`, add each
@@ -332,14 +332,22 @@ partial`, or an `Agent stalled` failure, send exactly one `SendMessage`
    same message; if the write is refused, say so in your summary." Wait for
    the next completion notification, re-run the completeness check and the
    skills check once, and name any residual missing/late in the one-line
-   confirmation. When `.artifactWriteRefused == true` or `.unverified` is
-   non-empty, the confirmation and the forwarded summary lead with "the
-   agent's reply is not reflected in its record" plus which (refused record
-   write / claimed-unread paths); when `.evidence == "self-report"`, name
-   `.evidenceSkip` ("checked against self-report only"). Cap: one skills continuation
+   confirmation. Cap: one skills continuation
    per spawn, sent after any partial-result continuation has resolved; a
    refused or failed `SendMessage` falls through to reporting the residual
    (never escalates).
+
+   **Reporting the check result (every skills-check run, with or without a
+   follow-up; use the last run).** When `.artifactWriteRefused == true` or
+   `.unverified` is non-empty, the confirmation and the forwarded summary
+   lead with "the agent's reply is not reflected in its record" plus which
+   (refused record write / claimed-unread paths). When `.evidence ==
+   "self-report"`, say so in plain words by `.evidenceSkip`:
+   `transcript-not-found` -> "the coding agent's activity log could not be
+   found, so this was checked against its own report only";
+   `transcript-unrecognized` -> "the coding agent's activity log could not
+   be read (a likely Claude Code format change), so this was checked against
+   its own report only".
 
 ## Spawn prompt template
 

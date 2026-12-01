@@ -283,6 +283,22 @@ describe("checkSkillsRead with transcript evidence", () => {
     );
   });
 
+  it("lists both the skipped and the late guides in one note", () => {
+    const ev = evidenceOf(
+      readAll()
+        .filter((r) => r.path !== DESIGN[2])
+        .map((r) => (r.path === DESIGN[1] ? { ...r, afterEdit: true } : r)),
+    );
+    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, DESIGN, {
+      evidence: ev,
+    });
+    expect(r.missingDesign).toEqual([DESIGN[2]]);
+    expect(r.late).toEqual([DESIGN[1]]);
+    const body = r.untrackedBody as string;
+    expect(body).toContain("skipped:");
+    expect(body).toContain("read late:");
+  });
+
   it("derives the design set from flow-ui-ux skill_docs on UI entries", () => {
     const editSet = [
       {
@@ -335,13 +351,19 @@ describe("flow-coder-skills-check CLI", () => {
   );
   fs.writeFileSync(editSetPath, JSON.stringify(uiEditSet));
 
-  const cli = (args: string[]) => {
+  const emptyRoot = path.join(tmp, "empty-projects");
+  fs.mkdirSync(emptyRoot, { recursive: true });
+  const cli = (args: string[], projectsRoot = emptyRoot) => {
     const out: string[] = [];
     const err: string[] = [];
-    const status = run(args, {
-      stdout: (x) => out.push(x),
-      stderr: (x) => err.push(x),
-    });
+    const status = run(
+      args,
+      {
+        stdout: (x) => out.push(x),
+        stderr: (x) => err.push(x),
+      },
+      { projectsRoot },
+    );
     return { status, stdout: out.join(""), stderr: err.join("") };
   };
 
@@ -349,13 +371,87 @@ describe("flow-coder-skills-check CLI", () => {
     const r = spawnSync(
       "bun",
       [SCRIPT, "--artifact", artifactPath, "--edit-set-file", editSetPath],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: { ...process.env, HOME: tmp } },
     );
     expect(r.status).toBe(0);
     const out = JSON.parse(r.stdout.trim());
     expect(out.needsContinuation).toBe(false);
     expect(out.evidence).toBe("self-report");
     expect(out.evidenceSkip).toBe("transcript-not-found");
+  });
+
+  it("discovers the coder transcript without --transcript and judges lateness from it", () => {
+    const root = path.join(tmp, "projects");
+    const dir = path.join(root, "p", "sess", "subagents");
+    fs.mkdirSync(dir, { recursive: true });
+    const ts = new Date(Date.now() + 1000).toISOString();
+    const doc = TESTING_DOCS[0];
+    const file = uiEditSet[0].file;
+    const entries = [
+      {
+        type: "user",
+        timestamp: ts,
+        promptId: "p1",
+        cwd: tmp,
+        message: { content: `write ${artifactPath}` },
+      },
+      {
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "w1",
+              name: "Bash",
+              input: { command: `python -c "open('${file}','w').write('x')"` },
+            },
+          ],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          content: [{ type: "tool_result", tool_use_id: "w1", content: "ok" }],
+        },
+      },
+      {
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "r1",
+              name: "Read",
+              input: { file_path: doc },
+            },
+          ],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          content: [{ type: "tool_result", tool_use_id: "r1", content: "ok" }],
+        },
+      },
+    ];
+    fs.writeFileSync(
+      path.join(dir, "agent-x.jsonl"),
+      `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`,
+    );
+    const prev = process.env.CLAUDE_CODE_SESSION_ID;
+    process.env.CLAUDE_CODE_SESSION_ID = "sess";
+    try {
+      const r = cli(
+        ["--artifact", artifactPath, "--edit-set-file", editSetPath],
+        root,
+      );
+      const out = JSON.parse(r.stdout);
+      expect(out.evidence).toBe("transcript");
+      expect(out.late).toContain(doc);
+    } finally {
+      if (prev === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+      else process.env.CLAUDE_CODE_SESSION_ID = prev;
+    }
   });
 
   it("falls back to self-report for a missing or unrecognized --transcript", () => {

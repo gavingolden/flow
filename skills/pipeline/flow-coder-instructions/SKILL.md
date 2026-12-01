@@ -129,8 +129,8 @@ For each entry in the edit-set:
 
 1. Open the named file at the location the intent describes.
 2. **Late-read rule (entries with skill_docs).** The pre-check in step 1
-   already read every doc; a doc first Read only AFTER edits it governs
-   landed is ALSO added to `skills_read_late` (the wrapper re-prompts on
+   already read every doc; a doc first Read only AFTER your first edit of
+   ANY entry is ALSO added to `skills_read_late` (the wrapper re-prompts on
    it) and obliges rechecking those edits against it, recording any
    unfixable deviation as a new `anti_patterns_found` entry. Keep the
    `skills_read_late` entry: the record is append-only.
@@ -293,7 +293,7 @@ The artifact MUST conform to this JSON schema:
     }
   ],
   "skills_read": ["<absolute path of each skill_docs file actually Read with the Read tool; optional>"],
-  "skills_read_late": ["<absolute path read only after edits it governs had landed; optional>"],
+  "skills_read_late": ["<absolute path first read after your first edit of any entry; optional>"],
   "summary": "<3–5 sentence both-sides return summary; see step 5>"
 }
 ```

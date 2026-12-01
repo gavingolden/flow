@@ -341,6 +341,31 @@ describe("readTranscriptEvidence artifact refusal", () => {
     expect(ev.artifactWriteRefused).toBe(false);
   });
 
+  it("clears a refused Bash artifact write after a later successful Bash write", () => {
+    const ev = readTranscriptEvidence(
+      log(
+        call(
+          "Bash",
+          { command: `echo > ${rel}` },
+          { error: true, extra: reject },
+        ),
+        call("Bash", { command: `printf x | tee ${rel}` }),
+      ),
+      ART,
+    );
+    expect(ev.artifactWriteRefused).toBe(false);
+  });
+
+  it("does not count a refused non-write Bash call that only names the artifact", () => {
+    const ev = readTranscriptEvidence(
+      log(
+        call("Bash", { command: `rm ${rel}` }, { error: true, extra: reject }),
+      ),
+      ART,
+    );
+    expect(ev.artifactWriteRefused).toBe(false);
+  });
+
   it("is false when nothing targeted the artifact", () => {
     expect(
       readTranscriptEvidence(
@@ -386,6 +411,15 @@ describe("mergeEvidence", () => {
     ]);
     expect(merged.artifactWriteRefused).toBe(false);
     expect(merged.recognized).toBe(true);
+  });
+
+  it("stays late when each transcript is late through a different flag", () => {
+    const merged = mergeEvidence([
+      ev([{ path: "/a", afterEdit: true, afterFollowUp: false }], false),
+      ev([{ path: "/a", afterEdit: false, afterFollowUp: true }], false),
+    ]);
+    const [r] = merged.reads;
+    expect(r.afterEdit || r.afterFollowUp).toBe(true);
   });
 
   it("returns an unrecognized empty evidence for an empty list", () => {

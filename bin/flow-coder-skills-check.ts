@@ -226,11 +226,13 @@ export function checkSkillsRead(
   let body: string | null = null;
   if (missingDesign.length > 0) {
     title = gapTitle(missingDesign);
-    body = shortForm(
-      title,
+    const detail = [
       `skipped: ${missingDesign.map(shortLabel).join(", ")}`,
-      missingDesign[0],
-    );
+      ...(lateDesign.length > 0
+        ? [`read late: ${lateDesign.map(shortLabel).join(", ")}`]
+        : []),
+    ].join("; ");
+    body = shortForm(title, detail, missingDesign[0]);
   } else if (lateDesign.length > 0) {
     title = lateTitle(lateDesign);
     body = shortForm(
@@ -310,6 +312,7 @@ export function run(
     stdout: (s) => console.log(s),
     stderr: (s) => console.error(s),
   },
+  opts: { projectsRoot?: string } = {},
 ): number {
   const args = parseArgs(argv);
   if (typeof args === "string") {
@@ -336,6 +339,7 @@ export function run(
         typeof e?.file === "string" ? [e.file] : [],
       ),
       sessionId: process.env.CLAUDE_CODE_SESSION_ID || undefined,
+      projectsRoot: opts.projectsRoot,
     });
     io.stdout(
       JSON.stringify(

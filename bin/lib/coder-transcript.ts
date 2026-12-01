@@ -216,14 +216,16 @@ export function readTranscriptEvidence(
     });
   }
 
-  const artifactCalls = calls.filter((c) => targetsArtifact(c, artifactPath));
+  const artifactWrites = calls.filter(
+    (c) =>
+      targetsArtifact(c, artifactPath) &&
+      (c.name !== "Bash" || bashEdits(c, artifactForms(artifactPath, c.cwd))),
+  );
   const lastRejected = Math.max(
     -1,
-    ...artifactCalls.filter((c) => outcome(c)?.rejected).map((c) => c.idx),
+    ...artifactWrites.filter((c) => outcome(c)?.rejected).map((c) => c.idx),
   );
-  const laterWrite = artifactCalls.some(
-    (c) => EDIT_TOOLS.has(c.name) && ok(c) && c.idx > lastRejected,
-  );
+  const laterWrite = artifactWrites.some((c) => ok(c) && c.idx > lastRejected);
   return {
     recognized: calls.length > 0,
     reads,
@@ -237,20 +239,13 @@ export function readTranscriptEvidence(
  * from the last list entry, so callers pass the list in start-time order.
  */
 export function mergeEvidence(list: TranscriptEvidence[]): TranscriptEvidence {
+  const isLate = (x: TranscriptEvidence["reads"][number]) =>
+    x.afterEdit || x.afterFollowUp;
   const byPath = new Map<string, TranscriptEvidence["reads"][number]>();
   for (const ev of list) {
     for (const r of ev.reads) {
       const prev = byPath.get(r.path);
-      byPath.set(
-        r.path,
-        prev
-          ? {
-              path: r.path,
-              afterEdit: prev.afterEdit && r.afterEdit,
-              afterFollowUp: prev.afterFollowUp && r.afterFollowUp,
-            }
-          : r,
-      );
+      byPath.set(r.path, !prev || (isLate(prev) && !isLate(r)) ? r : prev);
     }
   }
   return {
