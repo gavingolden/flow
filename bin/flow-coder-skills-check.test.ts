@@ -7,8 +7,11 @@ import { checkIssueBody } from "./lib/issue-body-rubric";
 import {
   checkSkillsRead,
   DESIGN_GAP_TITLE,
+  DESIGN_LATE_TITLE,
+  EVIDENCE_UNREADABLE_TITLE,
   run,
 } from "./flow-coder-skills-check";
+import type { TranscriptEvidence } from "./lib/coder-transcript";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "flow-coder-skills-check-"));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -89,8 +92,13 @@ describe("checkSkillsRead", () => {
     expect(r.late).toEqual([DESIGN[0]]);
     expect(r.missing).toEqual([]);
     expect(r.needsContinuation).toBe(true);
-    expect(r.untrackedTitle).toBeNull();
-    expect(r.untrackedBody).toBeNull();
+    expect(r.untrackedTitle).toBe(
+      "UI edits were checked against design guidance only after they were made — general UI rules",
+    );
+    expect(checkIssueBody(r.untrackedBody as string).misses).toEqual([]);
+    expect(r.untrackedBody).toContain("read late:");
+    expect(r.evidence).toBe("self-report");
+    expect(r.artifactWriteRefused).toBeNull();
   });
 
   it("reports nothing when every required path was read in time", () => {
@@ -170,6 +178,154 @@ describe("checkSkillsRead", () => {
   });
 });
 
+const FIXTURE = path.join(
+  __dirname,
+  "fixtures",
+  "coder-continuation-2026-11-30",
+);
+const REPLAY_ARTIFACT =
+  "bin/fixtures/coder-continuation-2026-11-30/artifact.json";
+
+function evidenceOf(
+  reads: Partial<TranscriptEvidence["reads"][number]>[],
+  refused = false,
+): TranscriptEvidence {
+  return {
+    recognized: true,
+    reads: reads.map((r) => ({
+      path: "",
+      afterEdit: false,
+      afterFollowUp: false,
+      ...r,
+    })),
+    artifactWriteRefused: refused,
+  };
+}
+
+describe("checkSkillsRead with transcript evidence", () => {
+  const readAll = (over: Partial<TranscriptEvidence["reads"][number]> = {}) =>
+    [...TESTING_DOCS, ...DESIGN].map((p) => ({ path: p, ...over }));
+
+  it("replays the 2026-11-30 run: six late guides, a refused record write, every guide named", () => {
+    const artifact = JSON.parse(
+      fs.readFileSync(path.join(FIXTURE, "artifact.json"), "utf8"),
+    );
+    const editSet = JSON.parse(
+      fs.readFileSync(path.join(FIXTURE, "edit-set.json"), "utf8"),
+    );
+    const out: string[] = [];
+    const status = run(
+      [
+        "--artifact",
+        REPLAY_ARTIFACT,
+        "--edit-set-file",
+        path.join(FIXTURE, "edit-set.json"),
+        "--transcript",
+        path.join(FIXTURE, "transcript.jsonl"),
+      ],
+      { stdout: (s) => out.push(s), stderr: () => {} },
+    );
+    expect(status).toBe(0);
+    const r = JSON.parse(out.join(""));
+    expect(r.evidence).toBe("transcript");
+    expect(r.missing).toEqual([]);
+    expect(r.late).toHaveLength(6);
+    expect(r.late).toEqual(editSet[0].skill_docs);
+    expect(r.artifactWriteRefused).toBe(true);
+    expect(r.needsContinuation).toBe(true);
+    expect(r.untrackedTitle).toBe(DESIGN_LATE_TITLE);
+    expect(checkIssueBody(r.untrackedBody).misses).toEqual([]);
+    // main's self-report verdict for the same inputs: six missing, nothing late.
+    const selfReport = checkSkillsRead(artifact, editSet, []);
+    expect(selfReport.missing).toHaveLength(6);
+    expect(selfReport.late).toEqual([]);
+  });
+
+  it("counts a claimed-but-never-read path as missing and unverified", () => {
+    const artifact = { skills_read: [...TESTING_DOCS, ...DESIGN] };
+    const ev = evidenceOf(readAll().filter((r) => r.path !== DESIGN[2]));
+    const r = checkSkillsRead(artifact, uiEditSet, DESIGN, { evidence: ev });
+    expect(r.missing).toEqual([DESIGN[2]]);
+    expect(r.unverified).toEqual([DESIGN[2]]);
+    expect(r.needsContinuation).toBe(true);
+    expect(r.untrackedTitle).toContain("spacing and visual hierarchy");
+  });
+
+  it("does not treat an up-front read the record omits as a gap", () => {
+    const ev = evidenceOf(readAll());
+    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, DESIGN, {
+      evidence: ev,
+    });
+    expect(r.missing).toEqual([]);
+    expect(r.late).toEqual([]);
+    expect(r.unverified).toEqual([]);
+    expect(r.needsContinuation).toBe(false);
+    expect(r.untrackedTitle).toBeNull();
+    expect(r.evidence).toBe("transcript");
+    expect(r.artifactWriteRefused).toBe(false);
+  });
+
+  it("marks reads after the first edit as late even when the record says up front", () => {
+    const ev = evidenceOf(
+      readAll().map((r) =>
+        r.path === DESIGN[1] ? { ...r, afterEdit: true } : r,
+      ),
+    );
+    const r = checkSkillsRead(
+      { skills_read: [...TESTING_DOCS, ...DESIGN] },
+      uiEditSet,
+      DESIGN,
+      { evidence: ev },
+    );
+    expect(r.late).toEqual([DESIGN[1]]);
+    expect(r.untrackedTitle).toBe(
+      "UI edits were checked against design guidance only after they were made — layout",
+    );
+  });
+
+  it("derives the design set from flow-ui-ux skill_docs on UI entries", () => {
+    const editSet = [
+      {
+        file: "src/lib/components/A.svelte",
+        skill_docs: [...TESTING_DOCS, DESIGN[0], DESIGN[1]],
+      },
+    ];
+    const r = checkSkillsRead({ skills_read: TESTING_DOCS }, editSet, []);
+    expect(r.missingDesign).toEqual([DESIGN[0], DESIGN[1]]);
+    expect(r.untrackedTitle).toContain("general UI rules and layout");
+  });
+
+  it("falls back to self-report with a named skip, and flags an unreadable log", () => {
+    const notFound = checkSkillsRead(
+      { skills_read: [...TESTING_DOCS, ...DESIGN] },
+      uiEditSet,
+      DESIGN,
+      {
+        evidence: null,
+        evidenceSkip: "transcript-not-found",
+      },
+    );
+    expect(notFound.evidence).toBe("self-report");
+    expect(notFound.evidenceSkip).toBe("transcript-not-found");
+    expect(notFound.untrackedTitle).toBeNull();
+    const unreadable = checkSkillsRead(
+      { skills_read: [...TESTING_DOCS, ...DESIGN] },
+      uiEditSet,
+      DESIGN,
+      {
+        evidence: null,
+        evidenceSkip: "transcript-unrecognized",
+        transcripts: ["/home/u/.claude/projects/p/s/subagents/agent-x.jsonl"],
+      },
+    );
+    expect(unreadable.untrackedTitle).toBe(EVIDENCE_UNREADABLE_TITLE);
+    expect(checkIssueBody(unreadable.untrackedBody as string).misses).toEqual(
+      [],
+    );
+    expect(unreadable.needsContinuation).toBe(false);
+  });
+});
+
 describe("flow-coder-skills-check CLI", () => {
   const artifactPath = path.join(tmp, "artifact.json");
   const editSetPath = path.join(tmp, "edit-set.json");
@@ -196,7 +352,24 @@ describe("flow-coder-skills-check CLI", () => {
       { encoding: "utf8" },
     );
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout.trim()).needsContinuation).toBe(false);
+    const out = JSON.parse(r.stdout.trim());
+    expect(out.needsContinuation).toBe(false);
+    expect(out.evidence).toBe("self-report");
+    expect(out.evidenceSkip).toBe("transcript-not-found");
+  });
+
+  it("falls back to self-report for a missing or unrecognized --transcript", () => {
+    const junk = path.join(tmp, "junk.jsonl");
+    fs.writeFileSync(junk, "not a transcript\n");
+    const base = ["--artifact", artifactPath, "--edit-set-file", editSetPath];
+    const missing = JSON.parse(
+      cli([...base, "--transcript", path.join(tmp, "nope.jsonl")]).stdout,
+    );
+    expect(missing.evidence).toBe("self-report");
+    expect(missing.evidenceSkip).toBe("transcript-not-found");
+    const unreadable = JSON.parse(cli([...base, "--transcript", junk]).stdout);
+    expect(unreadable.evidenceSkip).toBe("transcript-unrecognized");
+    expect(unreadable.untrackedTitle).toBe(EVIDENCE_UNREADABLE_TITLE);
   });
 
   it("prints one JSON verdict from --edit-set-file", () => {

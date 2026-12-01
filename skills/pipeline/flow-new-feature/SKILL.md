@@ -683,7 +683,7 @@ writes the structured artifact at
    `.untrackedTitle` is non-null, run
    `flow-untracked add --source coder --title "<untrackedTitle>" --body "<untrackedBody>"`;
    any other residual `missing`/`late` path is noted in the step-5 summary
-   only, never the owner's untracked list.
+   only (a late design read already reaches the list via `untrackedTitle`).
 
 On a missing/invalid artifact, or one with `verify_status != "pass"`,
 surface the failure to the caller — the supervisor escalates
