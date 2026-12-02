@@ -340,6 +340,29 @@ describe("checkSkillsRead with transcript evidence", () => {
     );
     expect(unreadable.needsContinuation).toBe(false);
   });
+
+  it("flags an unreadable log on a non-UI edit-set with no design paths", () => {
+    const result = checkSkillsRead(
+      { skills_read: TESTING_DOCS },
+      [
+        {
+          file: "src/lib/db/repo.ts",
+          intent: "i",
+          expected_outcome: "o",
+          skill_docs: TESTING_DOCS,
+        },
+      ],
+      [],
+      {
+        evidence: null,
+        evidenceSkip: "transcript-unrecognized",
+        transcripts: ["/home/u/.claude/projects/p/s/subagents/agent-x.jsonl"],
+      },
+    );
+    expect(result.untrackedTitle).toBe(EVIDENCE_UNREADABLE_TITLE);
+    expect(result.missingDesign).toEqual([]);
+    expect(result.needsContinuation).toBe(false);
+  });
 });
 
 describe("flow-coder-skills-check CLI", () => {

@@ -609,12 +609,13 @@ writes the structured artifact at
    jq -r '.edits[] | select((.tool_error // "") | startswith("turn-budget — ")) | "\(.file): \(.intent)"' "$WORKTREE/.flow-tmp/coder-result.json" | while IFS= read -r t; do flow-untracked add --title "$t" --source coder; done
    ```
 
-   After `/flow-coder` returns (it already ran the skills check and its one
-   continuation), when step 2 appended UI rule paths and
+   After `/flow-coder` returns (when its entries carried `skill_docs` it
+   already ran the skills check and its one continuation), on every `/flow-coder` run — UI edit-set or not — when
    `command -v flow-coder-skills-check` succeeds, run
    `flow-coder-skills-check --artifact "$WORKTREE/.flow-tmp/coder-result.json" --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"` (`coder-edit-set.retry.json` instead when present: a stripped retry's guidance is named in the PR note, not re-read)
-   plus one `--design <path>` flag per UI rule path (repeat the flag). A
-   non-zero helper exit is a named skip line in the step-5 summary. When
+   plus one `--design <path>` flag per UI rule path step 2 appended
+   (repeat the flag; none on a non-UI edit-set, where only the unreadable-log
+   title can fire). A non-zero helper exit is a named skip line in the step-5 summary. When
    `.untrackedTitle` is non-null, run
    `flow-untracked add --source coder --title "<untrackedTitle>" --body "<untrackedBody>"`;
    any other residual `missing`/`late` path is noted in the step-5 summary
