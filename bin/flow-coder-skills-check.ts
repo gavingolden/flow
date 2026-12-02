@@ -41,7 +41,7 @@ export const DESIGN_GAP_TITLE =
 export const DESIGN_LATE_TITLE =
   "UI edits were checked against design guidance only after they were made — layout, spacing and keyboard access";
 export const EVIDENCE_UNREADABLE_TITLE =
-  "The skills-read check could not read the coding agent's log — Claude Code's log format may have changed";
+  "Couldn't verify the coding agent read its guidance (took its word instead) — Claude Code's log format may have changed";
 
 const GAP_PREFIX = "UI edits skipped required design guidance — ";
 const GAP_SUFFIX = " not checked against it";
@@ -242,7 +242,7 @@ export function checkSkillsRead(
     );
   } else if (opts.evidenceSkip === "transcript-unrecognized") {
     title = EVIDENCE_UNREADABLE_TITLE;
-    const log = opts.transcripts?.[0] ?? required[0] ?? "~/.claude/projects";
+    const log = opts.transcripts?.[0] ?? "~/.claude/projects";
     body = shortForm(title, `log: ${shortLabel(log)}`, log);
   }
   return {
