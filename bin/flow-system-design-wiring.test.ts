@@ -99,7 +99,13 @@ describe("flow-system-design wiring", () => {
   });
 
   it("flow-new-feature threads the system-design paths behind the non-none Runtime design gate", () => {
-    const skill = read("skills", "pipeline", "flow-new-feature", "SKILL.md");
+    const skill = read(
+      "skills",
+      "pipeline",
+      "flow-new-feature",
+      "references",
+      "coder-context.md",
+    );
     expect(skill).toMatch(
       /`### Runtime design`[^]*?not `none`[^]*?flow-module-status --skill-path flow-system-design/,
     );

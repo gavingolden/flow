@@ -170,7 +170,11 @@ describe("flow-value-rubric: discovery tick-only-when-clears-bar rule", () => {
 
   it("flow-new-feature/SKILL.md no longer names a pre-ticked candidate", () => {
     const nf = read("skills/pipeline/flow-new-feature/SKILL.md");
+    const coderContext = read(
+      "skills/pipeline/flow-new-feature/references/coder-context.md",
+    );
     expect(nf.includes("pre-ticked candidate")).toBe(false);
+    expect(coderContext.includes("pre-ticked candidate")).toBe(false);
   });
 });
 
