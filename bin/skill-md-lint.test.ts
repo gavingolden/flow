@@ -5976,6 +5976,9 @@ describe("pr-review include-by-reference structure", () => {
       ]) {
         expect(slice, needle).toContain(needle);
       }
+      expect(slice).toContain(
+        "2. **Design context and guidance paths — MUST Read `<SKILL_DIR>/references/coder-context.md` on every wider-scope run, before step 3.**",
+      );
     });
 
     it.each([
