@@ -609,8 +609,8 @@ writes the structured artifact at
    jq -r '.edits[] | select((.tool_error // "") | startswith("turn-budget — ")) | "\(.file): \(.intent)"' "$WORKTREE/.flow-tmp/coder-result.json" | while IFS= read -r t; do flow-untracked add --title "$t" --source coder; done
    ```
 
-   After `/flow-coder` returns (it already ran the skills check and its one
-   continuation), on every `/flow-coder` run — UI edit-set or not — when
+   After `/flow-coder` returns (when its entries carried `skill_docs` it
+   already ran the skills check and its one continuation), on every `/flow-coder` run — UI edit-set or not — when
    `command -v flow-coder-skills-check` succeeds, run
    `flow-coder-skills-check --artifact "$WORKTREE/.flow-tmp/coder-result.json" --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"` (`coder-edit-set.retry.json` instead when present: a stripped retry's guidance is named in the PR note, not re-read)
    plus one `--design <path>` flag per UI rule path step 2 appended
