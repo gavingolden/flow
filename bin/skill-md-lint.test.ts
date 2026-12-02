@@ -5993,6 +5993,18 @@ describe("pr-review include-by-reference structure", () => {
       expect(newFeatureContent).not.toContain(anchor);
     });
 
+    it("Step 5 runs the skills check and files its note on every coder run, not only UI runs", () => {
+      const slice = flat(step5());
+      expect(slice).not.toContain("when step 2 appended UI rule paths and");
+      expect(slice).toContain(
+        "on every `/flow-coder` run — UI edit-set or not —",
+      );
+      expect(slice).toContain("none on a non-UI edit-set");
+      expect(slice).toContain(
+        'flow-untracked add --source coder --title "<untrackedTitle>"',
+      );
+    });
+
     it("the reference stays under its line ceiling", () => {
       // Room for about four more guidance paragraphs; hitting it is the signal to build a deterministic guidance-path helper rather than raise it.
       expect(coderContextContent.split("\n").length).toBeLessThan(119);
