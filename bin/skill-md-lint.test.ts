@@ -293,6 +293,15 @@ const NEW_FEATURE_SKILL_MD_PATH = path.resolve(
   "flow-new-feature",
   "SKILL.md",
 );
+const CODER_CONTEXT_PATH = path.resolve(
+  HERE,
+  "..",
+  "skills",
+  "pipeline",
+  "flow-new-feature",
+  "references",
+  "coder-context.md",
+);
 const SCOUT_INSTRUCTIONS_PATH = path.resolve(
   HERE,
   "..",
@@ -513,6 +522,7 @@ const prdTemplateContent = fs.readFileSync(PRD_TEMPLATE_PATH, "utf8");
 const blindSurveyContent = fs.readFileSync(BLIND_SURVEY_PATH, "utf8");
 const examplePrdContent = fs.readFileSync(EXAMPLE_PRD_PATH, "utf8");
 const newFeatureContent = fs.readFileSync(NEW_FEATURE_SKILL_MD_PATH, "utf8");
+const coderContextContent = fs.readFileSync(CODER_CONTEXT_PATH, "utf8");
 const scoutInstructionsContent = fs.readFileSync(
   SCOUT_INSTRUCTIONS_PATH,
   "utf8",
@@ -4424,7 +4434,7 @@ describe("flow-metrics wiring", () => {
   const metricsRoot = ["skills", "universal", "flow-metrics"];
 
   it("flow-new-feature step 5 threads the flow-metrics paths behind the non-none Instrumentation gate", () => {
-    const skill = read("skills", "pipeline", "flow-new-feature", "SKILL.md");
+    const skill = coderContextContent;
     expect(skill).toContain("flow-module-status --skill-path flow-metrics");
     expect(
       skill,
@@ -5878,10 +5888,10 @@ describe("pr-review include-by-reference structure", () => {
   // is a core plus per-step docs and the structural cases in "flow-pipeline
   // skill split structure" below guard it. The core budget there comes from the
   // compaction re-attach window (docs/eval/supervisor-skill-payload-baseline-2026-10.md).
-  // flow-pr-review (1925) and flow-new-feature (810) keep their ceilings until
-  // their own splits, the follow-up candidates in this change's plan.
+  // flow-pr-review (1925) keeps its ceiling until its own split, a follow-up
+  // candidate in this change's plan; flow-new-feature's full split is #946.
 
-  // Ceiling kept until flow-new-feature gets the core-plus-step-docs split (follow-up candidate).
+  // Ceiling kept until flow-new-feature gets the core-plus-step-docs split (#946).
   it("skills/pipeline/flow-new-feature/SKILL.md line count stays under the post-diet budget", () => {
     const newFeatureSkillPath = path.resolve(
       HERE,
@@ -5931,12 +5941,59 @@ describe("pr-review include-by-reference structure", () => {
     // system-design skill paths when the PRD's `### Runtime design` is
     // non-`none`. The file lands at 849 lines as this test counts them; 850
     // leaves 1 line of headroom.
+    // Lowered 850 -> 794: Step 5 item 2 moved verbatim to
+    // references/coder-context.md; new guidance skills register there, so
+    // this ceiling no longer absorbs them. Lands at 784.
     expect(
       lineCount,
       `flow-new-feature/SKILL.md line count must stay under the post-diet ` +
-        `budget of 850 lines. Material regrowth past this ceiling would ` +
+        `budget of 794 lines. Material regrowth past this ceiling would ` +
         `indicate unrelated bloat creeping back in.`,
-    ).toBeLessThan(850);
+    ).toBeLessThan(794);
+  });
+
+  describe("flow-new-feature step-5 coder-context reference", () => {
+    const flat = (s: string) => s.replace(/\s+/g, " ");
+    const step5 = () => {
+      const start = newFeatureContent.indexOf("## 5. Implement the Feature");
+      return newFeatureContent.slice(
+        start,
+        newFeatureContent.indexOf("## 5b.", start),
+      );
+    };
+
+    it("the reference file exists", () => {
+      expect(fs.existsSync(CODER_CONTEXT_PATH)).toBe(true);
+    });
+
+    it("Step 5 carries an unconditional MUST-Read pointer to the reference", () => {
+      const slice = flat(step5());
+      for (const needle of [
+        "MUST Read",
+        "<SKILL_DIR>/references/coder-context.md",
+        "same tool batch",
+        "on every wider-scope run",
+      ]) {
+        expect(slice, needle).toContain(needle);
+      }
+    });
+
+    it.each([
+      "**UI rule paths (any edit-set touching UI files).**",
+      "**Metrics rule paths",
+      "**System-design rule paths",
+      "**Layout append (applies in EVERY mode above).**",
+      "layout-only mode",
+      "**Design context (omit-when-absent).**",
+    ])("anchor %s lives in the reference and not in SKILL.md", (anchor) => {
+      expect(coderContextContent).toContain(anchor);
+      expect(newFeatureContent).not.toContain(anchor);
+    });
+
+    it("the reference stays under its line ceiling", () => {
+      // Room for about four more guidance paragraphs; hitting it is the signal to build a deterministic guidance-path helper rather than raise it.
+      expect(coderContextContent.split("\n").length).toBeLessThan(119);
+    });
   });
 
   it("skills/pipeline/flow-pr-review/SKILL.md Result artifact section carries the exit-path table header", () => {
@@ -9882,6 +9939,16 @@ describe("design-artifact fidelity structural anchors", () => {
       "flow-new-feature/SKILL.md Step 5 must produce the DESIGN_CONTEXT argument " +
         "(two-tier: foundation+spec / foundation-only; omit-when-absent).",
     ).toBe(true);
+    for (const mode of [
+      "foundation+spec mode",
+      "foundation-only mode",
+      "layout-only mode",
+    ]) {
+      expect(
+        coderContextContent.includes(mode),
+        `flow-new-feature/references/coder-context.md must carry the '${mode}' DESIGN_CONTEXT tier.`,
+      ).toBe(true);
+    }
   });
 
   it("design-spec-schema.ts and the documented spec shape agree on field names and tiers", () => {
@@ -9973,8 +10040,8 @@ describe("design-artifact fidelity structural anchors", () => {
         "thin-sketch section.",
     ).toBe(true);
     expect(
-      newFeatureContent.includes("layout-only mode"),
-      "flow-new-feature/SKILL.md Step 5 must add the third 'layout-only mode' " +
+      coderContextContent.includes("layout-only mode"),
+      "flow-new-feature/references/coder-context.md must add the third 'layout-only mode' " +
         "DESIGN_CONTEXT tier, additive alongside foundation+spec / " +
         "foundation-only.",
     ).toBe(true);
@@ -9985,18 +10052,18 @@ describe("design-artifact fidelity structural anchors", () => {
         "never silently drop.",
     ).toBe(true);
     expect(
-      newFeatureContent.includes("Layout append"),
-      "flow-new-feature/SKILL.md must keep the 'Layout append' paragraph that " +
+      coderContextContent.includes("Layout append"),
+      "flow-new-feature/references/coder-context.md must keep the 'Layout append' paragraph that " +
         "threads the Layout Intent body into DESIGN_CONTEXT across every " +
         "mode — deleting it while keeping the 'layout-only mode' bullet " +
         "would silently drop the load-bearing threading this test exists " +
         "to freeze.",
     ).toBe(true);
     expect(
-      newFeatureContent.includes(
+      coderContextContent.includes(
         "only the normative prose reaches the implementer",
       ),
-      "flow-new-feature/SKILL.md's Layout append paragraph must keep stripping " +
+      "flow-new-feature/references/coder-context.md's Layout append paragraph must keep stripping " +
         "fenced ASCII topology diagrams so only normative prose reaches " +
         "/flow-coder.",
     ).toBe(true);
@@ -13234,11 +13301,14 @@ describe("coder design-reading enforcement (#981)", () => {
 
   it("flow-new-feature step 5 puts UI rule paths on skill_docs and registers via the helper", () => {
     const nf = skill("flow-new-feature");
-    const start = nf.indexOf(
+    const start = coderContextContent.indexOf(
       "**UI rule paths (any edit-set touching UI files).**",
     );
     expect(start).toBeGreaterThan(-1);
-    const paragraph = nf.slice(start, nf.indexOf("\n\n", start));
+    const paragraph = coderContextContent.slice(
+      start,
+      coderContextContent.indexOf("\n\n", start),
+    );
     expect(paragraph).toContain("`skill_docs`");
     expect(nf).toContain("flow-coder-skills-check");
     for (const s of [skill("flow-coder"), nf]) {
