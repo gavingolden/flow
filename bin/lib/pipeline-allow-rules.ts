@@ -96,6 +96,7 @@ export const FLOW_ROUTINE_HELPERS: readonly string[] = [
   "flow-plan-review-wait",
   "flow-ui-critique",
   "flow-ui-capture",
+  "flow-coder-guidance",
   "flow-coder-skills-check",
   "flow-safeguards",
   "flow-fix-applier-bundle-check",

@@ -10,7 +10,10 @@ import {
   DESIGN_LATE_TITLE,
   EVIDENCE_UNREADABLE_TITLE,
   run,
+  SKIPPED_TITLE_PREFIX,
+  UNSUPPLIED_TITLE_PREFIX,
 } from "./flow-coder-skills-check";
+import type { Resolve } from "./lib/coder-guidance";
 import type { TranscriptEvidence } from "./lib/coder-transcript";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "flow-coder-skills-check-"));
@@ -31,6 +34,11 @@ const DESIGN = [
   "/skills/flow-tailwind-shadcn/SKILL.md",
 ];
 
+const planFor = (docs: string[]) => ({
+  "src/lib/components/BrushOverlay.svelte": docs,
+});
+const UI_PLAN = planFor(DESIGN.slice(0, 4));
+
 const uiEditSet = [
   {
     file: "src/lib/components/BrushOverlay.svelte",
@@ -43,9 +51,9 @@ const uiEditSet = [
 describe("checkSkillsRead", () => {
   it("flags every design path missing in the run-1 fixture, with a consequence-worded title", () => {
     const artifact = { status: "complete", skills_read: TESTING_DOCS };
-    const r = checkSkillsRead(artifact, uiEditSet, DESIGN);
-    expect(r.missing).toEqual(DESIGN);
-    expect(r.missingDesign).toEqual(DESIGN);
+    const r = checkSkillsRead(artifact, uiEditSet, UI_PLAN);
+    expect(r.missing).toEqual(DESIGN.slice(0, 4));
+    expect(r.missingDesign).toEqual(DESIGN.slice(0, 4));
     expect(r.needsContinuation).toBe(true);
     expect(r.untrackedTitle).toBe(DESIGN_GAP_TITLE);
     expect(r.untrackedTitle).not.toContain("skill not applied");
@@ -63,7 +71,7 @@ describe("checkSkillsRead", () => {
       `${home}/.flow/skills/flow-ui-ux/references/accessibility.md`,
     ];
     const artifact = { skills_read: [...TESTING_DOCS, design[0], design[1]] };
-    const r = checkSkillsRead(artifact, uiEditSet, design);
+    const r = checkSkillsRead(artifact, uiEditSet, planFor(design));
     expect(r.untrackedTitle).toBe(
       "UI edits skipped required design guidance — keyboard and screen-reader access was not checked against it",
     );
@@ -76,7 +84,7 @@ describe("checkSkillsRead", () => {
     const r2 = checkSkillsRead(
       { skills_read: TESTING_DOCS },
       uiEditSet,
-      design,
+      planFor(design),
     );
     expect(r2.untrackedTitle).toBe(
       "UI edits skipped required design guidance — general UI rules, layout and keyboard and screen-reader access were not checked against it",
@@ -88,7 +96,7 @@ describe("checkSkillsRead", () => {
       skills_read: [...TESTING_DOCS, ...DESIGN],
       skills_read_late: [DESIGN[0]],
     };
-    const r = checkSkillsRead(artifact, uiEditSet, DESIGN);
+    const r = checkSkillsRead(artifact, uiEditSet, UI_PLAN);
     expect(r.late).toEqual([DESIGN[0]]);
     expect(r.missing).toEqual([]);
     expect(r.needsContinuation).toBe(true);
@@ -103,7 +111,7 @@ describe("checkSkillsRead", () => {
 
   it("reports nothing when every required path was read in time", () => {
     const artifact = { skills_read: [...TESTING_DOCS, ...DESIGN] };
-    const r = checkSkillsRead(artifact, uiEditSet, DESIGN);
+    const r = checkSkillsRead(artifact, uiEditSet, UI_PLAN);
     expect(r.missing).toEqual([]);
     expect(r.late).toEqual([]);
     expect(r.needsContinuation).toBe(false);
@@ -112,7 +120,7 @@ describe("checkSkillsRead", () => {
   });
 
   it("is empty for an edit-set with no skill_docs and no design paths", () => {
-    const r = checkSkillsRead({}, [{ file: "bin/x.ts" }], []);
+    const r = checkSkillsRead({}, [{ file: "bin/x.ts" }], null);
     expect(r.required).toEqual([]);
     expect(r.missing).toEqual([]);
     expect(r.needsContinuation).toBe(false);
@@ -120,18 +128,16 @@ describe("checkSkillsRead", () => {
   });
 
   it("does not require design paths for a non-UI edit-set", () => {
-    const r = checkSkillsRead(
-      { skills_read: [] },
-      [{ file: "bin/x.ts" }],
-      DESIGN,
-    );
+    const r = checkSkillsRead({ skills_read: [] }, [{ file: "bin/x.ts" }], {
+      "bin/x.ts": [],
+    });
     expect(r.required).toEqual([]);
     expect(r.missingDesign).toEqual([]);
     expect(r.untrackedTitle).toBeNull();
   });
 
   it("reports non-design misses without an owner-facing title", () => {
-    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, []);
+    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, null);
     expect(r.missing).toEqual(TESTING_DOCS);
     expect(r.needsContinuation).toBe(true);
     expect(r.untrackedTitle).toBeNull();
@@ -147,7 +153,7 @@ describe("checkSkillsRead", () => {
     const r = checkSkillsRead(
       { skills_read: "nope", skills_read_late: [1] },
       editSet,
-      [],
+      null,
     );
     expect(r.required).toEqual(["/a/./b", "/c"]);
     expect(r.read).toEqual([]);
@@ -158,7 +164,7 @@ describe("checkSkillsRead", () => {
     const r = checkSkillsRead(
       { skills_read: ["/a/./b/../b/SKILL.md"] },
       [{ file: "a.ts", skill_docs: ["/a/b/SKILL.md"] }],
-      [],
+      null,
     );
     expect(r.missing).toEqual([]);
   });
@@ -172,9 +178,112 @@ describe("checkSkillsRead", () => {
     const r = checkSkillsRead(
       { skills_read: [path.join(link, "SKILL.md")] },
       [{ file: "a.ts", skill_docs: [path.join(real, "SKILL.md")] }],
-      [],
+      null,
     );
     expect(r.missing).toEqual([]);
+  });
+});
+
+describe("checkSkillsRead with planned guidance", () => {
+  const METRICS = [
+    "/skills/flow-metrics/SKILL.md",
+    "/skills/flow-metrics/references/conventions.md",
+  ];
+  const srcSet = [{ file: "src/x.ts", skill_docs: TESTING_DOCS }];
+
+  it("lists never-supplied planned paths as unsupplied and names metrics", () => {
+    const r = checkSkillsRead({ skills_read: TESTING_DOCS }, srcSet, {
+      "src/x.ts": METRICS,
+    });
+    expect(r.unsupplied).toEqual(METRICS);
+    expect(r.needsContinuation).toBe(true);
+    expect(r.untrackedTitle).toBe(`${UNSUPPLIED_TITLE_PREFIX}metrics`);
+    expect(checkIssueBody(r.untrackedBody as string).misses).toEqual([]);
+  });
+
+  it("matches a no-plan verdict when the edit-set already carries every planned path", () => {
+    const set = [
+      { file: "src/x.ts", skill_docs: [...TESTING_DOCS, ...METRICS] },
+    ];
+    const artifact = { skills_read: [...TESTING_DOCS, ...METRICS] };
+    const withPlan = checkSkillsRead(artifact, set, { "src/x.ts": METRICS });
+    expect(withPlan.unsupplied).toEqual([]);
+    expect({ ...withPlan, unsupplied: undefined }).toEqual({
+      ...checkSkillsRead(artifact, set, null),
+      unsupplied: undefined,
+    });
+  });
+
+  it("names a still-unread supplied metrics doc", () => {
+    const set = [
+      { file: "src/x.ts", skill_docs: [...TESTING_DOCS, ...METRICS] },
+    ];
+    const r = checkSkillsRead({ skills_read: TESTING_DOCS }, set, {
+      "src/x.ts": METRICS,
+    });
+    expect(r.unsupplied).toEqual([]);
+    expect(r.untrackedTitle).toBe(`${SKIPPED_TITLE_PREFIX}metrics guidance`);
+    expect(r.untrackedBody).toContain("edited without reading it: src/x.ts;");
+  });
+
+  it("names the files and the recovery step in the unsupplied body", () => {
+    const r = checkSkillsRead({ skills_read: TESTING_DOCS }, srcSet, {
+      "src/x.ts": METRICS,
+    });
+    expect(r.untrackedBody).toContain("edited without it: src/x.ts;");
+    expect(r.untrackedBody).toContain(
+      "before merge, or re-run the implement step",
+    );
+  });
+
+  it("maps a repo .flow/metrics.md to the metrics clause", () => {
+    const doc = "/repo/.flow/metrics.md";
+    const r = checkSkillsRead({ skills_read: TESTING_DOCS }, srcSet, {
+      "src/x.ts": [doc],
+    });
+    expect(r.unsupplied).toEqual([doc]);
+    expect(r.untrackedTitle).toBe(`${UNSUPPLIED_TITLE_PREFIX}metrics`);
+    const other = checkSkillsRead({ skills_read: TESTING_DOCS }, srcSet, {
+      "src/x.ts": ["/repo/.flow/other.md"],
+    });
+    expect(other.untrackedTitle).toBeNull();
+  });
+
+  it("joins a design gap and an unreadable log into one title", () => {
+    const r = checkSkillsRead(
+      { skills_read: TESTING_DOCS },
+      uiEditSet,
+      UI_PLAN,
+      {
+        evidence: null,
+        evidenceSkip: "transcript-unrecognized",
+        transcripts: ["/home/u/.claude/projects/p/s/subagents/agent-x.jsonl"],
+      },
+    );
+    expect(r.untrackedTitle).toBe(
+      `${DESIGN_GAP_TITLE}; ${EVIDENCE_UNREADABLE_TITLE}`,
+    );
+  });
+
+  it("composes a late design read and unsupplied system-design guidance into one title", () => {
+    const sysDesign = ["/skills/flow-system-design/SKILL.md"];
+    const ui = DESIGN.slice(0, 4);
+    const set = [
+      {
+        file: "src/lib/components/A.svelte",
+        skill_docs: [...TESTING_DOCS, ...ui],
+      },
+    ];
+    const r = checkSkillsRead(
+      { skills_read: [...TESTING_DOCS, ...ui], skills_read_late: [ui[1]] },
+      set,
+      { "src/lib/components/A.svelte": [...ui, ...sysDesign] },
+    );
+    expect(r.untrackedTitle).toContain("only after they were made");
+    expect(r.untrackedTitle).toContain(
+      `${UNSUPPLIED_TITLE_PREFIX}system design`,
+    );
+    expect(checkIssueBody(r.untrackedBody as string).misses).toEqual([]);
   });
 });
 
@@ -236,7 +345,7 @@ describe("checkSkillsRead with transcript evidence", () => {
     expect(r.untrackedTitle).toBe(DESIGN_LATE_TITLE);
     expect(checkIssueBody(r.untrackedBody).misses).toEqual([]);
     // main's self-report verdict for the same inputs: six missing, nothing late.
-    const selfReport = checkSkillsRead(artifact, editSet, []);
+    const selfReport = checkSkillsRead(artifact, editSet, null);
     expect(selfReport.missing).toHaveLength(6);
     expect(selfReport.late).toEqual([]);
   });
@@ -244,7 +353,7 @@ describe("checkSkillsRead with transcript evidence", () => {
   it("counts a claimed-but-never-read path as missing and unverified", () => {
     const artifact = { skills_read: [...TESTING_DOCS, ...DESIGN] };
     const ev = evidenceOf(readAll().filter((r) => r.path !== DESIGN[2]));
-    const r = checkSkillsRead(artifact, uiEditSet, DESIGN, { evidence: ev });
+    const r = checkSkillsRead(artifact, uiEditSet, UI_PLAN, { evidence: ev });
     expect(r.missing).toEqual([DESIGN[2]]);
     expect(r.unverified).toEqual([DESIGN[2]]);
     expect(r.needsContinuation).toBe(true);
@@ -253,7 +362,7 @@ describe("checkSkillsRead with transcript evidence", () => {
 
   it("does not treat an up-front read the record omits as a gap", () => {
     const ev = evidenceOf(readAll());
-    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, DESIGN, {
+    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, UI_PLAN, {
       evidence: ev,
     });
     expect(r.missing).toEqual([]);
@@ -274,7 +383,7 @@ describe("checkSkillsRead with transcript evidence", () => {
     const r = checkSkillsRead(
       { skills_read: [...TESTING_DOCS, ...DESIGN] },
       uiEditSet,
-      DESIGN,
+      UI_PLAN,
       { evidence: ev },
     );
     expect(r.late).toEqual([DESIGN[1]]);
@@ -289,7 +398,7 @@ describe("checkSkillsRead with transcript evidence", () => {
         .filter((r) => r.path !== DESIGN[2])
         .map((r) => (r.path === DESIGN[1] ? { ...r, afterEdit: true } : r)),
     );
-    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, DESIGN, {
+    const r = checkSkillsRead({ skills_read: [] }, uiEditSet, UI_PLAN, {
       evidence: ev,
     });
     expect(r.missingDesign).toEqual([DESIGN[2]]);
@@ -306,7 +415,7 @@ describe("checkSkillsRead with transcript evidence", () => {
         skill_docs: [...TESTING_DOCS, DESIGN[0], DESIGN[1]],
       },
     ];
-    const r = checkSkillsRead({ skills_read: TESTING_DOCS }, editSet, []);
+    const r = checkSkillsRead({ skills_read: TESTING_DOCS }, editSet, null);
     expect(r.missingDesign).toEqual([DESIGN[0], DESIGN[1]]);
     expect(r.untrackedTitle).toContain("general UI rules and layout");
   });
@@ -315,7 +424,7 @@ describe("checkSkillsRead with transcript evidence", () => {
     const notFound = checkSkillsRead(
       { skills_read: [...TESTING_DOCS, ...DESIGN] },
       uiEditSet,
-      DESIGN,
+      UI_PLAN,
       {
         evidence: null,
         evidenceSkip: "transcript-not-found",
@@ -327,7 +436,7 @@ describe("checkSkillsRead with transcript evidence", () => {
     const unreadable = checkSkillsRead(
       { skills_read: [...TESTING_DOCS, ...DESIGN] },
       uiEditSet,
-      DESIGN,
+      UI_PLAN,
       {
         evidence: null,
         evidenceSkip: "transcript-unrecognized",
@@ -352,7 +461,7 @@ describe("checkSkillsRead with transcript evidence", () => {
           skill_docs: TESTING_DOCS,
         },
       ],
-      [],
+      null,
       {
         evidence: null,
         evidenceSkip: "transcript-unrecognized",
@@ -376,7 +485,10 @@ describe("flow-coder-skills-check CLI", () => {
 
   const emptyRoot = path.join(tmp, "empty-projects");
   fs.mkdirSync(emptyRoot, { recursive: true });
-  const cli = (args: string[], projectsRoot = emptyRoot) => {
+  const fakeResolve: Resolve = (skill, ref) => ({
+    path: `/skills/${skill}/${ref ?? "SKILL.md"}`,
+  });
+  const cli = (args: string[], projectsRoot = emptyRoot, resolve?: Resolve) => {
     const out: string[] = [];
     const err: string[] = [];
     const status = run(
@@ -385,7 +497,7 @@ describe("flow-coder-skills-check CLI", () => {
         stdout: (x) => out.push(x),
         stderr: (x) => err.push(x),
       },
-      { projectsRoot },
+      { projectsRoot, resolve },
     );
     return { status, stdout: out.join(""), stderr: err.join("") };
   };
@@ -491,31 +603,98 @@ describe("flow-coder-skills-check CLI", () => {
     expect(unreadable.untrackedTitle).toBe(EVIDENCE_UNREADABLE_TITLE);
   });
 
-  it("prints one JSON verdict from --edit-set-file", () => {
-    const r = cli([
-      "--artifact",
-      artifactPath,
-      "--edit-set-file",
-      editSetPath,
-      "--design",
-      DESIGN[0],
-    ]);
+  it("derives the design set from --plan none and prints one JSON verdict", () => {
+    const r = cli(
+      [
+        "--artifact",
+        artifactPath,
+        "--edit-set-file",
+        editSetPath,
+        "--plan",
+        "none",
+      ],
+      emptyRoot,
+      fakeResolve,
+    );
     expect(r.status).toBe(0);
     const out = JSON.parse(r.stdout.trim());
-    expect(out.missingDesign).toEqual([DESIGN[0]]);
-    expect(out.untrackedTitle).toContain("general UI rules");
+    expect(out.missingDesign).toEqual(DESIGN.slice(0, 4));
+    expect(out.unsupplied).toEqual(DESIGN);
+    expect(out.untrackedTitle).toContain("UI edits skipped required design");
+    expect(out.untrackedTitle).toContain(UNSUPPLIED_TITLE_PREFIX);
+    expect(out.untrackedTitle).toContain(
+      "Tailwind/shadcn component conventions",
+    );
   });
 
-  it("accepts repeated --design flags", () => {
-    const r = cli([
-      "--artifact",
-      artifactPath,
-      "--edit-set-file",
-      editSetPath,
-      ...DESIGN.flatMap((d) => ["--design", d]),
+  it("exits 2 on an unreadable --plan path and on the removed --design flag", () => {
+    const base = ["--artifact", artifactPath, "--edit-set-file", editSetPath];
+    expect(cli([...base, "--plan", path.join(tmp, "nope.md")]).status).toBe(2);
+    expect(cli([...base, "--design", DESIGN[0]]).status).toBe(2);
+  });
+
+  it("reports unsupplied metrics guidance from a plan file", () => {
+    const planFile = path.join(tmp, "plan.md");
+    fs.writeFileSync(
+      planFile,
+      "# PRD\n\n## Instrumentation\n\n- counter `x`\n\n# Task breakdown\n",
+    );
+    const setFile = path.join(tmp, "src-edit-set.json");
+    fs.writeFileSync(
+      setFile,
+      JSON.stringify([{ file: "src/x.ts", skill_docs: TESTING_DOCS }]),
+    );
+    const r = cli(
+      [
+        "--artifact",
+        artifactPath,
+        "--edit-set-file",
+        setFile,
+        "--plan",
+        planFile,
+      ],
+      emptyRoot,
+      fakeResolve,
+    );
+    const out = JSON.parse(r.stdout.trim());
+    expect(out.unsupplied).toEqual([
+      "/skills/flow-metrics/SKILL.md",
+      "/skills/flow-metrics/references/conventions.md",
     ]);
-    expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout.trim()).missingDesign).toEqual(DESIGN);
+    expect(out.needsContinuation).toBe(true);
+    expect(out.untrackedTitle).toBe(`${UNSUPPLIED_TITLE_PREFIX}metrics`);
+    expect(checkIssueBody(out.untrackedBody).misses).toEqual([]);
+  });
+
+  it("requires the repo .flow/metrics.md when the edit-set sits in <worktree>/.flow-tmp", () => {
+    const wt = fs.mkdtempSync(path.join(tmp, "wt-"));
+    fs.mkdirSync(path.join(wt, ".flow-tmp"));
+    fs.mkdirSync(path.join(wt, ".flow"));
+    fs.writeFileSync(path.join(wt, ".flow", "metrics.md"), "# m\n");
+    const planFile = path.join(wt, "plan.md");
+    fs.writeFileSync(
+      planFile,
+      "# PRD\n\n## Instrumentation\n\n- counter `x`\n\n# Task breakdown\n",
+    );
+    const setFile = path.join(wt, ".flow-tmp", "coder-edit-set.json");
+    fs.writeFileSync(
+      setFile,
+      JSON.stringify([{ file: "src/x.ts", skill_docs: TESTING_DOCS }]),
+    );
+    const r = cli(
+      [
+        "--artifact",
+        artifactPath,
+        "--edit-set-file",
+        setFile,
+        "--plan",
+        planFile,
+      ],
+      emptyRoot,
+      fakeResolve,
+    );
+    const out = JSON.parse(r.stdout.trim());
+    expect(out.unsupplied).toContain(path.join(wt, ".flow", "metrics.md"));
   });
 
   it("accepts the inline --edit-set form", () => {

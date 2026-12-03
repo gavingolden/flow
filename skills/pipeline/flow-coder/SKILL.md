@@ -52,12 +52,20 @@ Contract block — `acceptance` — a runnable per-edit check — and
 `skill_docs` — absolute skill/reference paths the subagent Reads before
 any entry's first edit (up front) and records in the artifact's `skills_read`. Today
 `/flow-new-feature` step 5's plan-contract path and `/flow-verify`'s UI fix
-rounds compose them (both pass the UI rule paths as per-entry
+rounds compose them (verify passes the UI rule paths as per-entry
 `skill_docs`; the Layout Intent rides `DESIGN_CONTEXT`); `/flow-refactoring`
 and the redirect path keep composing bare triples, and the
 subagent treats an entry without them exactly as before (see
 `flow-coder-instructions/SKILL.md` for how `contract` is honored as a
 strong prior via a mechanical pre-check).
+
+One more **optional** caller argument, `GUIDANCE_PLAN` (an absolute plan path
+or the literal `none`), is passed only by `/flow-new-feature` Step 5, on every
+wider-scope run including `mode:fix` re-entries. It makes this wrapper merge
+the UI, metrics and system-design rule paths into each entry's `skill_docs` via
+`flow-coder-guidance` before the spawn, so Step 5's paths arrive through that
+merge, not through the caller. Every other caller omits it and sees
+byte-identical behaviour.
 
 # When NOT to Use
 
@@ -204,6 +212,15 @@ spawn:
    `coder-safeguards-outcome` left by an earlier invocation, so a caller only
    ever sees this run's retry set and safeguards outcome.
 
+   When the caller passed `GUIDANCE_PLAN`, in that same Bash step run
+   `flow-coder-guidance --worktree "$WORKTREE" --plan "$GUIDANCE_PLAN"
+--edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"` (guard with
+   `command -v flow-coder-guidance`). It rewrites the file in place with each
+   entry's computed guidance paths appended to its `skill_docs` and prints
+   `{"added":N,"skips":[...]}`. A missing helper, a non-zero exit or a
+   non-empty `.skips[]` is a named skip line ("guidance merge skipped: ..."),
+   never a failure; the spawn proceeds on the edit-set as written.
+
 3. Resolve the subagent type. The `agents/flow-edit-applier.md` definition
    (Bash/Read/Edit/Write/Grep/Glob/NotebookEdit allowlist, no
    `effort:`/`model:` pins) resolves in two tiers so the pipeline never
@@ -281,8 +298,8 @@ config.models.implement > inherited` (see
    --edit-set $WORKTREE/.flow-tmp/coder-edit-set.json --partial-result
    $WORKTREE/.flow-tmp/coder-result.first.json --out
    $WORKTREE/.flow-tmp/coder-edit-set.retry.json` and spawn one fresh Task
-   with the unchanged spawn template rendered over the retry edit set (no
-   `skill_docs`, applied entries removed). If the retry is stopped again
+   with the spawn template, minus the Planned guidance block, rendered over the
+   retry edit set (no `skill_docs`, applied entries removed). If the retry is stopped again
    (`flow-safeguards parse` reports `stopped:true`), do not merge: move any
    `coder-result.json` it left to `coder-result.retry-partial.json`, write
    `stopped-again` to `$WORKTREE/.flow-tmp/coder-safeguards-outcome`, and
@@ -311,14 +328,19 @@ partial`, or an `Agent stalled` failure, send exactly one `SendMessage`
    safeguards re-spawn above (the single skills `SendMessage` below
    continues the same spawn; it is not a retry or a second Task call).
 
-   **Skills check (entries with skill_docs).** Guard with
+   **Skills check (entries with skill_docs).** Runs when any entry carries
+   `skill_docs`, and also when `GUIDANCE_PLAN` was given even if none does.
+   Guard with
    `command -v flow-coder-skills-check` (absent ⇒ one named-skip line,
    "skills check unavailable", and continue). Run `flow-coder-skills-check
-   --artifact "$ARTIFACT_PATH" --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"` (after a
+   --artifact "$ARTIFACT_PATH" --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"`,
+   appending `--plan "$GUIDANCE_PLAN"` when given and the run is not a
+   stripped safeguards retry (never otherwise: `/flow-verify` fix rounds never
+   get `--plan`). After a
    stripped safeguards retry, point `--edit-set-file` at
-   `$WORKTREE/.flow-tmp/coder-edit-set.retry.json`, which has no
+   `$WORKTREE/.flow-tmp/coder-edit-set.retry.json` (no `--plan`), which has no
    `skill_docs`, never the original — otherwise its continuation re-reads the
-   dropped guidance). On `.needsContinuation ==
+   dropped guidance. On `.needsContinuation ==
    true`, load `SendMessage` and send exactly ONE continuation to the same
    agent: "Your artifact's skills_read is missing these required paths:
    <missing>, and these were first read only after the first edit: <late>.
@@ -361,6 +383,13 @@ wrapper only renders it, never composes it). When the caller passed no `DESIGN_C
 context" block below — the two label lines and the placeholder — so non-UI
 spawn prompts stay byte-identical to the pre-design-context shape.**
 
+The "Planned guidance" pointer block is **optional** too and has no
+placeholder of its own (it reuses `{{WORKTREE}}`): include it only when the
+caller passed `GUIDANCE_PLAN`, `flow-coder-guidance` ran and exited 0 with no
+`.skips[]`, and the spawn is not a stripped safeguards retry (which renders
+over `coder-edit-set.retry.json`, carrying no `skill_docs`); omit both its
+lines otherwise, so every other caller's spawn prompt stays byte-identical.
+
 `{{EXCLUDED_PATHS}}` is likewise **optional**, mirroring the
 `{{DESIGN_CONTEXT}}` convention: every caller composing an edit-set (from a
 plan) passes it when `$WORKTREE/.flow-tmp/excluded-paths.json` exists and
@@ -385,6 +414,9 @@ in your context, read the instructions at:
 
 Edit-set (verbatim, JSON-shaped):
   {{EDIT_SET}}
+
+Planned guidance (omitted entirely when the caller passed no `GUIDANCE_PLAN`, the merge was skipped or failed, or on a stripped safeguards retry):
+  Planned guidance paths were merged into `{{WORKTREE}}/.flow-tmp/coder-edit-set.json`; Read that file before your first edit and treat each entry's `skill_docs` there as authoritative over the inline copy above.
 
 Design context (REQUIRED reading before the first UI edit; this block is
 omitted entirely when the caller passed none):

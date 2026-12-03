@@ -1,6 +1,6 @@
-# Step 5 coder context: design context and guidance paths
+# Step 5 coder context: design context
 
-Read by `/flow-new-feature` Step 5 (spawn procedure item 2) on every wider-scope run, before `/flow-coder` is invoked. A new guidance skill's `skill_docs` threading rule is added here as its own bold-led paragraph, never in SKILL.md.
+Read by `/flow-new-feature` Step 5 (spawn procedure item 2) on every wider-scope run, before `/flow-coder` is invoked. Guidance-path threading lives in the `GUIDANCE_KINDS` table of `bin/lib/coder-guidance.ts`, never here or in SKILL.md.
 
 **Design context (omit-when-absent).** When `.flow-tmp/plan.md`
 carries a `## Visual Spec` section, first **commit ONLY the
@@ -46,30 +46,10 @@ threads the whole section). Strip fenced code blocks (the ASCII topology diagram
 from the threaded body before appending — the diagram is a
 plan-review aid; only the normative prose reaches the implementer.
 
-**UI rule paths (any edit-set touching UI files).** The absolute paths of
-the flow-ui-ux `SKILL.md` and its `references/layout.md`,
-`references/visual-design.md` and `references/accessibility.md` (from
-`flow-module-status --skill-path flow-ui-ux [--ref references/<name>.md]`;
-a non-zero exit is a named skip), plus the active stack UI skill's
-`SKILL.md`, are appended (deduped) to the `skill_docs` of every edit-set
-entry whose file is a UI file — the same shape verify's fix rounds use,
-not `DESIGN_CONTEXT`. Paths only, never inlined skill text.
-
-**Metrics rule paths (non-`none` `## Instrumentation`).** When the PRD's
-`## Instrumentation` section is not `none`, append (deduped) the flow-metrics
-`SKILL.md` and `references/conventions.md` (from
-`flow-module-status --skill-path flow-metrics [--ref references/conventions.md]`;
-a non-zero exit is a named skip) plus the absolute `<worktree>/.flow/metrics.md`
-when it exists to the `skill_docs` of every source-code edit-set entry and the
-`.flow/metrics.md` entry (not other docs, styles, images), except its creator.
-
-**System-design rule paths (non-`none` `### Runtime design`).** When the PRD's
-`### Runtime design` is not `none`, append (deduped) the flow-system-design
-`SKILL.md`, plus `references/<platform>.md` when the `**Platform:**` line names
-one that exists (from
-`flow-module-status --skill-path flow-system-design [--ref references/<platform>.md]`;
-a non-zero exit is a named skip), to the `skill_docs` of every source-code
-edit-set entry. Paths only, never inlined text.
+**Guidance paths.** UI, metrics and system-design rule paths are merged into
+each edit-set entry's `skill_docs` by `flow-coder-guidance` inside
+`/flow-coder` (Step 5 passes `GUIDANCE_PLAN`), not here; a new guidance kind
+registers as a `GUIDANCE_KINDS` row in `bin/lib/coder-guidance.ts`, with a test.
 
 Omit `DESIGN_CONTEXT` entirely only when the plan has NONE of a
 committed foundation, `## Visual Spec`, or `## Layout Intent` — non-UI
