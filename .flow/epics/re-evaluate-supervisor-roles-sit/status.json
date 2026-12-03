@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "epicId": "re-evaluate-supervisor-roles-sit",
+  "features": {
+    "f1-approval-keeps-agreements": {
+      "status": "not-started"
+    },
+    "f2-driver-memory": {
+      "status": "not-started"
+    },
+    "f3-waiting-visible": {
+      "status": "not-started"
+    },
+    "f4-driver-playbook": {
+      "status": "not-started"
+    },
+    "f5-driver-watch": {
+      "status": "not-started"
+    },
+    "f6-one-supervisor": {
+      "status": "not-started"
+    },
+    "w1-owner-decision": {
+      "status": "not-started"
+    }
+  }
+}
