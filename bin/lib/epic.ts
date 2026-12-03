@@ -1406,10 +1406,11 @@ function ephemeralRunState(
 /**
  * The fixed hypothesis-framing sentence the `--json` payload carries so the
  * playbook LLM never mistakes the board for verified truth: run.json is a
- * per-machine, possibly-stale cache to reconcile against GitHub/git.
+ * per-machine, possibly-stale hint to reconcile against GitHub/git — and not
+ * disposable, since after `flow done` it is this machine's only record of a merge.
  */
 const STATUS_SOURCE_NOTE =
-  "run.json is a per-machine, recomputable cache (a stale hint, never the source of truth). Reconcile this board against GitHub (merged/open PRs) and git (branches, worktrees) before acting on it.";
+  "run.json is a per-machine, possibly stale hint, not disposable: after `flow done` it is this machine's only record of a merge (repair with `flow epic bind --external`; never delete it by hand, only `flow epic done` removes it once the epic has shipped). Reconcile against GitHub (PRs) and git (branches, worktrees) before acting.";
 
 function runEpicStatus(rest: string[], options: EpicOptions): number {
   const json = rest.includes("--json");
@@ -1627,6 +1628,9 @@ Repoints (or adopts) the run.json binding for a feature without hand-editing
 JSON. The slug form binds the feature to a live \`flow feature create\` pipeline;
 the --external form records a completed out-of-band feature (a PR/issue that
 merged with no flow pipeline) with no live slug.
+
+To restore a merge lost after \`flow done\` removed the feature's state file,
+use --external: the slug form records no merge and reconciles as orphan.
 
 Refuses to overwrite a DIFFERING existing binding without --force. On a forced
 repoint the old slug moves to priorSlugs (audit lineage). The slug form also

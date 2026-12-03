@@ -402,12 +402,38 @@ describe("lintPlan — always-present sections", () => {
     ).toEqual([]);
   });
 
-  it("the shipped example-prd.md's '## Instrumentation' passes its own check (drift pin)", () => {
-    const { misses } = lintPlan(
-      "# PRD\n\n" + readFileSync(EXAMPLE_PRD_PATH, "utf8"),
-      { planMdFile: EXAMPLE_PRD_PATH },
+  it("the shipped example-prd.md lints clean end-to-end (drift pin)", () => {
+    const excludedPathsJson = JSON.stringify({
+      version: 1,
+      excluded: [
+        {
+          id: "granular-per-user-permissions",
+          path: "Granular per-user permissions instead of a single secret link",
+          reason: "the Scope Boundary defers per-user sharing",
+        },
+        {
+          id: "signed-jwt-share-tokens",
+          path: "Signed JWT share tokens instead of a `dashboard_shares` row",
+          reason: "a stateless JWT cannot be revoked before expiry",
+        },
+      ],
+    });
+    const { misses } = lintPlan(readFileSync(EXAMPLE_PRD_PATH, "utf8"), {
+      planMdFile: EXAMPLE_PRD_PATH,
+      excludedPathsJson,
+    });
+    expect(misses).toEqual([]);
+  });
+
+  it("the shipped example-prd.md actually exercises checkInstrumentation (mutation pin)", () => {
+    const plan = readFileSync(EXAMPLE_PRD_PATH, "utf8").replace(
+      "## Instrumentation\n",
+      "",
     );
-    expect(misses.filter((m) => m.includes("Instrumentation"))).toEqual([]);
+    const { misses } = lintPlan(plan, { planMdFile: EXAMPLE_PRD_PATH });
+    expect(
+      misses.some((m) => m.includes("missing '## Instrumentation' heading")),
+    ).toBe(true);
   });
 
   describe("### Runtime design", () => {
@@ -511,14 +537,6 @@ describe("lintPlan — always-present sections", () => {
       expect(rdMisses(plan).some((m) => m.includes("Proportionality"))).toBe(
         true,
       );
-    });
-
-    it("the shipped example-prd.md's '### Runtime design' passes its own check (drift pin)", () => {
-      const { misses } = lintPlan(
-        "# PRD\n\n" + readFileSync(EXAMPLE_PRD_PATH, "utf8"),
-        { planMdFile: EXAMPLE_PRD_PATH },
-      );
-      expect(misses.filter((m) => m.includes("Runtime design"))).toEqual([]);
     });
   });
 

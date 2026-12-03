@@ -2213,10 +2213,14 @@ describe("runEpicCli run/status/ls/bind/launch", () => {
     expect(payload.epicStatus).toBeDefined();
     expect(payload.summary.total).toBe(2);
     expect(Array.isArray(payload.board)).toBe(true);
-    // The source field frames run.json as a possibly-stale cache to verify.
+    // The source field frames run.json as a possibly-stale, non-disposable hint.
     expect(typeof payload.source).toBe("string");
-    expect(payload.source).toMatch(/cache|stale|hint/i);
+    expect(payload.source).toMatch(/stale|hint/i);
     expect(payload.source).toMatch(/GitHub|git/);
+    expect(payload.source).not.toMatch(/recomputable/i);
+    expect(payload.source).toMatch(/flow done/);
+    expect(payload.source).toMatch(/flow epic bind --external/);
+    expect(payload.source).not.toMatch(/flow epic launch/);
   });
 
   // ── sequencer visibility (flow epic manage) ──────────────────────────────
@@ -2849,6 +2853,17 @@ describe("runEpicCli run/status/ls/bind/launch", () => {
     expect(out).toContain("--all");
     expect(out).toContain("--done");
     expect(out).toContain("--all-repos");
+  });
+
+  it("bind: --help tells the reader that only --external restores a merge lost after flow done", () => {
+    const code = runEpicCli(["bind", "--help"], {
+      cwd: repoDir,
+      epicsDir,
+      readFeatureState: () => null,
+      readMaxParallel: () => 3,
+    });
+    expect(code).toBe(0);
+    expect(logs.join("\n")).toMatch(/flow done[\s\S]*--external/);
   });
 
   // ── ls: repo scoping ───────────────────────────────────────────────────────

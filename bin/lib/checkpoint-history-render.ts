@@ -244,7 +244,7 @@ function epicBody(i: HistoryInputs): string | null {
         ? `${row.status}${row.pr !== undefined ? ` PR #${row.pr}` : ""}`
         : "no board row";
       const cachePart = run
-        ? `; run.json (per-machine cache, may lag): ${run.slug ?? run.external ?? "?"} ${run.lastStatus ?? "unknown"}`
+        ? `; run.json (per-machine run record, may lag): ${run.slug ?? run.external ?? "?"} ${run.lastStatus ?? "unknown"}`
         : "";
       lines.push(`- ${id}: ${boardPart}${cachePart}`);
     }

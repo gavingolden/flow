@@ -5,6 +5,8 @@ specificity, and structure — not as a template to copy verbatim.
 
 ---
 
+# PRD
+
 # Dashboard Sharing
 
 **Goal:** Let dashboard owners distribute a live, read-only view of their dashboard to
@@ -85,6 +87,11 @@ access mode is removed or narrowed.
       found" page (no information leakage about whether the dashboard exists)
 - [ ] Given a shared dashboard, the viewer cannot edit, delete, or navigate to other dashboards
 
+## UI review targets
+
+- `/dashboards/demo` — share dialog open
+- `/s/demo-token` — signed out view
+
 ## Instrumentation
 
 **Contract:** `.flow/metrics.md` create
@@ -141,6 +148,8 @@ New journey SLO "view a shared dashboard": 99.5% availability over 30 days, with
 
 **Proportionality:** no queue — single-row insert; the shared-view load is a single indexed read by token, so it needs no row
 
+**Recovery:** none — already covered by the project's existing daily database backup
+
 ## Technical Constraints
 
 - RLS must enforce that only dashboard owners can create/manage share links — the
@@ -156,7 +165,58 @@ DEFINER` `get_shared_dashboard` RPC (Task 1) is the only anonymous read path, an
 - Performance/cost: none beyond repo-wide conventions — a single indexed RPC call per
   page view does not plausibly move latency, token spend, or CI time
 
-## Task Breakdown
+## Open Questions
+
+- [ ] Should share links have an expiration date? — redirect adds a nullable
+      `expires_at` column + an expiry check to Task 1's RPC, no other task changes
+  - **Stakes:** system — an unrevocable, non-expiring link is a standing data-exposure
+    surface if the default is wrong
+  - **Recommended:** no expiration for v1, but the schema accommodates adding
+    `expires_at` later — the existing `is_active` toggle (see Task 1's migration DDL)
+    already gives O(1) revocation, so an expiry column is additive, not a redesign
+    [confidence: high] [anchor: skills/pipeline/flow-product-planning/references/example-prd.md]
+- [ ] Should the shared view show a "Built with Stax Data" watermark? — redirect
+      adds a watermark render to Task 4's page, no schema change
+  - **Stakes:** user — the watermark is visible brand/UX taste with no system-side
+    consequence either way
+  - **Needs user input:** user-held preference or subjective taste
+
+## Alternatives considered
+
+- **Granular per-user permissions instead of a single secret link** — rejected: the
+  Scope Boundary explicitly defers per-user sharing to a later iteration; a secret link
+  ships the v1 user value (show a live dashboard to a non-account viewer) with one table
+  and one RPC instead of an ACL model.
+- **Signed JWT share tokens instead of a `dashboard_shares` row** — rejected: a stateless
+  JWT can't be revoked before its expiry without a denylist, and the Scope Boundary
+  requires an immediate on/off toggle (Story 1) — a DB row with `is_active` gives O(1)
+  revocation for free.
+
+## Recommendation
+
+**Proceed** — clear user value with a self-contained, low-risk scope; the read-only viewer
+follows the existing domain-module and route patterns, and the open questions are deferrable
+to v1+. [confidence: medium] [anchor: adjacent: skills/pipeline/flow-product-planning/references/example-prd.md]
+
+**Redundancy:** none found
+
+## Plan risks
+
+The single weakest assumption is that the `SECURITY DEFINER` RPC's token check is the
+only gate standing between an anonymous visitor and the full dashboard payload — a bug in
+`get_shared_dashboard`'s active-token validation (Task 1) would leak dashboards wholesale,
+and RLS provides no backstop for a function that runs with elevated privileges by design.
+
+## Cut list
+
+- A `dashboard_shares.max_views` counter for view-limited links — no story asks for it,
+  and adding it now means designing revocation-vs-expiry-vs-view-cap precedence for a
+  case nobody requested.
+- A dedicated `/api/shares` REST surface alongside the RPC — the RPC already serves the
+  one consumer (the public viewer route); a second surface would just be an unused
+  parallel path to keep in sync.
+
+# Task breakdown
 
 ### Task 1: Create dashboard_shares migration
 
@@ -247,52 +307,3 @@ DEFINER` `get_shared_dashboard` RPC (Task 1) is the only anonymous read path, an
 | testing     | Yes (Task 5)     | Repository/entity unit coverage                  |
 | refactoring | No               | No existing code restructured — this is additive |
 | verify      | No (implicit)    | Runs as the pipeline's verify phase, not a task  |
-
-## Open Questions
-
-- [ ] Should share links have an expiration date? — redirect adds a nullable
-      `expires_at` column + an expiry check to Task 1's RPC, no other task changes
-  - **Stakes:** system — an unrevocable, non-expiring link is a standing data-exposure
-    surface if the default is wrong
-  - **Recommended:** no expiration for v1, but the schema accommodates adding
-    `expires_at` later — the existing `is_active` toggle (see Task 1's migration DDL)
-    already gives O(1) revocation, so an expiry column is additive, not a redesign
-    [confidence: high] [anchor: skills/pipeline/flow-product-planning/references/example-prd.md:106]
-- [ ] Should the shared view show a "Built with Stax Data" watermark? — redirect
-      adds a watermark render to Task 4's page, no schema change
-  - **Stakes:** user — the watermark is visible brand/UX taste with no system-side
-    consequence either way
-  - **Needs user input:** user-held preference or subjective taste
-
-## Alternatives considered
-
-- **Granular per-user permissions instead of a single secret link** — rejected: the
-  Scope Boundary explicitly defers per-user sharing to a later iteration; a secret link
-  ships the v1 user value (show a live dashboard to a non-account viewer) with one table
-  and one RPC instead of an ACL model.
-- **Signed JWT share tokens instead of a `dashboard_shares` row** — rejected: a stateless
-  JWT can't be revoked before its expiry without a denylist, and the Scope Boundary
-  requires an immediate on/off toggle (Story 1) — a DB row with `is_active` gives O(1)
-  revocation for free.
-
-## Recommendation
-
-**Proceed** — clear user value with a self-contained, low-risk scope; the read-only viewer
-follows the existing domain-module and route patterns, and the open questions are deferrable
-to v1+. [confidence: medium] [anchor: adjacent: skills/pipeline/flow-product-planning/references/example-prd.md:76]
-
-## Plan risks
-
-The single weakest assumption is that the `SECURITY DEFINER` RPC's token check is the
-only gate standing between an anonymous visitor and the full dashboard payload — a bug in
-`get_shared_dashboard`'s active-token validation (Task 1) would leak dashboards wholesale,
-and RLS provides no backstop for a function that runs with elevated privileges by design.
-
-## Cut list
-
-- A `dashboard_shares.max_views` counter for view-limited links — no story asks for it,
-  and adding it now means designing revocation-vs-expiry-vs-view-cap precedence for a
-  case nobody requested.
-- A dedicated `/api/shares` REST surface alongside the RPC — the RPC already serves the
-  one consumer (the public viewer route); a second surface would just be an unused
-  parallel path to keep in sync.
