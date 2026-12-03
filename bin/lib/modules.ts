@@ -139,6 +139,7 @@ export const MODULES: ModuleDefinition[] = [
       "flow-create-issue",
       "flow-followups",
       "flow-untracked",
+      "flow-coder-guidance",
       "flow-coder-skills-check",
       "flow-safeguards",
       "flow-fix-applier-bundle-check",

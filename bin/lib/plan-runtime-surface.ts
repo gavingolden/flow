@@ -94,6 +94,32 @@ function sliceToNextSubHeading(text: string, startIdx: number): string {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
+/** PRD-bounded, comment-stripped body of `### Runtime design`, or null when absent. */
+export function runtimeDesignBody(planText: string): string | null {
+  const prd = planText.match(/^# PRD\s*$/m);
+  if (!prd) return null;
+  const afterPrd = (prd.index ?? 0) + prd[0].length;
+  const body = stripComments(
+    planText.slice(afterPrd, findPrdSectionEnd(planText, afterPrd)),
+  );
+  const h = body.match(/^### Runtime design\s*$/m);
+  if (!h) return null;
+  return sliceToNextSubHeading(body, (h.index ?? 0) + h[0].length);
+}
+
+/** PRD-bounded, comment-stripped, trimmed body of `## Instrumentation`, or null when absent. */
+export function instrumentationBody(planText: string): string | null {
+  const prd = planText.match(/^# PRD\s*$/m);
+  if (!prd) return null;
+  const afterPrd = (prd.index ?? 0) + prd[0].length;
+  const body = stripComments(
+    planText.slice(afterPrd, findPrdSectionEnd(planText, afterPrd)),
+  );
+  const h = body.match(/^## Instrumentation\s*$/m);
+  if (!h) return null;
+  return sliceToNextHeading(body, (h.index ?? 0) + h[0].length).trim();
+}
+
 /**
  * `### Runtime design` is always-present inside the `# PRD` section's
  * `## Architecture Decisions`: a spec table plus `**Proportionality:**` line

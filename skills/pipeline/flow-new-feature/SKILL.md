@@ -570,14 +570,12 @@ Decide whether to delegate edits to `/flow-coder` based on the **hybrid threshol
    Render the edit-set as a single JSON array — pass it to `/flow-coder` as
    the `EDIT_SET` argument.
 
-2. **Design context and guidance paths — MUST Read
-   `<SKILL_DIR>/references/coder-context.md` on every wider-scope run,
-   before step 3.** `SKILL_DIR` is this skill's "Base directory for this
-   skill". Issue the Read in the same tool batch as step 1's
-   `flow-module-status` calls (on its own when step 1 made none). It
-   decides the `DESIGN_CONTEXT` argument (or its omission) and which UI,
-   metrics and system-design rule paths each entry's `skill_docs` gains;
-   apply it before invoking `/flow-coder`.
+2. **Design context — MUST Read `<SKILL_DIR>/references/coder-context.md`
+   on every wider-scope run, before step 3.** `SKILL_DIR` is this skill's
+   "Base directory for this skill". Issue the Read in the same tool batch as
+   step 1's `flow-module-status` calls (on its own when step 1 made none). It
+   decides the `DESIGN_CONTEXT` argument (or its omission); apply it before
+   invoking `/flow-coder`.
 
 3. Invoke `/flow-coder` in-process via the Skill tool, passing the edit-set
    plus the worktree path (and `DESIGN_CONTEXT` when step 2 produced
@@ -588,7 +586,11 @@ Decide whether to delegate edits to `/flow-coder` based on the **hybrid threshol
    EDIT_SET: [{...}, {...}]
    WORKTREE: <absolute path>
    DESIGN_CONTEXT: <optional — step 2's two-tier content, or omitted>
+   GUIDANCE_PLAN: <$WORKTREE/.flow-tmp/plan.md when that file exists, else none — always passed, mode:fix re-entries included>
    ```
+
+   `/flow-coder` merges the UI, metrics and system-design guidance paths into
+   each entry's `skill_docs` from `GUIDANCE_PLAN`; this step composes none.
 
 `/flow-coder` is itself a thin wrapper that spawns one **Independent
 Edit-Applier Subagent** via the Task tool (the sixth named Task-tool
@@ -613,9 +615,10 @@ writes the structured artifact at
    already ran the skills check and its one continuation), on every `/flow-coder` run — UI edit-set or not — when
    `command -v flow-coder-skills-check` succeeds, run
    `flow-coder-skills-check --artifact "$WORKTREE/.flow-tmp/coder-result.json" --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"` (`coder-edit-set.retry.json` instead when present: a stripped retry's guidance is named in the PR note, not re-read)
-   plus one `--design <path>` flag per UI rule path step 2 appended
-   (repeat the flag; none on a non-UI edit-set, where only the unreadable-log
-   title can fire). A non-zero helper exit is a named skip line in the step-5 summary. When
+   plus `--plan "$GUIDANCE_PLAN"` unless `coder-edit-set.retry.json` is present
+   (a stripped retry's dropped guidance is already named in the PR note); on a
+   non-UI edit-set only the metrics, system-design or unreadable-log clauses
+   can fire. A non-zero helper exit is a named skip line in the step-5 summary. When
    `.untrackedTitle` is non-null, run
    `flow-untracked add --source coder --title "<untrackedTitle>" --body "<untrackedBody>"`;
    any other residual `missing`/`late` path is noted in the step-5 summary

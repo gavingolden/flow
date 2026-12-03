@@ -4,7 +4,7 @@
  * past the written budget and kept a ~65 s five-call fan-out inline, and the
  * plan's own p99 column states the breach.
  */
-import { findPrdSectionEnd } from "./plan-runtime-surface";
+import { runtimeDesignBody } from "./plan-runtime-surface";
 
 const BUDGET_S = 10;
 const DURATION_RE =
@@ -27,20 +27,6 @@ const cells = (row: string): string[] =>
     .replace(/^\||\|$/g, "")
     .split("|")
     .map((c) => c.trim());
-
-function runtimeDesignBody(planText: string): string | null {
-  const prd = planText.match(/^# PRD\s*$/m);
-  if (!prd) return null;
-  const afterPrd = (prd.index ?? 0) + prd[0].length;
-  const body = planText
-    .slice(afterPrd, findPrdSectionEnd(planText, afterPrd))
-    .replace(/<!--[\s\S]*?-->/g, "");
-  const h = body.match(/^### Runtime design\s*$/m);
-  if (!h) return null;
-  const rest = body.slice((h.index ?? 0) + h[0].length);
-  const next = rest.search(/^#{1,3} /m);
-  return next === -1 ? rest : rest.slice(0, next);
-}
 
 export function checkInlineBudget(planText: string, misses: string[]): void {
   const body = runtimeDesignBody(planText);

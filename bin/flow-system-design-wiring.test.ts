@@ -98,16 +98,12 @@ describe("flow-system-design wiring", () => {
     ).toContain("discovery-runtime-design.md");
   });
 
-  it("flow-new-feature threads the system-design paths behind the non-none Runtime design gate", () => {
-    const skill = read(
-      "skills",
-      "pipeline",
-      "flow-new-feature",
-      "references",
-      "coder-context.md",
-    );
-    expect(skill).toMatch(
-      /`### Runtime design`[^]*?not `none`[^]*?flow-module-status --skill-path flow-system-design/,
+  it("coder-guidance threads the system-design paths behind the non-none Runtime design gate", () => {
+    const src = read("bin", "lib", "coder-guidance.ts");
+    expect(src).toContain("runtimeDesignBody");
+    expect(src).toContain("flow-system-design");
+    expect(read("skills", "pipeline", "flow-coder", "SKILL.md")).toContain(
+      "flow-coder-guidance",
     );
   });
 

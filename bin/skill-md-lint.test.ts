@@ -4433,13 +4433,16 @@ describe("flow-metrics wiring", () => {
     fs.readFileSync(path.resolve(HERE, "..", ...segments), "utf8");
   const metricsRoot = ["skills", "universal", "flow-metrics"];
 
-  it("flow-new-feature step 5 threads the flow-metrics paths behind the non-none Instrumentation gate", () => {
-    const skill = coderContextContent;
-    expect(skill).toContain("flow-module-status --skill-path flow-metrics");
+  it("coder-guidance threads the flow-metrics paths behind the non-none Instrumentation gate", () => {
+    const src = fs.readFileSync(
+      path.resolve(HERE, "lib", "coder-guidance.ts"),
+      "utf8",
+    );
+    expect(src).toContain("flow-metrics");
     expect(
-      skill,
-      "step 5 must gate the metrics skill_docs on the PRD's `## Instrumentation` being non-`none`",
-    ).toMatch(/`## Instrumentation`[^]*?not\s+`none`/);
+      src,
+      "the metrics gate must read the PRD's `## Instrumentation` body",
+    ).toMatch(/metrics:\s*present\(instrumentationBody\(/);
   });
 
   it("pr-description-authoring.md carries the omit-when-none ## Instrumentation section", () => {
@@ -5943,7 +5946,9 @@ describe("pr-review include-by-reference structure", () => {
     // leaves 1 line of headroom.
     // Lowered 850 -> 794: Step 5 item 2 moved verbatim to
     // references/coder-context.md; new guidance skills register there, so
-    // this ceiling no longer absorbs them. Lands at 784.
+    // this ceiling no longer absorbs them. Lands at 787 after the
+    // GUIDANCE_PLAN line moved UI/metrics/system-design threading into
+    // /flow-coder (bin/lib/coder-guidance.ts).
     expect(
       lineCount,
       `flow-new-feature/SKILL.md line count must stay under the post-diet ` +
@@ -5977,14 +5982,11 @@ describe("pr-review include-by-reference structure", () => {
         expect(slice, needle).toContain(needle);
       }
       expect(slice).toContain(
-        "2. **Design context and guidance paths — MUST Read `<SKILL_DIR>/references/coder-context.md` on every wider-scope run, before step 3.**",
+        "2. **Design context — MUST Read `<SKILL_DIR>/references/coder-context.md` on every wider-scope run, before step 3.**",
       );
     });
 
     it.each([
-      "**UI rule paths (any edit-set touching UI files).**",
-      "**Metrics rule paths",
-      "**System-design rule paths",
       "**Layout append (applies in EVERY mode above).**",
       "layout-only mode",
       "**Design context (omit-when-absent).**",
@@ -5993,21 +5995,38 @@ describe("pr-review include-by-reference structure", () => {
       expect(newFeatureContent).not.toContain(anchor);
     });
 
+    it("the reference carries one Guidance paths pointer instead of the three rule-path paragraphs", () => {
+      expect(coderContextContent).toContain("**Guidance paths.**");
+      expect(coderContextContent).toContain("GUIDANCE_KINDS");
+      for (const gone of [
+        "**UI rule paths",
+        "**Metrics rule paths",
+        "**System-design rule paths",
+      ]) {
+        expect(coderContextContent).not.toContain(gone);
+        expect(newFeatureContent).not.toContain(gone);
+      }
+    });
+
     it("Step 5 runs the skills check and files its note on every coder run, not only UI runs", () => {
       const slice = flat(step5());
       expect(slice).not.toContain("when step 2 appended UI rule paths and");
       expect(slice).toContain(
         "on every `/flow-coder` run — UI edit-set or not —",
       );
-      expect(slice).toContain("none on a non-UI edit-set");
+      expect(slice).toContain(
+        'plus `--plan "$GUIDANCE_PLAN"` unless `coder-edit-set.retry.json` is present',
+      );
+      expect(slice).not.toContain("--design");
       expect(slice).toContain(
         'flow-untracked add --source coder --title "<untrackedTitle>"',
       );
     });
 
     it("the reference stays under its line ceiling", () => {
-      // Room for about four more guidance paragraphs; hitting it is the signal to build a deterministic guidance-path helper rather than raise it.
-      expect(coderContextContent.split("\n").length).toBeLessThan(119);
+      // Guidance-path threading moved to bin/lib/coder-guidance.ts; the
+      // companion keeps only design-context prose and must not regrow it.
+      expect(coderContextContent.split("\n").length).toBeLessThan(85);
     });
   });
 
@@ -13314,22 +13333,18 @@ describe("coder design-reading enforcement (#981)", () => {
     );
   });
 
-  it("flow-new-feature step 5 puts UI rule paths on skill_docs and registers via the helper", () => {
+  it("flow-new-feature step 5 passes GUIDANCE_PLAN and --plan, and flow-coder merges via the helper", () => {
     const nf = skill("flow-new-feature");
-    const start = coderContextContent.indexOf(
-      "**UI rule paths (any edit-set touching UI files).**",
-    );
-    expect(start).toBeGreaterThan(-1);
-    const paragraph = coderContextContent.slice(
-      start,
-      coderContextContent.indexOf("\n\n", start),
-    );
-    expect(paragraph).toContain("`skill_docs`");
+    const coder = skill("flow-coder");
+    expect(nf).toContain("GUIDANCE_PLAN:");
     expect(nf).toContain("flow-coder-skills-check");
-    for (const s of [skill("flow-coder"), nf]) {
+    expect(nf).toContain('--plan "$GUIDANCE_PLAN"');
+    expect(nf).not.toContain("--design");
+    expect(coder).toContain("flow-coder-guidance");
+    expect(coder).toContain("GUIDANCE_PLAN");
+    for (const s of [coder, nf]) {
       expect(s).toContain(".flow-tmp/coder-edit-set.json");
     }
-    expect(nf).toContain("one `--design <path>` flag per UI rule path");
   });
 
   it("no skill under skills/ still emits the bare-skill-name wording", () => {
