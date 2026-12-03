@@ -2213,10 +2213,14 @@ describe("runEpicCli run/status/ls/bind/launch", () => {
     expect(payload.epicStatus).toBeDefined();
     expect(payload.summary.total).toBe(2);
     expect(Array.isArray(payload.board)).toBe(true);
-    // The source field frames run.json as a possibly-stale cache to verify.
+    // The source field frames run.json as a possibly-stale, non-disposable hint.
     expect(typeof payload.source).toBe("string");
-    expect(payload.source).toMatch(/cache|stale|hint/i);
+    expect(payload.source).toMatch(/stale|hint/i);
     expect(payload.source).toMatch(/GitHub|git/);
+    expect(payload.source).not.toMatch(/recomputable/i);
+    expect(payload.source).toMatch(/flow done/);
+    expect(payload.source).toMatch(/flow epic bind/);
+    expect(payload.source).not.toMatch(/flow epic launch/);
   });
 
   // ── sequencer visibility (flow epic manage) ──────────────────────────────

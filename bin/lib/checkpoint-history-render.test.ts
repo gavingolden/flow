@@ -253,7 +253,7 @@ describe("renderHistory", () => {
     );
     const epic = run.sections.find((s) => s.key === "epic")?.body ?? "";
     expect(epic).toContain("f1: merged PR #5");
-    expect(epic).toContain("per-machine cache, may lag");
+    expect(epic).toContain("per-machine run record, may lag");
   });
 });
 

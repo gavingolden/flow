@@ -28,15 +28,16 @@ An epic is three things:
 
 - **`manifest.json`** — the committed feature DAG. This is **the plan**.
 - **`design.md`** — the committed human-readable reference.
-- **`run.json`** — a **per-machine, recomputable cache**. This is a **stale
-  hint, never the source of truth**.
+- **`run.json`** — a **per-machine run record**. This is a **stale
+  hint, never the source of truth** — and not disposable: after `flow done` it
+  is the only record of a feature's merge.
 
 The **source of truth for progress** is **GitHub** (merged / open PRs) plus
 **git** (branches, worktrees), reconciled against the manifest. **Assume
 nothing is perfectly in sync.** run.json can lag reality in three ways you must
 expect and repair: a feature's flow session was recreated under a new slug; work
 merged out of band with no flow pipeline; or the manifest drifted from what
-actually shipped. Your job is to reconcile the cache back to the truth before
+actually shipped. Your job is to reconcile the run record back to the truth before
 you act on it.
 
 # When to use
@@ -77,7 +78,7 @@ These are byte-exact, load-bearing, and lint-anchored. You must:
   `flow feature resume <feature-slug> --force` — never typing into a live pane.
 - **Never hand-edit run.json.** Repoint or adopt a binding with `flow epic
 bind`; record an out-of-band completion with `flow epic bind --external`;
-  create+bind atomically with `flow epic launch`. Hand-editing the cache is the
+  create+bind atomically with `flow epic launch`. Hand-editing the run record is the
   exact failure mode the safe-write primitives exist to prevent.
 - **`escalate-on-exhaustion`.** You are human-in-the-loop and bounded by
   construction: after a reasonable attempt to reconcile or relaunch, if a
@@ -118,7 +119,7 @@ a sub-agent, and not a form, so everything above stays true.
 | `flow epic bind <epic> <id> --external "<ref>" [--force]`                  | Record a completed out-of-band feature (a PR/issue, no live slug).                                                                                                                                                                                                                                                                                              |
 | `flow epic launch <epic> <id> [--context-file <path>] [--force]`           | Atomic manifest-read → `flow feature create` → binding recorded. `--context-file` seeds the owner's rulings (at most 16 KB) as a block before the epic pointer.                                                                                                                                                                                                 |
 | `flow epic manage <slug>`                                                  | The owner-started, zero-token sequencer that launches the safe frontier on its own and halts on drift with a pointer back to this playbook's reconcile-drift. This playbook itself still runs no loop.                                                                                                                                                          |
-| `flow epic ls` / `flow epic done <slug>`                                   | List epics (scoped to this repo, completed hidden by default; `--done`/`--all-repos` widen one axis each, `--all`/`-a` widen both) / remove the per-machine run.json cache.                                                                                                                                                                                     |
+| `flow epic ls` / `flow epic done <slug>`                                   | List epics (scoped to this repo, completed hidden by default; `--done`/`--all-repos` widen one axis each, `--all`/`-a` widen both) / remove the per-machine run record (drops recorded merges until `flow epic bind` restores them).                                                                                                                            |
 | `flow feature create "<desc>"` / `flow feature resume <slug> --force`      | Launch a fresh pipeline / clean-respawn a stalled one (the sanctioned retry actuator).                                                                                                                                                                                                                                                                          |
 | `flow-epic-sync --epic-slug <epic> [--check] [--commit] [--push]`          | Derive the whole epic's committed status board from GitHub; `--check` exits non-zero on drift. `--epic-slug` is required here — this session's `$FLOW_SLUG` is the epic-run window's own slug, not the epic's, so a bare invocation resolves nothing. Add `--rederive` to rebuild the board from GitHub ignoring committed rows, when a committed row is wrong. |
 | `flow-exec-review review --kind wave --epic <slug>`                        | On an epic the owner granted (`flow grant epic:<slug>`, or a `repo:` grant on the epic's repo): one executive review per batch of newly merged features, as a Bash call with `timeout: 600000`. No grant, no model call.                                                                                                                                        |
@@ -133,16 +134,16 @@ After each deliberate step a recipe takes, record why with
 
 ## reconcile-drift
 
-Reconcile the cache (run.json) against the truth (GitHub/git) BEFORE any launch.
+Reconcile the run record (run.json) against the truth (GitHub/git) BEFORE any launch.
 
 1. Read the hypothesis: `flow epic status <slug> --json`. Treat every row as a
    **hypothesis to verify**, not fact — the `source` field says so.
 2. For **each** node, verify against truth:
    - **GitHub:** `gh pr list --search "<feature branch or title>"` (and
      `gh pr view <n>`) — did this feature's PR merge? Is one open under a slug
-     the cache doesn't know?
+     the run record doesn't know?
    - **git:** `git branch --all` and `git worktree list` — is there a live
-     branch/worktree the cache missed, or a recorded slug with nothing behind it?
+     branch/worktree the run record missed, or a recorded slug with nothing behind it?
    - **feature state:** the recorded slug's `~/.flow/state/<slug>.json` phase (a
      halted feature ⇒ read `flow-epic-judge-context context --slug <epic>
 --feature <id>` for bounded evidence).
@@ -152,6 +153,10 @@ Reconcile the cache (run.json) against the truth (GitHub/git) BEFORE any launch.
      `priorSlugs`).
    - **Merged out of band** (a PR merged with no flow pipeline) →
      `flow epic bind <epic> <id> --external "PR #<n>"`.
+   - **Merge record lost after `flow done`** (a flow-managed feature whose
+     state file `flow done` removed) →
+     `flow epic bind <epic> <id> <slug> --force` (the state file is gone, so
+     `--force` bypasses the typo guard) or `--external "PR #<n>"`.
 4. If the manifest itself drifted from what shipped, run
    **amend-manifest** — this routes three drift kinds: a newly discovered,
    created, or invalidated `dependsOn` edge; a new producer of a shared
@@ -204,7 +209,7 @@ duplicate-check.
    step 1 with `flow-exec-review order --epic <slug> --frontier <ids>` — always,
    including after `no-grant`: a withdrawn grant leaves earlier reorders in the
    epic's log, and `order` reports them truthfully.
-1. Compute the frontier from YOUR reconciled sets (not the raw cache):
+1. Compute the frontier from YOUR reconciled sets (not the raw run record):
    `flow-epic-dag --frontier <manifest> --completed <verified-done-ids>
 --launched <verified-in-flight-ids>`.
 2. **REQUIRED duplicate-check (never skipped, even on a terse "run the next
@@ -248,14 +253,15 @@ ls` lists it (a `run.json` exists) or the manifest `note` says so;
 ## delete-when-done
 
 When the epic is fully shipped (every manifest feature merged, verified against
-GitHub), remove the per-machine cache: `flow epic done <slug>`. This does NOT
-touch the design window or feature pipeline state.
+GitHub), remove the per-machine run record: `flow epic done <slug>`. This drops any
+recorded merges until `flow epic bind` restores them, and does NOT touch the
+design window or feature pipeline state.
 
 # Resume mode
 
 `flow epic run <slug>` is **idempotent and resumable by construction** — the
 playbook reconstructs its whole view from the committed manifest (read-only) +
-GitHub/git truth + the run.json cache every time. A re-launched session simply
+GitHub/git truth + the run.json run record every time. A re-launched session simply
 re-reads the board and continues. Print `RESUMING AT: playbook` on its own line
 before re-entering so the user reading scrollback can confirm, then reconcile
 and proceed.
@@ -315,6 +321,6 @@ launch`.
 The only resources this playbook touches are the per-feature `flow feature`
 windows that `flow epic launch` opens — and those are **owned by their own
 pipelines**, which clean up their own worktrees on merge. The playbook opens no
-worktree of its own and writes only the per-machine `run.json` cache (removable
-by hand or via `flow epic done`). The markdown manifest + `~/.flow` JSON remain
+worktree of its own and writes only the per-machine `run.json` run record (removed
+only via `flow epic done`, which drops recorded merges until `flow epic bind` restores them). The markdown manifest + `~/.flow` JSON remain
 the only store — no DB.

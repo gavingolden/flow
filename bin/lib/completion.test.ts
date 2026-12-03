@@ -337,7 +337,7 @@ describe("completion scripts stay in sync with VERBS", () => {
       const marker =
         shell === "bash"
           ? 'compgen -W "create run status bind launch ls done manage grant"'
-          : "'done:remove the per-machine run.json cache'";
+          : "'done:remove the per-machine epic run state'";
       expect(
         script.includes(marker),
         `flow.${shell} must list \`done\` in the epic subcommand list`,

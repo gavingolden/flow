@@ -961,7 +961,7 @@ function checkConfidenceMarkers(
     const recLineMatch = block.match(/^.*\*\*Recommended:\*\*.*$/m);
     if (!recLineMatch) continue;
     // Treat the Recommended sub-bullet as a logical line: markdown here is
-    // routinely soft-wrapped (example-prd.md:188-191 wraps the rationale
+    // routinely soft-wrapped (example-prd.md wraps the rationale
     // over three lines with the tag pair alone on the last), so matching
     // only the first physical line false-positives on a correctly-tagged
     // entry.

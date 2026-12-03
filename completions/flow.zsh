@@ -151,7 +151,7 @@ _flow() {
                             'bind:repoint or adopt a feature run.json binding'
                             'launch:atomically create + bind a feature'
                             'ls:list epics with per-state feature counts'
-                            'done:remove the per-machine run.json cache'
+                            'done:remove the per-machine epic run state'
                             'manage:run the zero-token sequencer for an approved epic'
                             'grant:let the epic executive approve plans for you'
                         )
