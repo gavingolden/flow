@@ -1407,10 +1407,10 @@ function ephemeralRunState(
  * The fixed hypothesis-framing sentence the `--json` payload carries so the
  * playbook LLM never mistakes the board for verified truth: run.json is a
  * per-machine, possibly-stale hint to reconcile against GitHub/git — and not
- * disposable, since after `flow done` it is the only record of a merge.
+ * disposable, since after `flow done` it is this machine's only record of a merge.
  */
 const STATUS_SOURCE_NOTE =
-  "run.json is a per-machine, possibly stale hint, not disposable: after `flow done` it alone records a merge (repair with `flow epic bind`, never delete). Reconcile against GitHub (PRs) and git (branches, worktrees) before acting.";
+  "run.json is a per-machine, possibly stale hint, not disposable: after `flow done` it is this machine's only record of a merge (repair with `flow epic bind --external`; never delete it by hand, only `flow epic done` removes it once the epic has shipped). Reconcile against GitHub (PRs) and git (branches, worktrees) before acting.";
 
 function runEpicStatus(rest: string[], options: EpicOptions): number {
   const json = rest.includes("--json");

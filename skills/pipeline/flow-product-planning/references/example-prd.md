@@ -90,7 +90,7 @@ access mode is removed or narrowed.
 ## UI review targets
 
 - `/dashboards/demo` — share dialog open
-- `/shared/demo-token` — signed out view
+- `/s/demo-token` — signed out view
 
 ## Instrumentation
 

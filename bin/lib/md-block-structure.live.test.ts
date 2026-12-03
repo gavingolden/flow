@@ -48,7 +48,7 @@ const skipReason = !ghOnPath
 const describeIfGhAuthed = ghApiReachable ? describe : describe.skip;
 
 const TRANSIENT_GH_FAILURE =
-  /timeout|ECONN|network|could not resolve|HTTP 5\d\d|rate limit/i;
+  /timeout|ECONN|connection (?:reset|refused)|network|could not resolve|no such host|server misbehaving|unexpected EOF|HTTP 5\d\d|rate limit/i;
 
 function renderGfm(
   text: string,
@@ -60,7 +60,7 @@ function renderGfm(
     { encoding: "utf8", env: ghEnv },
   );
   if (r.status !== 0) {
-    const detail = `${r.stderr}${r.stdout}`;
+    const detail = `${r.error?.message ?? ""}${r.stderr}${r.stdout}`;
     if (TRANSIENT_GH_FAILURE.test(detail)) {
       ctx.skip(`transient gh failure: ${detail.trim().slice(0, 200)}`);
     }
