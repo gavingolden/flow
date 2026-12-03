@@ -1,0 +1,229 @@
+{
+  "epicId": "re-evaluate-supervisor-roles-sit",
+  "prompt": "Re-evaluate the supervisor roles that sit above a single flow pipeline: the global manager (flow manage), the epic-run driver (flow epic run) and the epic sequencer (flow epic manage), together with the unfinished manager-related work.\n\nWhy: the owner, as the flow user, suspects the manager and the epic-run driver have become needlessly redundant through implementation drift, and wonders whether one supervisor should do it all. That is a hypothesis to test, not a conclusion. Leaving things as they are is a legitimate outcome if the evidence supports it.\n\nHow to work (the order matters):\n1. Before weighing any option listed below, establish the facts yourself. Read both skills (flow-manage, flow-epic-run) with their references, the helpers behind them (flow-manager-ctl, flow-manager-wait, flow-exec-review, flow epic manage, launch and bind, flow-epic-sync, flow-checkpoint), and the design of epic re-design-epic-manager-agent (design PR #972) to learn why the roles and their permissions were split. Write down what each role can do, what it is forbidden to do and why, and where two roles do the same thing.\n2. From those facts, write your own option set and your own criteria first. Only then compare against the candidate list below. That list came from one agent (the econ-data epic driver) that read the two skill files and one epic's history, but not flow's source or its design history. It is unranked here on purpose and may be wrong, incomplete or badly framed. Add, merge, split or reject options freely.\n3. For every option, including leave-as-is, give the strongest case for it and the strongest case against it, name the evidence that would change your mind, and say which options combine and which exclude each other. Rank by value to the owner as flow's user first (how many windows need attention, where approvals are typed, what gets lost, what it costs in tokens and attention), then by system value (simplicity, duplicated rules, permission surface, context budget, failure modes), plus any criterion you think is missing.\n4. Use the design review to challenge the ranking: the reviewer should see the facts and the options but not your ranking.\n\nCandidate options (unranked, in no meaningful order):\n- Give each per-epic driver a waiter and the ability to write rulings, and retire the global manager.\n- Leave the roles as they are.\n- No model-driven sequencing at all: the zero-token sequencer, the executive, and the manager for pauses; the driver's repair commands become plain CLI.\n- Keep both the manager and the driver, but split ownership strictly so nothing is done twice.\n- One manager window; the epic playbook becomes a mode or reference it loads for epic events.\n\nField report from one real epic (econ-data, reports-become-separate-list-followed, 2026-11-17 to 2026-12-03). These are observations, not diagnoses:\n- The epic-run playbook says one step then stop, with no polling. The owner told the driver to monitor and continue to drive; it then ran multi-hour background waits that end with the session.\n- The driver agreed plan conditions with a paused feature pipeline over SendMessage but could not write a ruling (flow-manager-ctl was denied in its session). The owner approved in the feature window, the agreed conditions never reached the plan, and the PR was built without them until a redirect after the gate.\n- The wave review after an epic merge is specified in both skills.\n- The driver did work neither skill describes: checking sibling feature plans against each other, verifying agreed conditions in the PR diff at the gate, production deploys and checks after a merge under a standing owner approval, and writing launch context files that carry earlier features' departures from the design. Some of this caught real defects.\n- The driver's rendered checkpoint history reached about 29,000 tokens and listed the same standing instructions three times.\n- Five pipelines in the same repo that were not part of the epic sat waiting on the owner with no supervisor watching them, one of them in needs-human for three days.\n- The owner was about to open a manager window for the repo in addition to the epic-run window.\n\nAlso in scope: re-evaluate the unfinished related work and decide what is still worth doing. Read each item's plan and state, then recommend keep, reshape, fold into this epic, or drop, with reasons. Do not cancel, resume or edit any of them; the owner decides.\n- Epic re-design-epic-manager-agent (7 of 9 merged): f6-followup-routing and f7-merge-grant, both at plan-pending-review since 2026-11-13 with no PR.\n- Possibly related, judge for yourself: build-tough-flow-specific-eval and make-every-google-plan-model (plan-pending-review since 2026-11-13, in no epic); epic modernize-flow-s-supervisor-architecture (6 of 8 merged; f7-workflow-observability-floor never launched, f8-write-path-inline blocked; amend PR #816 open since 2026-09-17).\n- Any other stale flow pipeline or open issue you find that touches these roles.\n\nDecide and justify whether this becomes a new epic that supersedes the remaining work in re-design-epic-manager-agent, or an amendment to that epic. The owner's default is a new epic; argue for the amendment if it is better.\n\nConstraints: never merging, gated being escalate-only, never typing into a pipeline pane, and rulings that the pipeline verifies itself all stay, unless you show that a specific one costs more than it protects. A migration must not strand epics that are mid-run under today's commands. Deliver the usual epic design and manifest. In the design, show the option comparison and ranking before the feature breakdown, and list every open question for the owner.",
+  "createdAt": "2026-12-03T17:07:14Z",
+  "features": [
+    {
+      "id": "f1-role-contract",
+      "title": "One table says which supervisor owns each duty, and the wave review has one owner",
+      "description": "Three roles sit above a single flow pipeline: the global manager (`flow manage`, skill `skills/pipeline/flow-manage/`), the epic-run driver (`flow epic run`, skill `skills/pipeline/flow-epic-run/SKILL.md`) and the zero-token epic sequencer (`flow epic manage`, `bin/lib/epic-manage-loop.ts`). Nothing in the repo says in one place which role owns which duty, and one rule is written twice: the wave review after an epic merge (`flow-exec-review review --kind wave`) is specified both in the manager's decision table (`skills/pipeline/flow-manage/references/decision-rules.md`, the row for `merged` on a pipeline in an epic) and in the driver's launch-next step 0. Add a committed reference, `references/supervisor-roles.md`, holding a duty-by-owner table for the three roles (what each can do, what it is forbidden to do and why, taken from section 3.1 to 3.3 of the epic design), with exactly one owner per duty. Give the wave review to the driver's launch-next step only: change the manager's `merged`-in-an-epic row to tell the owner and name the driver's launch-next recipe, with no wave-review call. Make both skills link to the table and stop describing the other role's duties. Add a `bin/skill-md-lint.test.ts` anchor that fails when the wave-review command appears under more than one skill directory, and an AGENTS.md \"Where to look\" row for the new reference. Do not grow `skills/pipeline/flow-pipeline/SKILL.md`: its core is at its re-attach budget. Change no command, flag or permission. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f1-role-contract`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [],
+      "rationale": "Hides D1: which role owns which duty. Every later feature that changes a role edits one row of this table.",
+      "acceptanceCriteria": [
+        "WHEN `npm run test` runs and `flow-exec-review review --kind wave` appears under more than one skill directory THE SYSTEM SHALL fail a named skill-md-lint anchor",
+        "WHEN the manager's decision rules are read for a `merged` event on a pipeline in an epic THE SYSTEM SHALL direct it to tell the owner and name the driver's launch-next recipe, and SHALL NOT contain a wave-review command",
+        "WHEN `references/supervisor-roles.md` is read THE SYSTEM SHALL list every duty in the epic design's section 3.3 with exactly one owning role, and each role's forbidden actions with the reason",
+        "WHEN either `/flow-manage` or `/flow-epic-run` is read THE SYSTEM SHALL link to the roles table (lint anchor on the link target)",
+        "WHEN `npm run verify` runs THE SYSTEM SHALL pass with the flow-pipeline SKILL.md core budget check unchanged"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      },
+      "mvp": true
+    },
+    {
+      "id": "f2-conditions-survive-approval",
+      "title": "A plan change agreed with a paused pipeline cannot be lost when the owner approves",
+      "description": "In a real epic a supervisor session and a feature pipeline paused at `plan-pending-review` agreed four plan conditions by peer message; the pipeline said it would fold them on approval, the owner typed a plain approval in the pipeline window, and the PR was built without them. Today `skills/pipeline/flow-pipeline/references/manager-messages.md` treats any peer message that is not a ruling as context, so nothing durable holds what was agreed. Make the paused pipeline record it. Add a helper (suggested name `flow-pending-conditions`, with `add`, `list --json`, `resolve` and a `--slug` argument) that stores proposed plan changes under the pipeline's checkpoint directory so they survive `/clear`. At a pause that waits for the owner (`plan-pending-review`, `triaged-no-change`), when a peer message proposes a plan change the pipeline judges worth making, it records the item with the helper instead of promising it in chat, and re-renders its pause block with a section listing each item as proposed by a peer and not yet approved by the owner. While any item is open, a plain affirmative reply is not an approval: the pipeline prints the items and asks for one of two replies typed in its own window, `approve with conditions` (fold exactly the listed items into `plan.md` in one revision pass, carry them into the checkpoint's active instructions, then continue without a second pause) or `approve as written` (mark each item dropped by the owner, then continue). An open item also stops an executive approval from being applied until the owner settles it. A peer message still never changes a phase and never counts as consent; no supervisor gains any authority. Put the rules in `manager-messages.md`, `references/phases/step-04-approval.md` and `references/redirect-handling.md`, not in the flow-pipeline SKILL.md core, which is at its budget. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f2-conditions-survive-approval`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [],
+      "rationale": "Hides D2: where an agreement made at a pause lives, and what the owner must type to settle it.",
+      "acceptanceCriteria": [
+        "WHEN `flow-pending-conditions add --slug <s>` is run with an item THE SYSTEM SHALL store it durably and `flow-pending-conditions list --slug <s> --json` SHALL return it with status `open` from any session (helper test)",
+        "WHEN a pipeline at `plan-pending-review` has an open item THE SYSTEM SHALL show it in the pause block under a heading that says a peer proposed it and the owner has not approved it (skill-md-lint anchor plus a render fixture)",
+        "WHEN the owner replies with a plain approval while an item is open THE SYSTEM SHALL stay in the phase and print the items with the two accepted replies",
+        "WHEN the owner replies `approve with conditions` THE SYSTEM SHALL have every listed item in `plan.md` and in the checkpoint's active instructions before step 5 starts, and SHALL mark each item `folded`",
+        "WHEN the owner replies `approve as written` THE SYSTEM SHALL mark each item `dropped-by-owner` and continue",
+        "WHEN the pipeline is cleared and resumed with open items THE SYSTEM SHALL still list them at the pause",
+        "IF a peer message arrives with no verified authority THEN THE SYSTEM SHALL NOT change phase, approve or cancel (existing rule, kept by a regression anchor)"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      },
+      "mvp": true
+    },
+    {
+      "id": "f3-history-stays-small",
+      "title": "Checkpoint history shows each standing instruction once",
+      "description": "A long-running epic-run session's rendered checkpoint history reached 74,274 characters and listed each of eight standing instructions three times. The cause is in `bin/lib/checkpoint-decisions.ts`: `classifyDecisions` gives a standing item restated in several notes the same id, but pushes every occurrence onto the active list unless it was revoked or the pipeline ended. Fix it so each standing id is active once, keeping the newest occurrence, with earlier restatements left out of the active list and collapsed in the record. Then bound what a long-lived session reads on resume: `flow-checkpoint --history` renders the active instructions in full plus the newest record entries up to a fixed count, and a `--full` flag renders everything. Update the resume wording in `skills/pipeline/flow-epic-run/SKILL.md` and `skills/universal/flow-checkpoint/SKILL.md` to match, keeping every literal that `bin/skill-md-lint.test.ts` pins for `/flow-epic-run`. Add a fixture shaped like the real case: ten notes that each restate the same eight standing items. Revocation and the one-time and ended statuses must behave as they do today. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f3-history-stays-small`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [],
+      "rationale": "Hides D3: how repeated standing instructions are counted and how much history a resume reads.",
+      "acceptanceCriteria": [
+        "WHEN ten notes each restate the same eight standing items THE SYSTEM SHALL render eight active instructions, one per id, each from the newest note (unit test on `classifyDecisions`)",
+        "WHEN a standing item is revoked by a later note THE SYSTEM SHALL list it as revoked and not active, as today",
+        "WHEN `flow-checkpoint --history` is run without `--full` THE SYSTEM SHALL render all active instructions and at most the fixed number of newest record entries, and SHALL say how many older entries were left out",
+        "WHEN `flow-checkpoint --history --full` is run THE SYSTEM SHALL render every record entry",
+        "WHEN the fixture history is rendered THE SYSTEM SHALL produce fewer characters than the same fixture rendered before the fix (asserted against a recorded bound)"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      }
+    },
+    {
+      "id": "f4-launch-context",
+      "title": "A launch carries its stored context and order, whoever launches",
+      "description": "Epic features are launched by two paths that behave differently. The epic-run driver runs `flow epic launch <epic> <id> --context-file <path>` and honours an executive reorder; the zero-token sequencer builds its argv in `bin/lib/epic-manage-launch.ts` (`launchArgs`) with no context file, and its `orderFrontier` in `bin/lib/epic-manage-loop.ts` returns its input unchanged. Because launches have nowhere to keep context, a real driver restated its standing launch notes (window labels, model choices, earlier features' departures from the design) in every checkpoint note. Add a per-machine launch-context store beside the epic's run record, never committed: a `flow epic context <epic>` verb with `--set-file <path>`, `--show` and `--clear`, addressed either to one feature id or to the whole epic. Refuse at set time when the epic-wide plus per-feature text would exceed the existing 16 KiB cap (`CONTEXT_FILE_MAX_BYTES` in `bin/lib/epic.ts`). Make `flow epic launch` read the stored context by default when no `--context-file` is given (an explicit flag still wins), so the sequencer's launches carry it with no change to `launchArgs` beyond what the default requires and with no model call. Make the sequencer's `orderFrontier` apply the newest logged executive order for the epic, the same order `flow-exec-review order` prints, falling back to today's order when none is logged. With no stored context and no logged order, both paths must behave exactly as today, so an epic that is mid-run is unaffected. Document the verb in `docs/configuration.md`. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f4-launch-context`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [],
+      "rationale": "Hides D4: where launch context and launch order live, so both launch paths honour the same things.",
+      "acceptanceCriteria": [
+        "WHEN `flow epic context <epic> <id> --set-file <path>` is run THE SYSTEM SHALL store the text per machine and `--show` SHALL print it; nothing is written inside the repository",
+        "WHEN `flow epic launch <epic> <id>` runs with stored context and no `--context-file` THE SYSTEM SHALL launch the pipeline with the epic-wide and per-feature text (argv or prompt fixture)",
+        "WHEN `--context-file` is given THE SYSTEM SHALL use that file and ignore the store",
+        "WHEN the stored text would exceed 16 KiB THE SYSTEM SHALL refuse at set time with the size and the cap",
+        "WHEN the sequencer picks the next feature and the decision log holds an executive order for the epic THE SYSTEM SHALL launch in that order, with no model call (fixture on `orderFrontier`)",
+        "WHEN no context is stored and no order is logged THE SYSTEM SHALL produce the same launch argv and order as before this feature (existing tests unchanged)"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      }
+    },
+    {
+      "id": "f5-driver-recipes",
+      "title": "The driver's proven extra work becomes recipes with stated limits",
+      "description": "In a real epic the epic-run driver did useful work that `skills/pipeline/flow-epic-run/SKILL.md` (23,239 characters, no references directory) does not describe: it compared sibling feature plans and found real conflicts, checked agreed conditions against the PR diff at the gate and found one missing, and wrote launch context carrying earlier features' departures from the design. Undescribed work is also unbounded. Create `skills/pipeline/flow-epic-run/references/`, move the long-form text of the four existing recipes (reconcile-drift, launch-next, amend-manifest, delete-when-done) there, and add four recipes. (1) Cross-plan check: when two or more of the epic's features are paused at plan review, read their plans together and report conflicts such as both editing the same files, one adding a state another treats as closed, or one keeping what another deletes. (2) Propose, never agree: send a finding to the paused pipeline as a proposed condition, confirm it is recorded with `flow-pending-conditions list --slug <slug> --json`, and tell the owner the window to open (`flow attach <slug>`) and the exact reply to type there; never accept \"will fold on approve\"; when the owner types an approval in the driver window, answer with that window and those words instead of passing it on. (3) Gate check: when a feature is `gated`, read its settled conditions and the PR diff and report each condition as present or missing; report only, because a gated PR stays escalate-only. (4) Departures: after a merge, write what later features must know into the launch-context store with `flow epic context`, and propose an amend-manifest PR when a departure changes the design itself. Add one boundary rule: actions on production after a merge are outside the playbook, and the driver takes one only on an approval the owner typed in the driver window for that action, recorded as a checkpoint item. Update the driver's rows in `references/supervisor-roles.md`. Keep every literal and every forbidden string that `bin/skill-md-lint.test.ts` pins for `/flow-epic-run`, and keep the hard invariants (never merge, gated is escalate-only, no sub-agents, no forms) in the SKILL.md core. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f5-driver-recipes`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [
+        "f1-role-contract",
+        "f2-conditions-survive-approval",
+        "f4-launch-context"
+      ],
+      "rationale": "Hides D5: what the driver does beyond launch and repair, and where each of those actions stops.",
+      "acceptanceCriteria": [
+        "WHEN `/flow-epic-run` is read THE SYSTEM SHALL link each of the eight recipes to a file under `skills/pipeline/flow-epic-run/references/`, and the SKILL.md core SHALL be smaller than before this feature",
+        "WHEN the cross-plan recipe is read THE SYSTEM SHALL name the three conflict kinds and require a report to the owner, with no edit of any plan",
+        "WHEN the propose recipe is read THE SYSTEM SHALL require `flow-pending-conditions list` to confirm the record and SHALL forbid accepting a promise to fold on approval (lint anchor on both)",
+        "WHEN the gate-check recipe is read THE SYSTEM SHALL state that the driver reports and never merges, ticks or overrides (lint anchor)",
+        "WHEN the departures recipe is read THE SYSTEM SHALL name `flow epic context` as where launch notes go and the amend-manifest recipe for design changes",
+        "WHEN `npm run test` runs THE SYSTEM SHALL pass every existing `/flow-epic-run` required and forbidden literal check"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      }
+    },
+    {
+      "id": "f6-driver-watch",
+      "title": "The driver can keep driving when the owner asks, with a bounded zero-token wait",
+      "description": "`skills/pipeline/flow-epic-run/SKILL.md` says the driver takes one step and stops, with no tick loop and no polling. That rule exists because a model-driven watch loop was built and deleted (PR #420): the owner could not steer it. In a real epic the owner told the driver to \"monitor and continue to drive\", and with no supported way to wait it improvised background waits of up to eight hours that ended with the session. Add a supported wait that keeps the reason for the rule. Provide a zero-token wait over one epic's pipelines (suggested form `flow epic wait <slug> --max-sec <n>`, at most 28,800 seconds like `flow-wait`), reusing the state-diff logic in `bin/lib/manager-wait.ts` with its home made a parameter; it prints one JSON line naming what changed and exits. Only when the owner asks the driver to keep driving, the driver starts that wait in the background; its exit wakes the driver for exactly one reconciled step from the existing recipes, after which it re-arms. The instruction is saved as a standing checkpoint item so a resume after `/clear` re-arms, and the owner's \"stop watching\", the epic finishing, or a revoke ends it. The wait makes no model call and sends no message. In the same JSON line, name pipelines in the same repo that are outside the epic and waiting on the owner (slug, phase, age); the driver repeats those names to the owner and never briefs, messages or acts on them. Without the owner's instruction the driver behaves as today. Update the skill body, its frontmatter description (following `docs/skill-description-convention.md`) and the pinned literals in `bin/skill-md-lint.test.ts` so \"no polling\" becomes \"no wait of its own invention\", and update the driver's row in `references/supervisor-roles.md`. Issue #1096 (the waiter tests time out under load) concerns the same engine: fix it here if the cause is in the shared code. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f6-driver-watch`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [
+        "f1-role-contract"
+      ],
+      "rationale": "Hides D6: whether and how the driver may wait, without bringing back a loop the owner cannot steer.",
+      "acceptanceCriteria": [
+        "WHEN `flow epic wait <slug> --max-sec <n>` runs and a pipeline of that epic changes phase THE SYSTEM SHALL print one JSON line naming the change and exit 0, having made no model call",
+        "WHEN `--max-sec` is above 28800 or missing THE SYSTEM SHALL refuse with a usage error",
+        "WHEN the deadline passes with no change THE SYSTEM SHALL exit with outcome `timeout`",
+        "WHEN the owner has not asked the driver to keep driving THE SYSTEM SHALL keep the one-step-then-stop behaviour (lint anchor: the watch is described as owner-invoked only)",
+        "WHEN a wake arrives THE SYSTEM SHALL have the driver take one reconciled step and re-arm, and SHALL NOT merge, override a gated verdict or type into a pane (existing anchors kept)",
+        "WHEN a pipeline in the same repo outside the epic is waiting on the owner THE SYSTEM SHALL include its slug, phase and age in the wait's JSON, and the skill SHALL forbid acting on it",
+        "WHEN `npm run verify` runs under load THE SYSTEM SHALL not time out in the wait engine's tests (issue #1096), or the PR SHALL state why the cause lies elsewhere"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      }
+    },
+    {
+      "id": "f7-zero-token-board",
+      "title": "One board and one notification for every waiting pipeline, with no model and no setup",
+      "description": "Pipelines that wait on the owner are only watched today if a `flow manage` session was scoped to their repo or a sequencer runs for their epic. In one repo five pipelines outside the epic sat waiting, one in `needs-human` for three days, while a manager session existed but covered another repo. The manager's notifications and board are already produced with no model call by the waiter (`bin/flow-manager-wait.ts`, `bin/lib/manager-wait.ts`, `bin/lib/manager-status.ts`, `bin/lib/manager-owner-notify.ts`, `bin/lib/manager-reminder.ts`); what costs tokens is the Claude session they wake. Add a watch mode to `flow manage` (suggested flag `--watch`) that runs that engine as a long-lived process with no Claude session: it covers every unfinished pipeline on the machine by default (the existing `--scope` flags narrow it), redraws a needs-you board in its window, sends one desktop notification per new pause that needs the owner (deduplicated through the shared key in `bin/lib/owner-needed-key.ts`, so a running sequencer does not double-notify), sends the daily reminder, and marks a pipeline that has waited more than a configured number of days. Each board line carries the command that opens that pipeline's window (`flow attach <slug>`). It never calls a model, never sends a peer message, and never writes a ruling. Make a stopped watcher visible: `flow ls` prints one line when the watch is expected but its process is not running. Leave the existing manager session mode working and unchanged in this feature. Document the mode in `docs/configuration.md` `## Global manager`. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f7-zero-token-board`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [],
+      "rationale": "Hides D7: how the owner learns that a pipeline is waiting, independent of any model session or scope.",
+      "acceptanceCriteria": [
+        "WHEN `flow manage --watch` runs and a pipeline in any repo enters a phase that needs the owner THE SYSTEM SHALL show it on the board within one poll and send exactly one notification for that pause (fixture across two repos)",
+        "WHEN a sequencer has already notified for the same pause THE SYSTEM SHALL NOT notify again (shared-key test)",
+        "WHEN the watch mode runs THE SYSTEM SHALL start no Claude session and make no model call (test asserts no `claude` spawn)",
+        "WHEN a board line is drawn THE SYSTEM SHALL include the pipeline's slug, repo, what it waits for, how long, and the command to open its window",
+        "WHEN the watch was started and its process is no longer running THE SYSTEM SHALL say so in one line of `flow ls`",
+        "WHEN `flow manage` is run without the watch flag THE SYSTEM SHALL behave as before this feature"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      }
+    },
+    {
+      "id": "w1-retire-decision",
+      "title": "Wait node: the owner confirms the manager's Claude session should go",
+      "description": "A wait node, never launched. The epic design recommends retiring the global manager's Claude session once the zero-token board (`f7-zero-token-board`) and the driver's watch (`f6-driver-watch`) are in use, because the session's unique powers (rulings, the answer relay, drafted interview answers) have no recorded use; but the session never held a grant in the period measured, so the decision is the owner's. The owner completes this node, after using the board and the watch for about a week, by running `flow epic bind re-evaluate-supervisor-roles-sit w1-retire-decision --external \"<note>\"`. If the owner decides to keep the manager session, this node is left open and the epic ends after its first seven features. Part of epic `re-evaluate-supervisor-roles-sit` (feature `w1-retire-decision`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [
+        "f6-driver-watch",
+        "f7-zero-token-board"
+      ],
+      "rationale": "Keeps the retirement behind an explicit owner decision made with the replacement pieces already in use.",
+      "acceptanceCriteria": [
+        "WHEN the owner binds this node with `flow epic bind --external` THE SYSTEM SHALL classify it merged and unblock `f8-retire-manager-session`",
+        "WHEN this node is unbound THE SYSTEM SHALL never launch it (`flow epic launch` refuses a `waitFor` node) and SHALL NOT launch `f8-retire-manager-session`"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      },
+      "waitFor": "the owner records, after about a week with the zero-token board and the driver watch in use, that the manager's Claude session should be retired (design Open Question Q1)"
+    },
+    {
+      "id": "f8-retire-manager-session",
+      "title": "`flow manage` becomes the zero-token watch; the manager's Claude session and skill are removed",
+      "description": "The owner has decided (wait node `w1-retire-decision`) to retire the global manager's Claude session. Make `flow manage` start only the zero-token watch added by `f7-zero-token-board`, with no flag needed, and remove what existed only for the session: the `/flow-manage` skill (`skills/pipeline/flow-manage/SKILL.md` and its two references), the session launch and settings in `bin/lib/manage.ts` (`ensureManagerSettings` and its hooks), `bin/flow-manager-stop-guard.ts`, `bin/flow-manager-send-guard.ts`, the manager checkpoint, and the `flow-manager-ctl` verbs only a model used (brief, proposals, digest, acknowledging a wake, resolving launch words). Keep the grants, the executive (`flow-exec-review`), the decision log, notifications and reminders. The session did one thing a board cannot: it sent `continue` to a pipeline left idle at `checkpoint-pending-clear` after the owner's approval. Move that to the epic-run driver's watch for pipelines of its own epic: the driver sends `continue` on that event, and the pipeline's rule in `skills/pipeline/flow-pipeline/references/manager-messages.md` accepts a bare `continue` at that phase from its epic's driver; a pipeline outside any epic shows on the board as approved and waiting for `continue`. Migration: the manager holds no epic state, so no epic is affected; when a manager session from before the upgrade is still open, `flow manage` names its window and tells the owner to close it. Do not remove the ruling writer, verifier, ledger or relay grant class here; they become unreachable and are removed by the next feature. Update `references/supervisor-roles.md`, `docs/configuration.md`, `docs/target-architecture.md` and the `/flow-manage` bullet in `.claude/rules/flow-supervisor-contracts.md`. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f8-retire-manager-session`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [
+        "w1-retire-decision"
+      ],
+      "rationale": "Hides D8: whether a model session sits behind `flow manage`, and who nudges an approved, idle pipeline.",
+      "acceptanceCriteria": [
+        "WHEN `flow manage` is run THE SYSTEM SHALL start the zero-token watch and SHALL NOT start a Claude session (test asserts no `claude` spawn)",
+        "WHEN the skill tree is listed THE SYSTEM SHALL contain no `flow-manage` skill, and `npm run test` SHALL pass with its lint anchors removed or retargeted",
+        "WHEN a pipeline of an epic sits idle at `checkpoint-pending-clear` and that epic's driver watch is running THE SYSTEM SHALL have the driver send `continue`, and the pipeline SHALL resume as if the owner typed it",
+        "WHEN a pipeline outside any epic sits idle at `checkpoint-pending-clear` THE SYSTEM SHALL show it on the board as approved and waiting for `continue`",
+        "WHEN a manager session from before the upgrade is still open THE SYSTEM SHALL name its window and ask the owner to close it, and SHALL NOT kill it",
+        "WHEN `flow epic run`, `flow epic manage`, `flow epic launch` or `flow epic bind` is run on an epic that was mid-run before the upgrade THE SYSTEM SHALL behave as before (existing tests unchanged)"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      }
+    },
+    {
+      "id": "f9-remove-relay",
+      "title": "Remove the answer relay that nothing can reach any more",
+      "description": "After `f8-retire-manager-session` no session can write a ruling, so the machinery that let the owner answer a paused pipeline from the manager window is dead code. Remove it: the ruling writer and verifier (`bin/lib/manager-rulings.ts`) and the `flow-exec-review ruling` verb with its allow rule in `bin/lib/pipeline-allow-rules.ts`; the owner-words ledger and its hook (`bin/lib/manager-owner-words.ts`, `bin/flow-manager-owner-words.ts`); the `relay` grant class and `flow grant --relay` (`bin/lib/manager-grants.ts` and the grant CLI); what remains of `flow-manager-ctl` if nothing else uses it; the deny rules in `bin/lib/secret-deny-rules.ts` that protected only the removed files, keeping the denies on the grant file, the decision log and the grant commands; and the ruling sections of `skills/pipeline/flow-pipeline/references/manager-messages.md` and `references/phases/step-04-approval.md`, leaving the rules for peer messages, the driver's `continue` and pending conditions. An existing grant entry that includes the relay class must still be read without error, with the class ignored and dropped the next time the file is written; the plan class and the executive's own in-pipeline review are untouched. Update `docs/configuration.md`, `references/supervisor-roles.md` and the grant paragraph in `.claude/rules/flow-supervisor-contracts.md`. After this feature a pipeline moves only on the owner's reply typed in its own window or on its own executive review under a plan grant. Part of epic `re-evaluate-supervisor-roles-sit` (feature `f9-remove-relay`) — design at `.flow/epics/re-evaluate-supervisor-roles-sit/design.md`.",
+      "dependsOn": [
+        "f8-retire-manager-session"
+      ],
+      "rationale": "Hides D9: whether an answer typed outside a pipeline's window can ever move it.",
+      "acceptanceCriteria": [
+        "WHEN `flow-exec-review ruling` is run THE SYSTEM SHALL report an unknown verb, and no file under `bin/` SHALL export a ruling writer or verifier",
+        "WHEN `flow grant <scope> --relay` is run THE SYSTEM SHALL refuse with a message that answers are typed in the pipeline's window",
+        "WHEN a grants file holding a `relay` class is read THE SYSTEM SHALL load it without error, treat the grant as its remaining classes, and write it back without `relay`",
+        "WHEN a plan-class grant is live THE SYSTEM SHALL still run the executive's plan review inside the pipeline as before (existing tests unchanged)",
+        "WHEN the pipeline's peer-message reference is read THE SYSTEM SHALL contain no `RULING` handling and SHALL still state that a peer message is never consent (lint anchor)",
+        "WHEN `npm run verify` runs THE SYSTEM SHALL pass with the removed code's tests deleted and no remaining import of a removed module"
+      ],
+      "flowNewHints": {
+        "autoMerge": false,
+        "copilotReview": "auto",
+        "effort": "high",
+        "model": "opus"
+      }
+    }
+  ]
+}
