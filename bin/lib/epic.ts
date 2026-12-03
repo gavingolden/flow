@@ -1629,6 +1629,9 @@ JSON. The slug form binds the feature to a live \`flow feature create\` pipeline
 the --external form records a completed out-of-band feature (a PR/issue that
 merged with no flow pipeline) with no live slug.
 
+To restore a merge lost after \`flow done\` removed the feature's state file,
+use --external: the slug form records no merge and reconciles as orphan.
+
 Refuses to overwrite a DIFFERING existing binding without --force. On a forced
 repoint the old slug moves to priorSlugs (audit lineage). The slug form also
 refuses a target slug with no ~/.flow/state/<slug>.json unless --force (a typo

@@ -2219,7 +2219,7 @@ describe("runEpicCli run/status/ls/bind/launch", () => {
     expect(payload.source).toMatch(/GitHub|git/);
     expect(payload.source).not.toMatch(/recomputable/i);
     expect(payload.source).toMatch(/flow done/);
-    expect(payload.source).toMatch(/flow epic bind/);
+    expect(payload.source).toMatch(/flow epic bind --external/);
     expect(payload.source).not.toMatch(/flow epic launch/);
   });
 
@@ -2853,6 +2853,17 @@ describe("runEpicCli run/status/ls/bind/launch", () => {
     expect(out).toContain("--all");
     expect(out).toContain("--done");
     expect(out).toContain("--all-repos");
+  });
+
+  it("bind: --help tells the reader that only --external restores a merge lost after flow done", () => {
+    const code = runEpicCli(["bind", "--help"], {
+      cwd: repoDir,
+      epicsDir,
+      readFeatureState: () => null,
+      readMaxParallel: () => 3,
+    });
+    expect(code).toBe(0);
+    expect(logs.join("\n")).toMatch(/flow done[\s\S]*--external/);
   });
 
   // ── ls: repo scoping ───────────────────────────────────────────────────────
