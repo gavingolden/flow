@@ -79,12 +79,17 @@ export function run(
       const planned =
         typeof e?.file === "string" ? guidance[e.file] : undefined;
       if (!planned || planned.length === 0) continue;
-      const existing: string[] = Array.isArray(e.skill_docs)
+      const rawExisting: string[] = Array.isArray(e.skill_docs)
         ? e.skill_docs.filter((x: unknown) => typeof x === "string")
         : [];
+      const existing = [...new Set(rawExisting)];
       const merged = [...new Set([...existing, ...planned])];
       added += merged.length - existing.length;
-      if (merged.length !== existing.length) e.skill_docs = merged;
+      if (
+        merged.length !== existing.length ||
+        existing.length !== rawExisting.length
+      )
+        e.skill_docs = merged;
     }
     fs.writeFileSync(editSetFile, `${JSON.stringify(editSet, null, 2)}\n`);
     io.stdout(JSON.stringify({ added, skips }));

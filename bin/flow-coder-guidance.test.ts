@@ -84,6 +84,21 @@ describe("flow-coder-guidance", () => {
     );
   });
 
+  it("should still merge planned paths when the caller's skill_docs hold duplicates", () => {
+    const f = writeEditSet([
+      { file: "a.svelte", skill_docs: ["/a.md", "/a.md"] },
+    ]);
+    exec(base(f));
+    const set = JSON.parse(fs.readFileSync(f, "utf8"));
+    expect(set[0].skill_docs[0]).toBe("/a.md");
+    expect(set[0].skill_docs.filter((x: string) => x === "/a.md")).toHaveLength(
+      1,
+    );
+    expect(set[0].skill_docs).toContain(
+      "/skills/flow-ui-ux/references/accessibility.md",
+    );
+  });
+
   it("should report a resolver skip in skips and still exit 0", () => {
     const f = writeEditSet([{ file: "a.svelte" }]);
     const r = exec(base(f), (skill, ref) =>

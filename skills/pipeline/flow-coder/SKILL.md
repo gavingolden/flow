@@ -298,8 +298,8 @@ config.models.implement > inherited` (see
    --edit-set $WORKTREE/.flow-tmp/coder-edit-set.json --partial-result
    $WORKTREE/.flow-tmp/coder-result.first.json --out
    $WORKTREE/.flow-tmp/coder-edit-set.retry.json` and spawn one fresh Task
-   with the unchanged spawn template rendered over the retry edit set (no
-   `skill_docs`, applied entries removed). If the retry is stopped again
+   with the spawn template, minus the Planned guidance block, rendered over the
+   retry edit set (no `skill_docs`, applied entries removed). If the retry is stopped again
    (`flow-safeguards parse` reports `stopped:true`), do not merge: move any
    `coder-result.json` it left to `coder-result.retry-partial.json`, write
    `stopped-again` to `$WORKTREE/.flow-tmp/coder-safeguards-outcome`, and
@@ -385,8 +385,10 @@ spawn prompts stay byte-identical to the pre-design-context shape.**
 
 The "Planned guidance" pointer block is **optional** too and has no
 placeholder of its own (it reuses `{{WORKTREE}}`): include it only when the
-caller passed `GUIDANCE_PLAN`; omit both its lines otherwise, so every other
-caller's spawn prompt stays byte-identical.
+caller passed `GUIDANCE_PLAN`, `flow-coder-guidance` ran and exited 0 with no
+`.skips[]`, and the spawn is not a stripped safeguards retry (which renders
+over `coder-edit-set.retry.json`, carrying no `skill_docs`); omit both its
+lines otherwise, so every other caller's spawn prompt stays byte-identical.
 
 `{{EXCLUDED_PATHS}}` is likewise **optional**, mirroring the
 `{{DESIGN_CONTEXT}}` convention: every caller composing an edit-set (from a
@@ -413,7 +415,7 @@ in your context, read the instructions at:
 Edit-set (verbatim, JSON-shaped):
   {{EDIT_SET}}
 
-Planned guidance (omitted entirely when the caller passed no `GUIDANCE_PLAN`):
+Planned guidance (omitted entirely when the caller passed no `GUIDANCE_PLAN`, the merge was skipped or failed, or on a stripped safeguards retry):
   Planned guidance paths were merged into `{{WORKTREE}}/.flow-tmp/coder-edit-set.json`; Read that file before your first edit and treat each entry's `skill_docs` there as authoritative over the inline copy above.
 
 Design context (REQUIRED reading before the first UI edit; this block is
