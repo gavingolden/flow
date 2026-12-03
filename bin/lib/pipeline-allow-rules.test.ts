@@ -13,6 +13,10 @@ import {
 const BIN_DIR = path.resolve(__dirname, "..");
 
 describe("FLOW_ROUTINE_HELPERS", () => {
+  it("pre-approves the coder guidance helper", () => {
+    expect(FLOW_ROUTINE_HELPERS).toContain("flow-coder-guidance");
+  });
+
   it("pre-approves the review-time bundle check", () => {
     expect(FLOW_ROUTINE_HELPERS).toContain("flow-fix-applier-bundle-check");
   });

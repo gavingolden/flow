@@ -2,9 +2,9 @@
 /**
  * Deterministic final-report check for the `/flow-coder` wrapper: works out
  * which of the paths the edit-set entries were required to read (per-entry
- * `skill_docs`, plus the design guidance when any entry edits a UI file) the
- * code agent really read, and whether before or after its first edit / flow's
- * follow-up, and emits one small JSON verdict.
+ * `skill_docs`, plus the planned guidance `--plan` computes: design, metrics
+ * and system-design paths) the code agent really read, and whether before or
+ * after its first edit / flow's follow-up, and emits one small JSON verdict.
  *
  * Evidence: the agent's own subagent transcript (found from the artifact path
  * and the edit-set file's mtime, or given with `--transcript`). Without a
@@ -47,9 +47,11 @@ export const DESIGN_LATE_TITLE =
   "UI edits were checked against design guidance only after they were made — layout, spacing and keyboard access";
 export const UNSUPPLIED_TITLE_PREFIX =
   "Planned guidance never reached the coding agent — ";
+export const SKIPPED_TITLE_PREFIX = "Coding agent skipped required ";
 export const EVIDENCE_UNREADABLE_TITLE =
   "Couldn't verify the coding agent read its guidance (took its word instead) — Claude Code's log format may have changed";
 
+const TAILWIND_CLAUSE = "Tailwind/shadcn component conventions";
 const GAP_PREFIX = "UI edits skipped required design guidance — ";
 const GAP_SUFFIX = " not checked against it";
 const LATE_PREFIX =
@@ -100,13 +102,15 @@ function isDesignDoc(p: string): boolean {
   return p.split(path.sep).join("/").includes("/flow-ui-ux/");
 }
 
+const GUIDANCE_CLAUSES = ["metrics", "system design", TAILWIND_CLAUSE];
+
 function unsuppliedClause(p: string): string | null {
   const n = p.split(path.sep).join("/");
   if (n.includes("/flow-metrics/") || n.endsWith("/.flow/metrics.md")) {
     return "metrics";
   }
   if (n.includes("/flow-system-design/")) return "system design";
-  if (n.includes("/flow-tailwind-shadcn/")) return "stack UI";
+  if (n.includes("/flow-tailwind-shadcn/")) return TAILWIND_CLAUSE;
   return null;
 }
 
@@ -246,10 +250,22 @@ export function checkSkillsRead(
   const isLateP = matcher(late);
   const lateDesign = designRequired.filter((p) => isLateP(p));
 
-  const guidanceGap = (clause: string) =>
-    [...unsupplied, ...required.filter((p) => isMissing(p))].filter(
-      (p) => unsuppliedClause(p) === clause,
+  const isUnsupplied = matcher(unsupplied);
+  const unreadSupplied = required.filter(
+    (p) => isMissing(p) && !isUnsupplied(p),
+  );
+  const clausesOf = (paths: string[]) =>
+    GUIDANCE_CLAUSES.filter((c) =>
+      paths.some((p) => unsuppliedClause(p) === c),
     );
+  const filesFor = (pool: string[]) => {
+    const inPool = matcher(pool);
+    return entries
+      .filter((e) =>
+        [...suppliedFor(e), ...plannedFor(e)].some((p) => inPool(p)),
+      )
+      .map((e) => String(e.file));
+  };
   const gaps: { title: string; detail: string; anchor: string }[] = [];
   if (missingDesign.length > 0) {
     gaps.push({
@@ -269,25 +285,31 @@ export function checkSkillsRead(
       anchor: lateDesign[0],
     });
   }
-  const unsuppliedClauses = ["metrics", "system design", "stack UI"].filter(
-    (c) => guidanceGap(c).length > 0,
-  );
-  const unsuppliedFiles = entries
-    .filter((e) => {
-      const have = matcher(suppliedFor(e));
-      const gapPaths = [...suppliedFor(e), ...plannedFor(e)].filter(
-        (p) => !have(p) || isMissing(p),
-      );
-      return gapPaths.some((p) =>
-        unsuppliedClauses.includes(unsuppliedClause(p) ?? ""),
-      );
-    })
-    .map((e) => String(e.file));
-  if (unsuppliedClauses.length > 0) {
-    const docs = unsuppliedClauses.flatMap(guidanceGap);
+  const guidanceGaps: [string, string, string[]][] = [
+    [
+      UNSUPPLIED_TITLE_PREFIX,
+      "edited without it",
+      unsupplied.filter((p) => unsuppliedClause(p) !== null),
+    ],
+    [
+      SKIPPED_TITLE_PREFIX,
+      "edited without reading it",
+      unreadSupplied.filter((p) => unsuppliedClause(p) !== null),
+    ],
+  ];
+  for (const [prefix, verb, pool] of guidanceGaps) {
+    const clauses = clausesOf(pool);
+    if (clauses.length === 0) continue;
+    const kinds = joinClauses(clauses);
+    const docs = pool.filter((p) =>
+      clauses.includes(unsuppliedClause(p) ?? ""),
+    );
     gaps.push({
-      title: `${UNSUPPLIED_TITLE_PREFIX}${joinClauses(unsuppliedClauses)}`,
-      detail: `edited without it: ${unsuppliedFiles.join(", ")}; review those files against ${[...new Set(docs)].map(shortLabel).join(", ")} before merge, or re-run the implement step`,
+      title:
+        prefix === UNSUPPLIED_TITLE_PREFIX
+          ? `${prefix}${kinds}`
+          : `${prefix}${kinds} guidance`,
+      detail: `${verb}: ${filesFor(docs).join(", ")}; review those files against ${[...new Set(docs)].map(shortLabel).join(", ")} before merge, or re-run the implement step`,
       anchor: docs[0],
     });
   }
@@ -370,6 +392,14 @@ function parseJson(text: string, label: string): unknown {
   }
 }
 
+function metricsDocFor(editSetFile: string | undefined): string | null {
+  if (!editSetFile) return null;
+  const dir = path.dirname(path.resolve(editSetFile));
+  if (path.basename(dir) !== ".flow-tmp") return null;
+  const doc = path.join(path.dirname(dir), ".flow", "metrics.md");
+  return fs.existsSync(doc) ? doc : null;
+}
+
 export function run(
   argv: string[],
   io: { stdout: (s: string) => void; stderr: (s: string) => void } = {
@@ -415,7 +445,7 @@ export function run(
           typeof e?.file === "string" ? [e.file as string] : [],
         ),
         resolve: opts.resolve ?? resolveViaModuleStatus,
-        metricsDoc: null,
+        metricsDoc: metricsDocFor(args.editSetFile),
       }).guidance;
     }
     io.stdout(
