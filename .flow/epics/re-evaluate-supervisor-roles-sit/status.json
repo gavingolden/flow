@@ -2,25 +2,31 @@
   "version": 1,
   "epicId": "re-evaluate-supervisor-roles-sit",
   "features": {
-    "f1-approval-keeps-agreements": {
+    "f1-three-fixes": {
       "status": "not-started"
     },
-    "f2-driver-memory": {
+    "f2-orchestrator-drives": {
       "status": "not-started"
     },
-    "f3-waiting-visible": {
+    "f3-retire-rulings": {
       "status": "not-started"
     },
-    "f4-driver-playbook": {
+    "f4-merge-at-gate": {
       "status": "not-started"
     },
-    "f5-driver-watch": {
+    "f5-epic-mode": {
       "status": "not-started"
     },
-    "f6-one-supervisor": {
+    "f6-epic-pivots": {
       "status": "not-started"
     },
-    "w1-owner-decision": {
+    "f7-followups": {
+      "status": "not-started"
+    },
+    "f8-context-bounds": {
+      "status": "not-started"
+    },
+    "f9-learning": {
       "status": "not-started"
     }
   }

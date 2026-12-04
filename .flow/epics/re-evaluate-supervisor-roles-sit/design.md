@@ -1,126 +1,167 @@
-# Epic design: one conversational supervisor above a pipeline
+# Epic design: one orchestrator per repo that drives pipelines on the owner's behalf
 
 Epic `re-evaluate-supervisor-roles-sit`. Facts in sections 3.1 to 3.4 were
-read at commit `a56838c` and from this machine's run records on 2026-12-03.
-The design was revised once at `507593d` after a two-reviewer cross-model
-review; every change that review caused is listed under
-`### Cross-model review (AGY)` near the end.
+read at commit `a56838c` and from this machine's run records on 2026-12-03,
+and are kept unchanged. Everything else was rewritten on top of `b0f8958`
+after the owner's redirect on design PR #1104, which changed the direction of
+this design. The earlier recommendation (keep a per-epic driver, retire the manager
+behind an owner wait node) is superseded. The evaluation that led there is
+kept in sections 3.6 to 3.8 and under `### Review history`.
 
 ## 1. Problem & intent
 
-**Goal:** The owner steers an epic from one window, agreed plan changes cannot get lost, and every waiting pipeline is visible; where approvals are typed stays the owner's decision.
+**Goal:** The owner starts one orchestrator per repo in plain words; it drives pipelines and epics as the owner would, merges what it approves, and escalates one-way doors and taste.
 
-Read "one window" carefully. After the first stage of this epic it means one
-window for **steering**: launching, checking plans against each other,
-checking a gate. **Consent** (approving a plan) is still typed in each
-pipeline's own window. Whether consent also moves to the driver window is the
-one decision this design hands to the owner, in stage two. The goal is not
-met for approvals until that decision is taken, and this document does not
-claim otherwise.
+The owner asked a narrower question first: are the global manager and the
+epic-run driver redundant? The first two drafts answered that question and
+recommended fixing five defects where they occur. The owner then restated the
+goal, on PR #1104:
 
-The owner suspects that the global manager (`flow manage`) and the epic-run
-driver (`flow epic run`) have drifted into doing the same job, and asks
-whether one supervisor should do it all. This design tests that suspicion
-against flow's source, the design history of epic
-`re-design-epic-manager-agent`, and the records of both roles in real use.
+> Ultimately, my goal here is to create some sort of manager or orchestrator
+> agent that will act on my behalf or at my direction to drive other pipelines
+> that I ask it to drive.
 
-The short answer has three parts.
+and set the terms:
 
-1. **The two roles are not redundant in what they are allowed to do.** They
-   overlap on one written rule (the wave review after an epic merge) and on
-   watching for changes. Everything else is split on purpose, for reasons the
-   prior design recorded and that still hold.
-2. **The suspicion is right in a different way, with a caveat.** The
-   manager's Claude session has done almost nothing that only it can do. In
-   18 days it made 31 logged decisions: 18 said nothing needed doing, 9 asked
-   the owner to approve a plan, and none wrote a ruling. The caveat: in that
-   period it held no grant and did not cover the busy repo, so the zero
-   cannot tell "not wanted" from "never switched on". The driver, working
-   outside its playbook, did the work that caught real defects.
-3. **The losses in the field report have five separate causes, and none of
-   them is the role split.** Agreed plan conditions were lost because nothing
-   durable held them. The checkpoint history tripled because of a rendering
-   bug. The driver's long waits died with its session because it has no
-   supported way to wait. Five pipelines sat unwatched because watching is
-   opt-in per repo. Launch context lives in the driver's notes because
-   launches have nowhere to store it.
+- It thinks from the owner's seat, as "the chief executive of the company for
+  whatever product we're building": the user's experience first for anything
+  user-facing, and cost, upkeep and long-term consequences for the rest.
+- "Simplicity really needs to be a key goal." Two manager-like things are "a
+  confusing mental model".
+- The biggest pain is an epic that has to change midway: "the epic manager is
+  not currently designed to update and pivot the epic in real time."
+- It must be able to merge: "Otherwise I'm left in the same spot of vetting
+  everything myself."
+- It should learn from corrections, through skill text and the charter, not
+  through changes to flow's machinery.
 
-So the recommended outcome is neither "leave as is" nor "one manager does it
-all". Stage one fixes the five causes where they occur, removes one owner
-reply from every pipeline run, and gives every duty one owner. Stage two
-waits for the owner: retire the manager's Claude session, and either let the
-driver pass on the owner's own typed answer (ranked first on owner value) or
-keep answers in pipeline windows and remove the relay (ranked first on
-simplicity). The evidence does not settle that choice, so the design does not
-settle it either (see `## Request vetting`).
+So this design no longer chooses among today's roles. It replaces the three
+roles above a pipeline with one, and deletes more than it adds.
+
+What the design recommends, in short:
+
+1. **One orchestrator per repo.** `flow manage "<what to drive>"` starts it and
+   it drives by default. It is the only supervisor above a pipeline.
+2. **It decides from the product seat.** It loads the owner's charter and the
+   repo's product brief, approves and redirects plans, answers interviews, and
+   checks each PR's deviations and fit at the gate. It does not review code.
+3. **A pipeline accepts its messages by who sent them.** Grants, rulings, the
+   answer relay and the headless executive review are deleted. One small check
+   runs before a message leaves, and a leash stops a long unattended run.
+4. **It merges what it approves**, when every test step is ticked and CI is
+   green. Pipelines it drives run with auto-merge off, so nothing merges
+   unseen.
+5. **Epics are a mode.** No sequencer window and no per-epic driver. A command
+   with no model computes what is ready; the orchestrator launches it. A
+   change to an epic's plan goes through a reviewed PR that the orchestrator
+   opens and, when the review leaves nothing for the owner, merges.
+6. **Nothing is lost after a merge or a correction.** Loose ends go to one
+   follow-up ledger per repo. The owner's corrections go to a durable
+   learnings log.
+
+The smallest version worth using is two pipelines (`f1`, `f2`). The rest is
+ordered in section 3.16.
 
 ## 2. Clarified requirements
 
-Epic-level behaviour, in EARS form. Each names a check that can fail.
+Epic-level behaviour, in EARS form. Each names a check that can fail. Command
+and helper names that do not exist today are proposals.
 
-1. WHEN a peer session records a proposed plan change for a pipeline paused
-   for the owner THE SYSTEM SHALL show it word for word in that pipeline's
-   pause, read from disk; on a plain approval it SHALL fold every shown item
-   into the plan; on `drop item N` it SHALL record that the owner dropped it;
-   and it SHALL never continue with an item neither folded nor dropped
-   (helper test plus a pause-block fixture).
-2. WHEN the owner plainly approves a plan THE SYSTEM SHALL continue into
-   implementation without a second reply, unless the approval asks for a
-   fresh context; and no message from another session except a ruling the
-   pipeline verifies SHALL move a pipeline (lint anchors on the approval
-   step).
-3. WHEN the same standing instruction is restated in several checkpoint notes
-   THE SYSTEM SHALL show it once in the rendered history (fixture derived
-   from the real econ-data record, not an invented pattern).
-4. WHEN an epic feature is launched, by the driver or by the sequencer, THE
-   SYSTEM SHALL pass the launch context stored for that feature, and that
-   store SHALL survive `flow epic done` until an explicit purge (argv fixture
-   on `flow epic launch`).
-5. WHEN any pipeline on the machine starts waiting on the owner THE SYSTEM
-   SHALL announce it once at that moment and list it, longest wait first, in
-   `flow ls` and in the driver's output, with no scope setup, no model
-   session and no repeated reminder (fixture across two repos).
-6. WHEN a watcher the owner started has stopped THE SYSTEM SHALL say so, with
-   the age of its last heartbeat, in `flow ls` and in the driver's reconcile
-   output (fixture with a dead process).
-7. WHEN a pipeline leaves a phase that waited on the owner THE SYSTEM SHALL
-   record how long it waited, so "does the owner act sooner" can be measured
-   (unit test on the record; a summary command prints the median).
-8. WHEN the owner tells the driver to keep driving THE SYSTEM SHALL wait with
-   no model calls, for at most 28,800 seconds per wait, wake the model only
-   when something in this epic needs a step, take exactly one reconciled step
-   per wake, and send one notification on timeout (fixture on the wait
-   helper, lint anchor on the skill).
-9. WHEN the owner has recorded the stage-two decision THE SYSTEM SHALL start
-   no manager model session, and a pipeline SHALL move only on the owner's
-   reply in its own window, on its own executive review, or (if the owner
-   chose it) on a ruling built from the owner's own keystrokes in the driver
-   window that the pipeline verifies itself.
-10. WHEN an epic is mid-run across any feature of this epic THE SYSTEM SHALL
-    keep `flow epic run`, `flow epic manage`, `flow epic launch` and
-    `flow epic bind` working with unchanged arguments (existing tests stay
-    green; no feature renames or removes an epic verb).
-11. THE SYSTEM SHALL keep every supervisor unable to merge a feature PR, keep
-    a `gated` PR escalate-only, and never type into a pipeline pane (existing
-    lint anchors stay).
+1. WHEN the owner runs `flow manage "<words>"` in a repo THE SYSTEM SHALL
+   start one orchestrator window for that repo in drive mode and print which
+   pipelines it covers and which need the owner; a second run for the same
+   repo SHALL update the running one and never start another (launch fixture
+   on the per-repo record).
+2. WHEN nothing it covers has changed THE SYSTEM SHALL make no model call, and
+   the age of the waiter's last heartbeat SHALL show wherever pipelines are
+   listed (waiter fixture over an idle interval; `flow ls` fixture with a dead
+   waiter).
+3. WHEN a covered pipeline pauses for plan approval and its plan names no
+   one-way action THE SYSTEM SHALL let the orchestrator approve or redirect it
+   with one message stamped with that pause, the pipeline SHALL continue in
+   the same turn, and the decision SHALL be logged with its reason and how to
+   undo it (guard tests; lint anchor on the pipeline's message reference).
+4. WHEN a message's target is outside the scope, the orchestrator is in watch
+   mode, the stamp does not match the target's current pause, an approval's
+   plan names a one-way action, or a limit is reached THE SYSTEM SHALL refuse
+   the message before it is sent (one guard test per reason).
+5. WHEN a pipeline asks interview or clarification questions THE SYSTEM SHALL
+   have the orchestrator weigh every recommended default from the product
+   seat, answer what the charter and brief settle, ask the pipeline when it
+   lacks a code fact, and bring pure taste to the owner (lint anchor on the
+   decision rules; one recorded eval scenario).
+6. WHEN a driven pipeline's PR reaches the gate THE SYSTEM SHALL merge it only
+   when the orchestrator approves, no test step is unticked and CI is green;
+   WHEN a step is unticked it SHALL NOT merge and SHALL bring each open step,
+   the evidence and a recommendation to the owner (release-command tests,
+   including a refusal on one unticked step).
+7. WHEN an epic feature merges THE SYSTEM SHALL compute what is ready with no
+   model call, checked against GitHub, launch it, and launch nothing while the
+   run record disagrees with GitHub (the sequencer's existing drift fixtures,
+   run against the one-pass command).
+8. WHEN an epic's committed plan must change THE SYSTEM SHALL change it only
+   through a PR that touches only that epic's files and has had the normal
+   cross-model review, and SHALL merge that PR itself only when the review
+   leaves nothing for the owner and no question about invented work is open
+   (helper tests: a non-epic path refuses; an open question refuses).
+9. WHEN a new pipeline appears in the repo THE SYSTEM SHALL read its request
+   and its plan and report any dependency it implies on an epic's features
+   before that pipeline's plan is approved (wake fixture on a `new` event).
+10. WHEN a pipeline merges or its record is removed THE SYSTEM SHALL first
+    record every loose end in the repo's follow-up ledger, and each entry
+    SHALL end with exactly one outcome (capture tests at the merge step and at
+    `flow done`).
+11. WHEN the decisions that moved a pipeline since the owner's last message
+    reach the limit (default 20), or redirects to one pipeline at one pause
+    reach the limit (default 3), or the spend limit is reached THE SYSTEM
+    SHALL stop acting, keep watching and send one summary; any message from
+    the owner SHALL reset the count (guard tests on each counter).
+12. WHEN the orchestrator's session is cleared or compacted THE SYSTEM SHALL
+    put the owner's standing instructions and holds back word for word from
+    records on disk; WHEN its context passes the threshold it SHALL pause and
+    tell the owner (hook fixtures for `clear` and `compact`; threshold test).
+13. WHEN the owner corrects a decision THE SYSTEM SHALL append one entry to a
+    learnings log under `~/.flow/` that no stop, clear or `flow epic done`
+    removes, show the unhandled count in every status table, and change or
+    post nothing from it before the owner's yes (helper tests; stop fixture).
+14. WHEN an epic is mid-run under today's commands THE SYSTEM SHALL take it
+    over from its committed plan and run record without relaunching any
+    feature, and `flow epic status`, `launch`, `bind`, `ls` and `done` SHALL
+    keep working with unchanged arguments (adoption fixture; existing tests).
+15. WHEN the owner plainly approves a plan in a pipeline window THE SYSTEM
+    SHALL continue without a second reply; WHEN a standing instruction is
+    restated in several checkpoint notes it SHALL show once in the restored
+    history; WHEN any pipeline starts waiting on the owner it SHALL be
+    announced once and listed in `flow ls`, longest wait first (three
+    fixtures, one per fix).
+16. THE SYSTEM SHALL never type keystrokes into a pipeline's pane, never tick
+    a test step, and never approve or merge a plan that names a one-way action
+    without a message the owner typed after that pause began (existing lint
+    anchors; guard tests).
+17. THE SYSTEM SHALL read every limit above from `manager.*` keys in
+    `~/.flow/config.json`, each with a documented default (config reader
+    tests).
 
 Before and after, from the owner's seat:
 
-| Situation | Today | After stage one | After stage two (owner decides) |
-| --- | --- | --- | --- |
-| What "one window" covers | Neither steering nor consent: the driver steers, the manager or the pipeline window takes approvals. | One window for steering, not for consent. | **Driver relay chosen:** steering and consent. **Relay removed:** steering, not consent. |
-| A supervisor and a paused pipeline agree a plan change | Agreed in chat. A plain approval continues without it. | The proposer records it; the pipeline shows it from disk; a plain approval folds it into the plan; `drop item N` removes it. | Same. |
-| The owner types an approval in the driver window | The driver cannot act on it; the pipeline stays paused. | Still cannot act. The driver names the window to open and gives one ready-to-paste line. | **Driver relay chosen:** `yes #N` in the driver window moves the pipeline. **Relay removed:** as stage one. |
-| Replies per feature run with no grant | Two (approve, then `continue` or `/clear`) and one window switch. | One, and one window switch. | **Driver relay:** one, no window switch. **Relay removed:** one, one window switch. |
-| The owner says "monitor and keep driving" | The playbook forbids it; the driver improvises waits that die with the session. | One supported, bounded, zero-token wait; the model wakes only when a step is needed. | Same. |
-| A pipeline outside the epic waits on the owner | Unseen unless a manager session was scoped to that repo. | Announced once when it starts waiting; listed in `flow ls` and the driver's output, longest wait first. No setup, no extra window. | Same. |
-| A watcher stops | Nothing says so (the manager's has been dead since 2026-12-01). | `flow ls` and the driver say so, with the heartbeat's age. | Same. |
-| Resuming a long epic after `/clear` | About 74,000 characters of history, standing instructions three times each. | Each standing instruction once; older record entries on request. | Same. |
-| The sequencer launches a feature | No launch context. | The same stored context the driver would pass. | Same. |
-| Supervisor sessions during an epic | Driver, plus a manager if the owner wants loose pipelines watched. | Driver; the manager is no longer needed for visibility. | Driver only. |
-| Where an approval can be typed | The pipeline window, or `yes #N` in the manager under a relay grant. | Unchanged. | Pipeline window, plus the driver window if the owner chose the driver relay. |
+| Situation | Today | After this epic |
+| --- | --- | --- |
+| Starting supervision | Up to four things: `flow manage` (all repos, shallow), `flow epic run <slug>` and `flow epic manage <slug>` per epic, and `flow grant` typed in a plain terminal. | `flow manage "<what to drive>"`, once per repo. |
+| A plan waits for approval | The owner reads it and approves in the pipeline's window. On 2026-12-04 eight plans were waiting, four of them for 20 days or more. | The orchestrator approves or redirects reversible plans from the product seat, with conditions. One-way doors and taste arrive as one recommendation the owner can accept in a word. |
+| A pipeline asks interview questions | The owner answers, or accepts the pipeline's defaults. | The orchestrator challenges each default from the product seat and answers what the charter and brief settle. Pure taste comes to the owner. |
+| A PR is ready | With no unticked step it merges itself, unseen by any supervisor. Otherwise it waits for the owner. | It waits at the gate. The orchestrator checks deviations and fit, and merges when it approves, every step is ticked and CI is green. Otherwise the owner gets each open step with the evidence. |
+| An epic's next feature | Launched by a sequencer window or by a driver step the owner asks for. | Launched by the orchestrator, from a command with no model that says what is safe to start. |
+| An epic has to change midway | The owner works out the new order across several windows and opens an amend PR by hand. Amend PR #816 has been open since September. | The owner says it once, or the orchestrator notices. A reviewed PR changes the plan, siblings the change invalidates are held, and the owner gets the new order in three lines. |
+| A new pipeline appears mid-epic | Nothing relates it to the epic. | The orchestrator reads its request and plan early and reports any dependency. |
+| After a merge | Unticked candidates and unfiled untracked items are deleted by `flow done`. | Every loose end is in one ledger per repo and gets one outcome: folded into the epic, bundled, filed, dropped with a reason, or escalated. |
+| The owner corrects something | Lost unless the owner edits the charter by hand. | One entry in a durable log, used as guidance at once, and turned into a charter line or a drafted flow issue on the owner's yes. |
+| Nothing is happening | The manager's waiter costs nothing; a driver improvises waits that die with the session; a dead waiter goes unnoticed. | Costs nothing. The waiter's heartbeat age shows in `flow ls`. |
+| A long unattended run | No limit on a driver. A daily dollar limit on executive reviews. | Stops acting after 20 decisions, 3 redirects at one pause, or the spend limit, and sends one summary. |
+| Windows that need attention | Each pipeline's window, a manager window, a driver window per epic, a sequencer window per epic. | One orchestrator window per repo. A pipeline's window only when the owner chooses to go there. |
+| Where an approval is typed | The pipeline's window, or `yes #N` in the manager under a relay grant. | Nowhere, for reversible calls. In the orchestrator's window for escalations. The pipeline's window still works. |
+| After `/clear` or a compaction | About 74,000 characters of history with standing instructions three times each (driver); a model-written note (manager). | The owner's standing instructions and holds, word for word from disk, once each. |
 
-**Lost:** in stage one, the automatic stop after an approval (a fresh context for implementation must now be asked for in the approval), the manager's `continue` nudge, the once-a-day reminder, and the driver's absolute "never waits" rule. In stage two, only if the owner confirms: the conversational global manager window, manager-drafted interview answers, executive rulings relayed by the manager, and answering from the manager window. If the owner chooses to remove the relay, also answering a paused pipeline from any window but its own.
+**Lost:** rulings that a pipeline verifies itself, and `flow grant` (a pipeline will now act on any message that carries its repo's orchestrator name); the rule that no supervisor causes a merge; the headless executive review and the wave review; the sequencer window and its live board; `flow epic run`, `flow epic manage` and the per-epic driver window; `yes #N` handles and manager proposals; the daily reminder; the automatic stop after a plan approval (a fresh context must be asked for in the approval); automatic merging for pipelines the orchestrator drives (a merge now waits for a wake); and one manager across all repos (one window per repo in this version).
 
 ## 3. High-level design
 
@@ -258,732 +299,906 @@ a failed precondition. No approvals and no wave reviews anywhere.
   three-day wait was not for lack of a notification path (whether
   notifications were switched on is unverified).
 
-### 3.5 Criteria
+### 3.5 The goal as restated, and the criteria that follow from it
 
-Owner value, in the order the owner gave:
+Two facts read on 2026-12-04 for this revision (`flow ls --all`,
+`flow epic ls --all`): eleven pipelines across two repos were waiting on the
+owner (eight at plan approval, two gated, one in `needs-human`), and four
+epics were mid-run (`re-design-epic-manager-agent` and
+`modernize-flow-s-supervisor-architecture` in flow;
+`reports-become-separate-list-followed` and
+`redesign-elevate-ai-equity-analysis` in econ-data).
 
-- **U1** Windows that need the owner's attention.
-- **U2** Where an approval is typed, how many replies a run costs, and
-  whether something agreed can be lost on the way.
-- **U3** What else gets lost (context, instructions, waiting pipelines).
-- **U4** Tokens and attention.
+The earlier drafts ranked by where consent is typed and how many windows need
+attention. The owner's restated goal asks for something different: a
+supervisor that decides. The criteria now are, in order:
 
-System value:
+- **G1 Delegation.** Can it approve, answer, merge and re-plan as the owner
+  would, or can it only report and pass answers on?
+- **G2 One mental model.** One thing to start, one place to talk, one set of
+  rules.
+- **G3 Epics that change midway.** Can it keep an epic's plan current while
+  work is running?
+- **G4 Simplicity.** Fewer mechanisms, less code, and a design the owner can
+  hold in mind without knowing flow's internals.
+- **G5 Cost when idle and attention when busy.**
+- **G6 Bounded damage.** What stops a wrong decision or a runaway session.
 
-- **S1** Simplicity. **S2** Rules written in two places. **S3** Permission
-  surface. **S4** Context budget. **S5** Failure modes.
-
-Added, because the request implies them:
-
-- **M1** Migration safety for epics that are mid-run.
-- **M2** Evidence fit: does the option keep what has shown value and cut what
-  has not, without reading an untried feature as an unwanted one?
-- **M3** Fit with how the owner actually works: talks to an agent that sits
-  in the repo, and has twice tried to answer through it.
-- **M4** Outcome, not visibility: does the owner act sooner, or only get told
-  more often?
+The earlier criteria still apply inside these: U1 to U4 (windows, where
+approvals are typed, what gets lost, tokens) fall under G2 and G5; S1 to S5
+(simplicity, duplicated rules, permission surface, context budget, failure
+modes) under G4 and G6; M1 (mid-run epics are not stranded) is a requirement
+on every option.
 
 ### 3.6 Options
 
-These seven were drawn from the facts above. The first six predate the
-cross-model review; the seventh was added because both reviewers
-independently proposed it. Section 3.8 compares them with the candidate list
-in the request.
+Options 1 to 7 are the earlier set, shortened. Options 8 to 10 are new: 8 is
+the direction the owner chose, and 9 and 10 are the two structurally
+different alternatives from a design Gemini wrote without seeing any
+proposal.
 
 **Option 1. Leave the roles as they are.**
-
-- Strongest case for: free, strands nothing, and the split's reasons still
-  hold. The worst incident could be handled by owner habit.
-- Strongest case against: five defects with known causes stay, and one of them
-  silently dropped an agreed change from a shipped PR.
-- Would change my mind: a second epic run with no lost condition, no
-  hand-built wait and no unwatched pipeline.
-- Combines with nothing. Excludes every other option.
+For: free, strands nothing. Against: none of G1 to G3 is met, and five
+recorded defects stay. Would change my mind: a second epic with no lost
+condition, no hand-built wait and no unwatched pipeline. Excludes every other
+option.
 
 **Option 2. Keep three roles, one owner per duty, fix each defect at its
-cause.** What was agreed at a pause is recorded on disk, an approved plan
-continues by itself, the history renders each instruction once, launches
-carry stored context whoever launches, the driver gets a supported wait, and
-every waiting pipeline is announced and listed.
+cause.** For: every change answers a recorded failure. Against: three roles
+and two rule books remain; nothing decides for the owner. Would change my
+mind: evidence that the defects come from the split itself. Three of its
+fixes are kept under every option below (section 3.14, D11).
 
-- Strongest case for: every change answers a recorded failure, each is
-  additive or removes an owner reply, and nothing a mid-run epic relies on
-  changes.
-- Strongest case against: the owner still has two supervisor sessions with two
-  rule books, and one of them has shown no value.
-- Would change my mind: evidence that the defects come from the split itself
-  and cannot be fixed in place. I found none.
-- Combines with 3, 4, 6 and 7 (its fixes are needed under each). Excludes 1.
+**Option 3. One manager window for everything, still acting through grants
+and verified rulings.** For: one window. Against: every action needs a grant
+typed in a plain terminal and a ruling the pipeline verifies, and the owner
+typed no grant for flow in 18 days. Would change my mind: the owner using
+grants once they are explained. Excludes 8.
 
-**Option 3. One manager window for everything; the epic playbook becomes a
-reference it loads for epic events; the driver session goes.**
-
-- Strongest case for: one window, one place to talk, approvals with no window
-  switch, and the manager already has a waiter.
-- Strongest case against: the manager's main safety rule is that it never
-  reads diffs and never works inside a repo, and the driver's proven value is
-  exactly that work. One session would hold the ruling pen, repository writes
-  and every epic's history at once. The epic verbs resolve the repo from the
-  working directory, and the manager's is not a repo.
-- Would change my mind: the owner regularly running several repos' pipelines
-  outside any epic and approving faster through relayed answers than in
-  pipeline windows; plus a trial showing one session's context stays bounded
-  across two epics.
-- Combines with 2. Excludes 4, 6 and 7.
-
-**Option 4. Each driver gets a waiter and the full ruling pen (executive and
-owner rulings); the manager is retired.**
-
-- Strongest case for: the owner already talks to the driver, and has twice
-  tried to pass a decision through one.
-- Strongest case against: an executive ruling is a model's judgment, and this
-  gives it to the session that reads diffs and PR text, the exposure the deny
-  rules exist to prevent. Pipelines outside an epic lose their only watcher.
-  (The earlier draft also said a ruling could not have carried the lost
-  conditions. That was wrong: a redirect ruling carries text, at the cost of
-  one re-plan. Only an approval carries none.)
-- Would change my mind: a way for the pipeline to tell a sound executive
-  ruling from one written by a session that had read planted text.
-- Combines with 2. Excludes 3 and 5. Option 7 is this option with the
-  executive half of the pen removed.
+**Option 4. Each driver gets a waiter and the full ruling pen; the manager is
+retired.** For: the owner already talks to the driver. Against: one driver
+per epic is still several supervisors, and pipelines outside an epic lose
+their watcher. Excludes 3, 5 and 8.
 
 **Option 5. No model-driven sequencing: sequencer, executive, and the manager
-for pauses; the driver's repairs become plain CLI.**
+for pauses.** For: cheapest. Against: the opposite of G1; it deletes the
+judgment that caught real defects. Excludes 4, 6, 7 and 8.
 
-- Strongest case for: the cheapest in tokens and the smallest surface.
-- Strongest case against: it deletes the one role with demonstrated value. The
-  plan conflicts, the missing condition at the gate and the launch context
-  were judgment, not mechanics.
-- Would change my mind: the executive reliably doing the sibling-plan and
-  gate checks from inside each pipeline.
-- Combines with 2 in part (the sequencer carrying stored context is adopted).
-  Excludes 4, 6 and 7.
+**Option 6. The driver is the only conversational supervisor; the relay is
+removed; the owner answers in pipeline windows.** For: simplest of the
+earlier set. Against: the owner still decides everything, in more windows.
+Excludes 3, 5, 7 and 8.
 
-**Option 6. The driver is the only conversational supervisor. The manager's
-Claude session is retired and the answer relay is removed. The owner answers
-in pipeline windows.**
+**Option 7. As 6, but the driver passes on the owner's own typed answer.**
+For: approvals with no window switch, with verified rulings kept. Against: it
+relays the owner's decisions and makes none; it keeps the relay machinery and
+a driver per epic. This was the earlier draft's first choice. Excludes 3, 5,
+6 and 8.
 
-- Strongest case for: the simplest end state. It removes a session, a skill
-  with two references (22,659 characters together), a second rule book and
-  about 750 lines of relay machinery, and leaves one rule the owner can
-  remember: approve where the pipeline lives.
-- Strongest case against: it reads an untried feature as an unwanted one. The
-  relay had no grant on flow and no reach into econ-data, and the owner twice
-  tried to answer through a driver. It also leaves "one window" unmet for
-  approvals: every approval still needs a window switch.
-- Would change my mind: the owner saying they prefer to approve where the
-  plan is on screen (Q2, Q3).
-- Combines with 2. Excludes 3, 5 and 7.
+**Option 8. One orchestrator per repo, trusted by its name, bounded by one
+pre-send check and a leash.** The design in this document.
 
-**Option 7. The driver is the only conversational supervisor and passes on
-the owner's own answer, nothing else. The manager's Claude session is
-retired.** The driver window gets the same hook the manager window has today,
-so what the owner types is recorded before the model sees it. A helper, not
-the model, prints the confirmation from disk. The driver may write an owner
-ruling only for a pipeline of its own epic, only under a relay grant the
-owner typed in a plain terminal, and only when the record holds the owner's
-exact `yes #N`. It can never write an executive ruling. The pipeline verifies
-the ruling itself, as today.
+- Strongest case for: it is the only option that meets G1 to G3 together, and
+  it deletes about twice the code it adds (section 3.15). The work that
+  caught defects in the field (comparing sibling plans, checking agreed
+  conditions at the gate, carrying context into launches) is kept and given
+  to the one session.
+- Strongest case against: one long-lived model session holds everything flow
+  split apart on purpose. It reads PR text, approves plans, causes merges and
+  rewrites the epic plan. A pipeline obeys any message that carries its name.
+  A model-driven loop was built once and deleted (PR #420) because the owner
+  could not steer it. Its context has to stay usable for days.
+- Would change my mind: the context pause in `f8` firing more than once a day
+  on a normal epic; or the owner reversing more than one in ten of its
+  decisions in the first two weeks; or a second person or a remote session
+  gaining access to this machine.
+- Combines with 2's three fixes. Excludes 3 to 7.
 
-- Strongest case for: it is the only option that meets "one window" for
-  approvals without moving deep repo work into a global session. It keeps
-  self-verified rulings, which the request says stay unless shown to cost
-  more than they protect. Its authority is the owner's keystrokes, not the
-  driver's judgment, so the reason Option 4 fails does not apply. It matches
-  what the owner has twice tried to do.
-- Strongest case against: the owner approves from the driver window without
-  the plan on screen, and the session that has read diffs and PR text is the
-  one talking to them when they do. The helper can print the pending items
-  and the prompt word for word, but everything else the owner reads there is
-  written by that session. It also keeps the relay machinery, adds a hook and
-  a narrow writer to every driver session, spends a driver turn per approval,
-  and rests on two recorded attempts.
-- Would change my mind: the owner preferring the pipeline window (Q2), or a
-  two-week trial of today's relay with a grant showing no `yes #N` use.
-- Combines with 2. Excludes 3, 5 and 6.
+**Option 9. No long-lived session: a watcher with no model, and one headless
+model call per event.** Each pause or merge starts a fresh call over a packet
+(charter, plan or diff, epic plan, log) that returns approve, redirect,
+launch, amend or escalate.
+
+- Strongest case for: no context growth, no clear or compaction to survive,
+  and every decision is made from the same inputs.
+- Strongest case against: there is no window to talk to, so "at my direction"
+  and "also cover pipeline X" need a second surface. Every event pays to load
+  the packet from nothing. The headless executive is this pattern, and its
+  one field attempt was skipped on a failed precondition.
+- Would change my mind: Option 8's session failing its context test (above),
+  or wakes so sparse that each one reloads an uncached context anyway.
+- Excludes 8 as the starting point; it is the fallback if 8's weakest
+  assumption fails (`## Plan risks`).
+
+**Option 10. No orchestrator: pipelines coordinate themselves.** Each
+pipeline reads sibling plans and the epic plan, approves its own reversible
+plan under a config flag, and launches unblocked features when it merges.
+
+- Strongest case for: no extra window, no waiter, no messages.
+- Strongest case against: nothing holds the view across pipelines, which is
+  exactly what a mid-epic change needs; the product-seat judgment would be
+  made by the session with the technical bias the owner wants challenged.
+- Would change my mind: nearly every orchestrator decision turning out to be
+  a single-pipeline approval, with a cross-pipeline call less than once per
+  epic.
+- Excludes 8 and 9.
 
 ### 3.7 Ranking
 
-By owner value first:
+The owner chose Option 8 on PR #1104, after seeing the earlier ranking and an
+outline of this one. The ranking below tests that choice against the restated
+goal; it agrees with it.
 
-| Rank | Option | U1 windows | U2 approvals, replies, lost agreements | U3 other losses | U4 tokens and attention |
-| --- | --- | --- | --- | --- | --- |
-| 1 | **2 then 7, staged, owner-decided** | Driver only | Driver window by the owner's own words, or the pipeline window. One reply, no switch. Agreed items held on disk. | History fixed, context stored, every pipeline listed | One driver turn per relayed approval |
-| 2 | **2 then 6, staged, owner-decided** | Driver only | Pipeline window only. One reply, one switch. Agreed items held on disk. | Same fixes | Lowest of the options that keep the driver |
-| 3 | 2 alone | Driver plus manager | Pipeline window or the manager relay. One reply. Agreed items held. | Same fixes | Manager turns continue |
-| 4 | 3 (with 2's fixes) | One | Manager window by ruling, or pipeline | Risk of one overloaded context | One long session reading everything |
-| 5 | 1 | Driver plus manager | Two replies. Agreements can still be lost. | Nothing fixed | As today |
-| 6 | 4 | Driver per epic | Driver by any ruling | Loose pipelines unwatched | Similar to 2 |
-| 7 | 5 | Manager | Manager or pipeline | Loses plan checks, gate checks, launch context | Cheapest |
+| Rank | Option | G1 delegation | G2 one model | G3 live epic changes | G4 simplicity | G5 cost | G6 bounded damage |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | **8** one orchestrator per repo | Approves, answers, merges, re-plans | One command, one window per repo | Reviewed PRs it opens and can merge | Deletes about twice what it adds | Nothing when idle; one turn per event | Pre-send check, leash, one-way doors to the owner, auto-merge off |
+| 2 | 9 headless call per event | Same decisions | No window to talk to | Possible, with no conversation | Small, but a second surface for steering | A cold load per event | Same checks |
+| 3 | 3 one manager with rulings | Only under grants | One window | Not designed | Keeps all of today's machinery | As 8 | Strongest |
+| 4 | 2 then 7 | Relays, decides nothing | Driver per epic | Driver recipe, by hand | Keeps the relay | A driver turn per approval | Strong |
+| 5 | 2 then 6 | None | Driver per epic | By hand | Simplest of the earlier set | Low | Strong |
+| 6 | 10 pipelines coordinate | Self-approval | Nothing to start | No shared view | Small | Lowest | Weak |
+| 7 | 2 alone | None | Three roles | By hand | Three roles | As today | Strong |
+| 8 | 1 leave as is | None | Three roles | By hand | As today | As today | Strong |
+| 9 | 4 | Rulings per driver | Driver per epic | By hand | More pens | As today | Weaker |
+| 10 | 5 | None by design | Manager | None | Small | Cheapest | Strong |
 
-Then by system value:
+**Ranking: 8 > 9 > 3 > 2 then 7 > 2 then 6 > 10 > 2 alone > 1 > 4 > 5.**
 
-- **2 then 6** is the simplest: no session can write a ruling because there
-  are none, and two rule books remain (pipeline, driver).
-- **2 then 7** removes the same session and skill but keeps the relay
-  machinery and adds a hook and a narrow writer to driver sessions. Its
-  permission surface is wider than 6 and narrower than today's manager: owner
-  rulings only, one epic only.
-- **2 alone** fixes duplication but keeps a second conversational session for
-  a path with no recorded use.
-- **3** concentrates the most authority in one session and needs the manager's
-  no-diff rule relaxed.
-- **1** keeps every failure mode found.
-- **4** widens the executive half of the ruling pen to the least suitable
-  session.
-- **5** is the simplest system and the least useful one.
+**What the earlier ranking missed.**
 
-On the added criteria: every option except 3 and 5 is safe for mid-run epics
-(M1). On evidence fit (M2), 7 is the only retirement that does not treat the
-relay's zero as a verdict. On how the owner works (M3), 7 matches the two
-recorded attempts. On outcome (M4), no option is proven: the records show
-that telling the owner more did not make plans move, so stage one measures
-time to owner action instead of assuming it.
+1. **It treated the constraints as fixed.** The request said never merging,
+   escalate-only at the gate and verified rulings all stay, so Option 3 lost
+   because one session would hold the ruling pen and repository writes
+   together. The owner has since dropped verified rulings and allowed
+   merging. Without a ruling pen, that objection has nothing to stand on.
+2. **It optimised where consent is typed.** The owner wants not to type
+   consent at all for reversible calls. Options 6 and 7 differ only in which
+   window the owner types into.
+3. **It read the manager's zero rulings as a verdict on the manager.** It was
+   a verdict on the ceremony. Across 18 days the owner never typed a grant
+   for flow, and still wants a manager that acts.
+4. **No option addressed an epic that changes midway.** The owner names this
+   as one of the biggest reasons for the request.
+5. **It counted roles, not mental models.** A sequencer and a driver are
+   cheap to run and still "a confusing mental model" as two manager-like
+   things.
 
-**Ranking: 2 then 7 > 2 then 6 > 2 alone > 3 > 1 > 4 > 5.**
+**What it got right, and this design keeps.** The driver's judgment was the
+supervisor work with recorded value, so the orchestrator does that work and
+may read what it needs. The loop PR #420 deleted trusted a drifted run file
+and could not be steered, so launches are decided by a command with no model
+that checks GitHub first, every decision is logged with how to undo it, and
+the leash returns control to the owner. One long session's context was
+Option 3's open risk, and it is still the weakest point here.
 
-The gap between first and second is the least certain part of this design.
-Owner value puts 7 first; simplicity puts 6 first; the request ranks owner
-value first, so 7 leads. It leads on two recorded attempts and an untested
-preference, which is why the choice is the owner's and not this document's
-(Q2, Q3).
+### 3.8 The request's candidate list, and how this design was reviewed
 
-### 3.8 How the request's candidate list compares
-
-| Candidate | Outcome |
+| Candidate in the request | Outcome now |
 | --- | --- |
-| Give each driver a waiter and rulings, retire the manager | Split in four. The waiter: yes. Retiring the manager's session: yes, staged, owner-decided. Executive rulings for the driver: no (Option 4's case against). The owner's own rulings through the driver: ranked first, owner decides (Option 7). |
-| Leave the roles as they are | Rejected, rank 5. |
-| No model-driven sequencing | Rejected as a whole, rank 7. One part adopted: the sequencer carries stored launch context. |
-| Keep both, split ownership strictly | Adopted as stage one. On its own it is rank 3. |
-| One manager window with the playbook as a mode | Rejected, rank 4. |
+| Give each driver a waiter and rulings, retire the manager | Rejected. The waiter is kept; drivers and rulings both go. |
+| Leave the roles as they are | Rejected, rank 8. |
+| No model-driven sequencing | Rejected as a whole, rank 10. One part is kept: what is safe to launch is computed with no model. |
+| Keep both, split ownership strictly | Superseded. Three of its fixes are kept (`f1`). |
+| One manager window; the epic playbook becomes a mode | Adopted, with two changes the candidate did not have: one window per repo, started inside the repo, and authority by identity instead of rulings. |
 
-The candidate list bundled two things that come apart: who holds a waiter and
-who holds the ruling pen. It also treated the pen as one thing. Split by
-whose authority a ruling carries, the owner's half can move to the driver
-while the executive's half cannot.
+The request asked for a reviewer who sees the facts and options but not the
+ranking. Two blind judge runs did that for the first draft. A two-reviewer
+cross-model review then read the whole second draft. For this revision
+Gemini wrote a design from the owner's goal alone, and then attacked an
+outline of this one. Each point, accepted or overridden, is listed under
+`### Review history`.
 
-### 3.9 The blind review, and the cross-model review that disagreed with it
+### 3.9 How the owner uses it
 
-The request asks for a reviewer who sees the facts and options but not the
-ranking. Two isolated judge runs (`flow-deliberate`, opus, about $0.91 in
-total) were given the facts and options with my own lean withheld.
+**What you type, in total.**
 
-- **Role arrangement.** My lean was Option 2 with Option 6 postponed until a
-  usage report existed. The judge chose Option 6 plus Option 2's fixes with
-  high confidence, on the grounds that the manager's unique power was used
-  zero times and its output was notifications a board can produce for free.
-  I moved to a staged retirement behind an owner decision.
-- **The relay after retirement.** My lean was to move the relay to the driver.
-  The judge chose to delete it, because an approve ruling cannot carry
-  conditions and a pause-side record already puts conditions where consent
-  happens. I moved to deletion.
+| Moment | You type | Where |
+| --- | --- | --- |
+| Start | `flow manage "<what to drive>"` | a terminal in the repo (or add `--repo <name>` from anywhere) |
+| Try it without it acting | `flow manage --watch "<what to watch>"` | a terminal |
+| Change what it covers | "also cover pipeline X", "drive the reports epic too" | the orchestrator's window |
+| It escalates | "yes", or a redirect in your own words | the orchestrator's window |
+| A PR has an unticked step | tick the box on the PR, then "ticked" | GitHub, then the orchestrator's window |
+| An epic must change | "add X to the epic before f4", "drop f6" | the orchestrator's window |
+| You disagree with something it did | say so; it undoes what can be undone and logs the correction | the orchestrator's window |
+| Review what it has learned | "review learnings" | the orchestrator's window |
+| Look at it | `flow attach manager-<repo>` | a terminal |
+| Stop | `flow manage --stop` | a terminal |
 
-**The cross-model review then disagreed with both judges on the relay.** Two
-reviewers (Gemini 4 Carbon and Claude Opus 5.5) read the whole design,
-ranking included, and independently made the same three points: the relay's
-zero uses are confounded by no grant and no scope; the owner twice tried to
-answer through a driver; and "one window" is not met for approvals if the
-relay goes. Both proposed a driver relay limited to the owner's own words.
-The facts they relied on were checked at the worktree head: the owner-words
-record is written by a hook and denied to the model, and a redirect ruling
-does carry text. So the design moved a second time. The relay's removal is
-no longer presented as settled, Option 7 was added and ranks first on owner
-value, and the choice is the owner's at the wait node.
+**Groups of pipelines, and what each costs you.**
 
-Where the judges and the reviewers agree, the design is unchanged: keep the
-driver, fix the defects at their causes, and retire the manager's session
-only on the owner's word.
+| What you want driven | What you type | Limits |
+| --- | --- | --- |
+| A few standalone pipelines | `flow manage "drive the open pipelines"` in the repo | Each one waits at the gate for the orchestrator's check. |
+| Pipelines that are related but not an epic | The same, plus "X and Y touch the same screens" if you know it | It compares their plans at each plan pause. It finds overlaps it can read in plans, not ones hidden in code. |
+| One epic | "drive epic `<slug>`" | Starting an approved epic needs your word once, because it commits several pipeline runs. |
+| An epic plus ad hoc work in the same repo | Nothing more; a repo scope covers new pipelines | Each new pipeline's request and plan are read early for a dependency on the epic. |
+| Several epics in one repo | The same window | One session's context holds all of them; `f8` pauses it before the context fills. |
+| Several repos | One `flow manage` per repo | Each window sees only its repo. A dependency across repos is yours to tell it about. |
 
-### 3.10 The four constraints
+**A normal day.**
 
-- **Never merging:** kept. No evidence that it costs more than it protects.
-  The unbuilt merge grant would have weakened it and is recommended for
-  dropping (3.11).
-- **Gated is escalate-only:** kept. The driver's new gate check reports and
-  never acts.
-- **Never typing into a pipeline pane:** kept.
-- **Rulings the pipeline verifies itself:** kept by default. What the relay
-  costs: about 750 lines in the writer, verifier, ledger hook and send guard,
-  their tests, a grant class, a set of deny rules, and 6,263 characters of
-  pipeline instructions. What it protects: an answer typed in another window
-  moving a pipeline safely. Recorded uses: none, in a period with no grant
-  and the wrong scope. On that evidence the design cannot show that the relay
-  costs more than it protects, which is the request's test for removing a
-  constraint. So removal is offered only as the owner's choice (Option 6),
-  and the default end state keeps verified rulings and narrows who can write
-  them (Option 7).
-- **One rule gets stricter in stage one.** Today a peer's bare `continue` can
-  move an approved pipeline. After stage one the only message from another
-  session that can move a pipeline is a ruling the pipeline verifies.
+```mermaid
+sequenceDiagram
+  autonumber
+  actor You
+  participant CLI as flow (terminal)
+  participant Orch as Orchestrator (one Claude session per repo)
+  participant Watch as Waiter (background, no model)
+  participant Pipe as Pipelines (one session each)
+  participant GH as GitHub
+
+  You->>CLI: flow manage "review and drive the open econ-data pipelines"
+  CLI->>Orch: start window manager-econ-data in drive mode, save your words
+  Orch->>Orch: load your charter and the repo's product brief
+  Orch->>You: "Covering 7 pipelines. 2 need you now." (status table)
+  Orch->>Watch: arm
+  Note over Orch,Watch: Idle. No model calls, no cost.
+
+  Pipe-->>Watch: a pipeline pauses for plan approval
+  Watch->>Orch: exits, which wakes the session with what changed
+  Orch->>Pipe: read the phase, pause message, plan and sibling plans
+  alt reversible, and the charter or brief settles it
+    Orch->>Orch: pre-send check passes, decision logged with why and undo
+    Orch->>Pipe: message - approve, with conditions 1 and 2
+  else one-way door, pure taste, or a limit reached
+    Orch->>You: one recommendation you can accept in a word
+    You->>Orch: "yes", or a redirect in your own words
+    Orch->>Pipe: message carrying your answer
+  end
+  Orch->>Watch: re-arm, idle again
+
+  Pipe->>GH: implement, verify, CI, review
+  Pipe-->>Watch: gated (auto-merge is off for driven pipelines)
+  Watch->>Orch: wake
+  Orch->>GH: read deviations, test steps, review results, targeted diff hunks
+  alt it approves, every test step is ticked, CI is green
+    Orch->>Pipe: message - merge (the hold is released)
+    Pipe->>GH: the pipeline merges its own PR
+    Orch->>Orch: collect loose ends into the follow-up ledger
+  else a test step is unticked
+    Orch->>You: each open step, the evidence, its recommendation
+    You->>GH: tick the box on the PR
+    You->>Orch: "ticked"
+    Orch->>Pipe: message - merge
+  end
+```
+
+**One wake.** Dashed boxes are where it stops for you.
+
+```mermaid
+flowchart TD
+  W["Waiter exits: something changed"] --> R["Light read for each changed pipeline:<br/>phase, last pause message, PR description"]
+  R --> K{"What happened?"}
+  K -->|"merged, or nothing to do"| L["One log line.<br/>After a merge: collect its loose ends."]
+  K -->|"new pipeline in the repo"| N["Read its request and plan early.<br/>Does it depend on an epic feature or a sibling?"]
+  K -->|"plan pause"| P["Read the plan, sibling plans, the epic design"]
+  K -->|"interview or clarification"| Q{"Do the charter and brief settle it?"}
+  K -->|"gated"| G["Read deviations, test steps, journal,<br/>review results, targeted diff hunks"]
+  K -->|"an epic feature merged"| E["flow epic next: what is ready, no model.<br/>Launch it with context."]
+  P --> D{"No one-way action,<br/>and it is confident?"}
+  D -->|"yes"| A["Send approve or redirect.<br/>Logged with why and undo."]
+  D -->|"no"| ESC(["Escalate to you: one recommendation"]):::you
+  Q -->|"yes"| A2["Answer, challenging the pipeline's default<br/>where the product seat disagrees"]
+  Q -->|"needs a code fact"| ASK["Ask the pipeline. Answer on the next wake."]
+  Q -->|"pure taste"| ESC
+  G --> M{"Approves, every step ticked, CI green?"}
+  M -->|"yes"| MG["Send merge. The pipeline merges its own PR."]
+  M -->|"no"| ESC
+  L --> C
+  N --> C
+  A --> C
+  A2 --> C
+  ASK --> C
+  MG --> C
+  E --> C
+  ESC --> C
+  C{"Leash or context limit reached?"} -->|"no"| RA["Re-arm the waiter. Idle."]
+  C -->|"yes"| PG(["Stop acting, keep watching,<br/>send you one summary"]):::you
+  classDef you stroke-dasharray: 5 5
+```
+
+**An epic that changes midway.**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor You
+  participant Orch as Orchestrator
+  participant F2 as Feature f2 (running)
+  participant New as Ad hoc pipeline X
+  participant Plan as Epic plan (design and manifest in git)
+  participant Rev as Cross-model review
+
+  You->>F2: redirect in f2's window - "also handle X"
+  F2-->>Orch: f2 spins X out as a new pipeline
+  Orch->>New: read X's request and plan early
+  Orch->>Orch: X is not in the epic plan, and f4 will need what X builds
+  Orch->>Plan: PR from a temporary worktree - add a node for X, f4 now depends on X
+  Orch->>Rev: the normal cross-model review of the changed design
+  alt the review leaves nothing for you, and the change came from your redirect
+    Orch->>Plan: merge the PR (it touches only the epic's files)
+  else the review raises a question, or the orchestrator invented the work
+    Orch->>You: the PR link and the open question
+    You->>Orch: "yes", or a change
+  end
+  Orch->>Plan: attach pipeline X to the new node (no PR needed)
+  Orch->>You: "X is now part of the epic. f4 waits for it. New order - f2, X, f3, f4."
+  Note over You,Orch: You can also just say it - "add X to the epic, before f4".
+  New-->>Orch: X merges
+  Orch->>Orch: flow epic next - f4 is ready
+  Orch->>Plan: launch f4 with a note on how X changed its inputs
+```
+
+**After a merge, and after a correction.**
+
+```mermaid
+flowchart TD
+  M["A pipeline merges"] --> S["Its loose ends are captured before its record is deleted:<br/>follow-up candidates, 'After merge' steps,<br/>issues it raised, production checks it named"]
+  S --> L["One follow-up ledger per repo"]
+  L --> V{"Vet each one with your charter:<br/>worth doing? how soon? who is affected?"}
+  V -->|"belongs to the running epic"| E["Change the epic through a reviewed PR"]
+  V -->|"several small related items"| B["Bundle into one pipeline"]
+  V -->|"real but not now"| I["File as an issue"]
+  V -->|"not worth it"| D["Drop, with the reason logged"]
+  V -->|"read-only production check"| PC["Run it if the repo declares it"]
+  V -->|"production write, spend, or unclear"| U(["Escalate to you"]):::you
+  A(["You correct something"]):::you --> B2["One entry appended to the learnings log:<br/>what happened, your words, the rule it thinks was missing"]
+  B2 --> D2["Unhandled entries guide every later wake"]
+  D2 --> F(["Raised: the count is in every status table,<br/>and it asks when an epic finishes, at five, and when you stop it"]):::you
+  F --> G2["'review learnings': it groups entries and proposes,<br/>per group, a charter line, a drafted flow issue, or drop"]
+  G2 --> I2(["You: yes, no or edit, per group.<br/>Nothing is changed or posted before this."]):::you
+  classDef you stroke-dasharray: 5 5
+```
+
+**Where it stops for you.** A plan, a merge or an epic change that names a
+one-way action. A question of pure taste that neither the charter nor the
+brief settles. An unticked test step. A review question on an epic change, or
+work it invented. Starting an approved epic. A production write. A limit
+reached: the leash, the spend limit or the context threshold. Anything it is
+unsure of.
+
+### 3.10 Every constraint that remains, why, and what it costs
+
+| Constraint | Why it exists | What it costs |
+| --- | --- | --- |
+| One-way doors come to the owner: production writes, deploys, spend, anything irreversible | A wrong call cannot be undone with a revert | One interruption per such plan. The screen is a word list (`ONE_WAY_ACTION_PATTERNS`) that matches on doubt, so a plan that only mentions "subscription" or "billing" also comes to the owner (Q7). |
+| It sends messages; it never types keystrokes into a pane | Keystrokes land in whatever the pane is doing at that moment; a message arrives as a turn the pipeline can weigh | It cannot clear a pipeline's context or answer a form in a pipeline's window. This is why merging works by releasing a hold. |
+| It never ticks a test step | The merge guard exists because a supervisor once relabelled unticked functional checks and merged a broken feature | Every PR with an unticked step comes to the owner, with the evidence attached (Q2). |
+| Every message passes one check before it leaves: in scope, not in watch mode, stamped with the pause it answers, no one-way action on an approve or merge, under the limits | Each line answers one failure a second model found in an outline with no check at all: a stale approval landing on a new plan, a watch-only session acting, a one-way plan approved on a rationalisation | About 150 lines (estimate) and no tokens. A refused message costs one more turn. |
+| The pipeline compares the stamp again when the message arrives | The sender cannot see a pause that changes while a message is in flight | About 40 lines (estimate); one helper call per message. |
+| Every decision is logged with its reason and how to undo it | The owner reviews a day's decisions in minutes and can reverse one | Two lines in each message. |
+| The leash: 20 decisions since the owner's last message, 3 redirects per pipeline per pause, a spend limit | A session that argues with a pipeline all night, or approves forty plans, costs real money | A long unattended run stops and waits for any word from the owner. |
+| Anything past a limit needs a message the owner typed after the pause began: a wider scope, watch to drive, a one-way approval, starting an epic | Text read from a PR or a plan must not be able to widen what the session may do | One typed word. The check sees that the owner spoke, not what was said. |
+| Pipelines it drives run with auto-merge off | Otherwise a PR with no unticked step merges before the orchestrator has looked | Each merge waits for a wake and a gate read. If the orchestrator is stopped, driven PRs wait at the gate for the owner. |
+| The epic's committed plan changes only through a reviewed PR; the orchestrator merges it only when it touches the epic's files alone, the review leaves nothing for the owner, and no question about invented work is open | The manifest's descriptions become pipeline prompts, so an unreviewed edit is unreviewed work | Minutes and one review per change. |
+| What is safe to launch is computed with no model, against GitHub | The deleted loop launched from a run file that had drifted | None beyond today's sequencer code, kept as one command. |
+| It judges at the product level and reads code only as targeted hunks at the gate | The owner wants the view the pipeline lacks; reading whole diffs would fill its context | It can miss a defect only visible in code. The pipeline's own review covers that. |
+| Pure taste comes to the owner | Nothing written down settles it | One interruption. |
+| Production checks: read-only, and only commands the repo declares | "Read-only" cannot be told from a command's text | One committed list per repo (Q3). |
+| One repo per window | Every epic and issue helper resolves the repo from where it runs | One window per repo; no view across repos. |
+| Learning changes skill text and the charter only, after the owner's yes | Changes to flow's machinery would be "an endless series of changes" the owner cannot vet | A learning waits until it is reviewed; until then it is guidance. |
+| No sub-agents and no forms in the orchestrator | Unchanged from today's manager | None. |
+
+**Constraints removed, and what each removal risks.**
+
+- **Verified rulings and grants.** Risk: any session on this machine started
+  under the orchestrator's name could move a pipeline. Accepted by the owner:
+  one user, one machine. The first sign of misuse would be a decision-log
+  line the owner did not expect.
+- **No supervisor merges.** Risk: a PR that passes its tests but fits the
+  product badly can land. Undo is a revert. The merge guard still re-derives
+  every condition at the moment of the merge.
+- **The manager never reads diffs or state.** Risk: context growth and
+  planted text in what it reads. The tiers in D3 bound the first; the
+  one-way screen and the owner-turn rule bound what planted text could
+  cause.
+- **A sequencer that cannot be talked into anything.** The launch decision
+  still has no model. What is new is that a model chooses when to ask.
 
 ### 3.11 Unfinished work: keep, reshape, fold or drop
 
 Recommendations only. Nothing was cancelled, resumed or edited.
 
-| Item | State | Recommendation | Reason |
+| Item | State on 2026-12-04 | Recommendation | Reason |
 | --- | --- | --- | --- |
-| `f7-merge-grant` (epic `re-design-epic-manager-agent`) | Plan pending review for 19 days, no PR | **Drop** | It adds a merge ruling on top of a ruling path with no recorded use, and weakens "never merging". Its own plan recommends reconsidering scope and says the number of qualifying PRs was never measured. The plain case (nothing open, auto-merge off) is already reachable by setting the feature's auto-merge hint. |
-| `f6-followup-routing` (same epic) | Plan pending review for 19 days, no PR | **Reshape** | Keep one part as its own small pipeline, re-planned against today's tree: capture unticked follow-up candidates before `flow done` deletes them. The manager-owned inbox, manager-filed issues and manager-run amendments wait for the stage-two decision and go if the session goes. |
-| Epic `re-design-epic-manager-agent` as a whole | 7 of 9 merged | **Close once the owner has decided the two above** | Its remaining work is superseded by this epic. |
-| `build-tough-flow-specific-eval` | Plan pending review for 20 days, no epic | **Keep, outside this epic** | It evaluates Google-plan models on plan review. Unrelated to the roles. Refresh the plan on approval. |
-| `make-every-google-plan-model` | Plan pending review for 20 days, no epic | **Keep, outside this epic** | Model and timeout settings for Gemini steps. Unrelated. It may overlap PR #1093; check on approval (not verified here). |
-| Epic `modernize-flow-s-supervisor-architecture` f7, f8 | 6 of 8 merged; f7 never launched, f8 blocked | **Not part of this epic; decide separately** | They concern the review stage's workflow substrate, not the roles above a pipeline. |
-| Amend PR #816 | Open since 2026-09-09, last touched 2026-09-17 | **Close** | It points f7 and f8 at issues #810 and #811, both now closed. |
-| Issue #1096 (waiter tests time out under load) | Open | **Fold into `f5-driver-watch`** | That feature reuses the same wait engine. |
-| Issues #1028, #1029 (`flow epic bind` leaves the board row and the epic tag wrong) | Open | **Keep as issues, fix soon** | The driver's reconcile recipe hits both. #1028 also affects this epic's own wait node: binding it will leave the committed board row saying "not started". |
-| Issue #1007 (executive spend comment) | Open | **Keep** | Unaffected. |
-| Issue #1058 (delegated UI sign-off) | Open, parked | **Stay parked** | Unaffected. |
-| Brief ignores plan candidates (`bin/lib/manager-brief.ts` looks for a heading plans do not write) | Unfiled | **Moot if the session is retired; one-line fix if not** | The brief exists only for the manager session. |
+| `f7-merge-grant` (epic `re-design-epic-manager-agent`) | Plan pending review for 20 days, no PR | **Drop** | It adds a merge grant and a merge ruling. Both mechanisms are deleted here, and its goal is met by `f4`: the orchestrator merges what it approves, with no grant. |
+| `f6-followup-routing` (same epic) | Plan pending review for 20 days, no PR | **Fold into this epic as `f7-followups`; drop the pipeline** | Its capture-before-delete part is `f7`'s first half. Its inbox, proposals and `yes` handles are built on machinery this epic deletes. |
+| Epic `re-design-epic-manager-agent` as a whole | 7 of 9 merged; its sequencer window is running | **Close once the owner has dropped the two above** | Its remaining work is superseded, and its sequencer goes with `f5`. |
+| `build-tough-flow-specific-eval` | Plan pending review for 21 days, no epic | **Keep, outside this epic** | It evaluates Google-plan models on plan review. Unrelated to the roles. Refresh the plan on approval. |
+| `make-every-google-plan-model` | Plan pending review for 21 days, no epic | **Keep, outside this epic** | Model and timeout settings for Gemini steps. The review of epic changes in `f6` uses those settings as they stand. |
+| Epic `modernize-flow-s-supervisor-architecture` f7, f8 | 6 of 8 merged; f7 never launched, f8 blocked | **Decide separately; a good first use of `f6`** | They concern the review stage, not the roles above a pipeline. Once `f6` lands the owner can tell the orchestrator to drop or reshape them in one reviewed PR. |
+| Amend PR #816 | Open since 2026-09-09 | **Close** | It points f7 and f8 at issues #810 and #811, both closed. It is also the evidence that hand-merged amend PRs stall. |
+| Issue #1096 (waiter tests time out under load) | Open | **Fold into `f2`** | `f2` builds on the same waiter. |
+| Issues #1028, #1029 (`flow epic bind` leaves the board row and the epic tag wrong) | Open | **Fold into `f5`** | Attaching a pipeline to a node without a PR is core to `f5`. |
+| Issue #1007 (executive spend comment) | Open | **Moot once `f3` lands** | The executive it describes is deleted. |
+| Issue #1058 (delegated UI sign-off) | Open, parked | **Stay parked** | It depends on a grant class that `f3` deletes; Q2 is where it would return. |
+| Issue #1006 (product brief longer than the cap every reader applies) | Open | **Keep; `f2` reads the brief whole** | The orchestrator's perspective depends on the full brief. |
+| Brief ignores plan candidates (`bin/lib/manager-brief.ts` looks for a heading plans do not write) | Unfiled | **Fix in `f2`** | The brief is the every-wake read, so this now matters. |
 
-Candidate follow-ups raised by the review and not taken into this epic:
+Candidate follow-ups raised by the reviews and not taken into this epic:
 
 - Typed interface contracts between sibling features, enforced by the plan
-  lint, so sibling conflicts are caught before a pause (reviewer 1). It
-  prevents a different failure and cannot carry an agreement made mid-flight.
-- A default executive plan grant for a low-risk class of plans, to attack how
-  long plans wait for approval (Q15).
-- Deleting the wave review outright if it has still never run after the next
-  granted epic (Q17).
-- A send guard on driver sessions that refuses a message to a paused pipeline
-  unless it cites a recorded item or is marked as information only (Q18).
+  lint, so sibling conflicts are caught before a pause.
+- One window across several repos.
+- Automatic rotation of the orchestrator's context, if the pause in `f8`
+  proves frequent.
+- Letting the orchestrator tick a test step it verified itself (Q2), after
+  the measurement `f4` records.
+- A per-repo list of words the one-way screen should ignore (Q7).
 
 ### 3.12 New epic or amendment
 
-**New epic.** The owner's default is right, for three reasons.
+**New epic**, as the owner's default says. The earlier reasons hold (the
+prior design carries three stacked amendments; the goals differ), and there
+is now a stronger one: this epic deletes most of what that epic built.
 
-- The prior design is 1,209 lines with three stacked amendments that each
-  override parts of the text below them. A fourth layer that reverses the
-  central decision of the second would be hard to read correctly.
-- The goals differ. That epic built the roles; this one decides which to keep.
-- A sequencer is still running for that epic with two pipelines bound to it.
-  Rewriting its manifest under it risks exactly the stranding the request
-  rules out.
+### 3.13 Migration and adoption
 
-The case for an amendment is continuity of history in one file. A link from
-this design to that one gives the same continuity at lower risk.
-
-### 3.13 Migration
-
-- No feature renames or removes an epic verb, so an epic mid-run under today's
-  commands keeps running at every step.
-- Stage one is additive except for one change of default: an approved plan
-  continues by itself. A pipeline already stopped at the old post-approval
-  pause when the upgrade lands still resumes on the owner's `continue` or
-  `/clear`.
-- With no stored launch context a launch behaves as today. The watch is off
-  unless the owner asks. The pause-side record only appears when a peer
-  records something.
-- Grants are untouched in stage one, so a relay trial with today's manager
-  (Q2) works throughout it.
-- The manager holds no epic state, so retiring its session cannot strand an
-  epic. A manager window open at upgrade is named and the owner is told to
-  close it.
-- In stage two, a relay grant keeps working if the owner chose the driver
-  relay. If the owner chose removal, an existing relay grant is ignored, then
-  dropped the next time the file is written.
-- The econ-data epic benefits at once from the history fix. Moving its
-  standing launch notes into the store is a step its driver takes when the
-  owner asks, never automatically.
-- **What closes this epic if the owner never decides.** Stage one is complete
-  by itself. If the owner chooses to keep the manager, or the wait node is
-  still open 30 days after the last stage-one merge, the driver's
-  amend-manifest recipe removes the wait node and the stage-two feature in
-  one small PR, and `flow epic done` closes the epic. Stage two can run later
-  as one standalone pipeline from the same description. Nothing is left
-  parked.
+- **Nothing changes for a running epic until `f5` merges.** `f1` to `f4`
+  leave `flow epic run`, `flow epic manage`, `flow epic launch` and
+  `flow epic bind` as they are.
+- **Adoption, from `f5`.** In the epic's repo, "drive epic `<slug>`" makes the
+  orchestrator read the committed manifest and the run record
+  (`flow epic status <slug> --json`), check both against GitHub with
+  `flow epic next`, and continue from there. It never relaunches a feature
+  that is bound. It prints the standing instructions it finds in the old
+  driver's checkpoint record and keeps the ones the owner confirms. It names
+  any sequencer or driver window still open for that epic and asks the owner
+  to close it.
+- **The four epics mid-run today** are adopted this way or finished under
+  today's commands before `f5` and `f6` merge; either works.
+- **This epic is the first adoption.** It starts under today's commands and
+  moves to the orchestrator when `f5` lands.
+- **`flow epic status`, `launch`, `bind`, `ls`, `done` and `create` stay.**
+  They are also the manual fallback if the orchestrator misbehaves.
+- **A pipeline stopped at the old post-approval pause** when `f1` lands still
+  resumes on the owner's `continue` or `/clear`.
+- **Existing grants are ignored after `f3`.** Between `f2` and `f3`, a
+  pipeline in a repo that still has a plan grant may be approved by the
+  headless executive before the orchestrator wakes; the orchestrator then
+  sees a pipeline that has moved on and logs it.
+- **The manager's home moves** from `~/.flow/manager/` to
+  `~/.flow/manager/<repo>/`. The old decision log is left in place as a
+  record. A manager window open when `f2` lands is named, and the owner is
+  told to stop it and start again.
 
 ### 3.14 Key decisions
 
-**D1. Every duty above a pipeline has one owner, written in one table.**
-Context: the wave review is specified twice and nothing says who watches what.
-Decision: a committed roles table that both skills link to, created by the
-feature that rewrites the driver's rows; the wave review belongs to the
-driver's launch step only. Consequences: no standalone pipeline and no lint
-anchor for it, because the duplicated rule has never run and the manager's
-copy goes with the session if the owner retires it.
+**D1. One orchestrator per repo, started with `flow manage "<words>"`,
+driving by default.** Context: three roles and four commands today; every
+epic and issue helper resolves the repo from the working directory.
+Decision: one window per repo named `manager-<repo>`, started in the repo's
+main checkout, state under `~/.flow/manager/<repo>/`. No `--drive` flag: a
+flag for the default is a second way to say the same thing. `--watch` is
+kept, because watching without acting is the state the leash already needs.
+Scope changes by talking to it. Consequences: several repos means several
+windows; widening to one window later is the same skill with a wider scope.
 
-**D2. What a supervisor and a paused pipeline agree is recorded on disk by
-whoever proposes it, and a plain approval folds what was shown.** Context:
-agreed conditions lived in chat and were lost on a plain approval. An earlier
-draft had the paused pipeline's model write the record, which is the same
-weak link. Decision: the proposer writes the item through a helper; the
-pipeline renders its pause from disk; a plain approval folds every item it
-showed, by one automated plan patch and a lint, with no second pause;
-`drop item N` removes one. Consequences: this matches the existing rule that
-a plain approval covers everything disclosed at the pause; no new approval
-vocabulary; no new authority for any supervisor.
+**D2. A pipeline acts on the orchestrator's messages because of who sent
+them, and one check runs before a message leaves.** Context: in 18 days no
+grant was typed for flow and no ruling was written, and grants, rulings and
+the executive they gate cost about 3,600 lines. Decision: typed messages (`approve`, `redirect`,
+`answer`, `merge`, `cancel`, `note`), each carrying a stamp of the pause it
+answers, a reason and an undo line. The existing send guard becomes the one
+check: target in scope; not in watch mode; stamp equals the target's current
+phase and the time it entered it; on `approve` and `merge`, the existing
+one-way screen passes on the plan; limits not reached. A message marked as
+the owner's own answer skips the screen and needs a prompt the owner typed
+after that pause began. The pipeline compares the stamp once more on
+receipt. The guard writes the decision log. Consequences: no ruling files,
+no grants, no relay, no executive; the residual risk is in section 3.10.
 
-**D3. An approved plan continues by itself.** Context: after an approval the
-owner must type a second reply, and the manager's only unique nudge was
-sending `continue` for them. Handing that nudge to the driver would mean a
-peer message moves a pipeline. Decision: a plain approval continues into
-implementation in the same session, as an executive approval already does; a
-fresh context is asked for in the approval itself; the peer `continue` rule
-is removed. Consequences: one fewer owner reply on every run; nothing a peer
-says moves a pipeline except a verified ruling; implementation starts on the
-planning context unless the owner asks otherwise, at a token cost that is
-not yet measured (Q7).
+**D3. It judges from the product seat and reads in tiers.** Context: the
+owner wants the view a pipeline lacks, and one session's context must last.
+Decision: it loads the charter (`## Deciding on my behalf` in
+`~/.flow/product.md`) and the repo's `.flow/product.md` whole. Every wake:
+phase, last pause message, PR description. Plan pause: the plan, sibling
+plans, the epic design. Gate: the PR's deviations, the journal, review
+results, targeted hunks. Transcripts only when asked. Interviews: it weighs
+every default, answers what the charter and brief settle, asks the pipeline
+for a code fact, and brings pure taste to the owner. (Features launched
+from an epic skip the interview today, so this applies to standalone
+pipelines and to clarification pauses.) Consequences: no diff-summary
+helper; it will sometimes ask a pipeline a question a code
+reader would not need to.
 
-**D4. A standing instruction is active once.** Context: the renderer lists
-every restatement. Decision: keep the newest occurrence; bound only the saved
-record on resume, never the active instructions. Consequences: resume cost
-falls for every long-lived session.
+**D4. The leash.** Context: nothing bounds a driver today. Decision: a
+counter of decisions that moved a pipeline since the owner's last typed
+message (default 20), a counter of redirects per pipeline per pause (default
+3), and a spend limit on the orchestrator's own session. At a limit it stops
+acting, keeps watching and sends one summary. A hook resets the counters on
+any message the owner types. Consequences: the decision count is also the
+real bound on pipeline spend, since each approval or launch commits one
+pipeline run (Q8).
 
-**D5. Launch context belongs to the launch, not to the launcher.** Context:
-only the driver passes context, and it keeps that context in its checkpoint.
-Decision: a store read by `flow epic launch`, holding only what has no other
-home (free text; model and effort already travel in the manifest), kept
-until an explicit purge. Consequences: both launch paths behave alike with no
-model call in the sequencer. The sequencer's handling of an executive reorder
-is left alone: reorders come only from the wave review, which has never run.
+**D5. It merges by releasing a hold.** Context: the owner requires that it
+can merge; the merge guard refuses any unticked step and must keep doing so.
+Decision: pipelines it drives run with auto-merge off. At the gate it reads
+the tier in D3. If it approves, a release command with no model checks that
+no step is unticked, CI is green and the plan names no one-way action, then
+turns auto-merge back on for that pipeline, and the `merge` message makes
+the pipeline run its own gate and merge step again. The merge guard is
+unchanged. Consequences: the pipeline still merges its own PR and does its
+own cleanup; the orchestrator can never merge past an unticked step.
 
-**D6. The driver's extra work becomes recipes with stated limits.** Context:
-the work that caught defects is undescribed, so it is also unbounded.
-Decision: recipes for the cross-plan check, proposing through the record and
-giving the owner one line to paste, the gate check and carrying departures
-forward, plus a stated boundary for production actions. Consequences: the
-playbook body moves into references so the core stays small.
+**D6. Epics are a mode.** Context: a sequencer window and a driver session
+per epic today. Decision: the sequencer's launch guard becomes one command,
+`flow epic next <slug>`, that makes a single pass with no model and prints a
+verdict per ready feature; `flow epic launch` runs the same guard for its
+feature. The orchestrator calls both, passes launch context itself, attaches
+pipelines to nodes with `flow epic bind`, and updates the board. The
+sequencer loop and its window are deleted. Consequences: one launcher, so
+launch context needs no separate store; a model chooses when to launch, a
+command decides whether it is safe.
 
-**D7. Waiting is announced where it happens, and measured by how fast the
-owner acts.** Context: pipelines outside a configured scope sat unseen, the
-one watcher that covered them died unnoticed, and 17 reminders moved nothing.
-Decision: the helper that writes a pause announces it, once; `flow ls` and
-the driver list who is waiting, longest first; every watcher that remains
-shows its heartbeat age; the daily reminder goes; each wait's length is
-recorded. No new watcher process and no board window. Consequences:
-visibility cannot die silently because nothing long-lived provides it; the
-epic can tell whether visibility was the bottleneck.
+**D7. An epic's plan changes through a reviewed PR the orchestrator may
+merge.** Context: epics change midway, and a hand-merged amend PR has been
+open since September. Decision: a helper opens the change from a temporary
+worktree, runs the validators and the same cross-model review a new design
+gets, and merges only a PR that touches the epic's files alone, with nothing
+left for the owner in the review and no unticked owner question. Work the
+orchestrator invented is written as an unticked owner question, so the same
+box parser that guards feature merges blocks the self-merge. It holds
+siblings a change invalidates, and cancels one only when the merged change
+removed its node or the owner said so. The per-epic driver skill is deleted
+here. Consequences: a second, narrow exemption to "never merges", written
+into the contract by name.
 
-**D8. The driver may wait, when the owner asks, and the model wakes only for
-a step.** Context: PR #420 removed a model-driven loop the owner could not
-steer; the owner has since asked a driver to keep driving. Decision: an
-owner-invoked, bounded wait with no model calls; a check with no model
-decides whether anything in this epic needs a step and goes back to sleep if
-not; one step per wake; one notification on timeout. Consequences: the "no
-polling" rule becomes "no waiting of its own invention"; default behaviour is
-unchanged. How this differs from the loop PR #420 removed is argued under
-`## Decision analysis`.
+**D8. One follow-up ledger per repo.** Context: `flow done` deletes unticked
+candidates and unfiled untracked items. Decision: a capture step with no
+model at the merge step and at `flow done`; the orchestrator gives each
+entry one outcome. Read-only production checks run only from a list the repo
+commits. Consequences: a new named site that may file issues; the unfinished
+`f6-followup-routing` is absorbed.
 
-**D9. The owner decides the end state, and one feature builds it.** Context:
-the manager's unique powers have no recorded use, but it never had a grant;
-the relay's removal rests on the same confounded zero. Decision: a wait node
-only the owner can complete, whose note says why no grant was given and where
-answers should be typed; then one feature retires the manager's session and
-either moves the owner's side of the relay to the driver or removes the
-relay. Consequences: one conversational supervisor either way; the owner can
-stop before this step and keep everything earlier.
+**D9. Its memory is on disk, and it pauses before its context fills.**
+Context: a model-written checkpoint drops conditions over several clears.
+Decision: standing instructions and holds are records holding the owner's
+typed words; the session-start hook puts them back after a clear and after
+a compaction; a status-line script writes the context percentage and the
+session's cost to a file; past a threshold the orchestrator pauses and tells
+the owner. No automatic rotation. Consequences: three facts about Claude
+Code must be confirmed when `f8` is planned (Q13).
+
+**D10. Learning is a log first.** Context: corrections are lost today.
+Decision: an append-only log under `~/.flow/`, read as guidance while
+entries are unhandled, raised in every status table and at three moments,
+and turned into a charter line or a drafted flow issue only on the owner's
+yes. Consequences: flow's machinery never changes because of a learning.
+
+**D11. Three fixes from the earlier draft are kept, as one pipeline.**
+Context: they are independent of the orchestrator and fix recorded defects.
+Decision: an approved plan continues without a second reply; a standing
+instruction shows once in a restored history; every pipeline that starts
+waiting is announced once and listed, with the wait measured. Consequences:
+the earlier draft's pause-side record of agreed changes is dropped, because
+conditions now travel inside the approval itself.
+
+**D12. Every limit is a config key.** Decision: each feature adds its keys
+under `manager.*` with a default and one row in `docs/configuration.md`. No
+feature of its own.
+
+### 3.15 What is deleted, and the net change in size
+
+Counted from the files at `b0f8958` (source lines, tests apart). Additions
+are estimates from comparable helpers in the repo, not measurements.
+
+| | Deleted | Added (estimate) |
+| --- | --- | --- |
+| Grants (`grant-cli`, `grant-target`, `manager-grants`) | 776 | 0 |
+| Rulings, handles, proposals | 567 | 0 |
+| Headless executive (`flow-exec-review` and seven modules; the one-way screen and the charter reader are kept) | about 2,300 | 0 |
+| Sequencer loop, state, events and board (`plan`, `guard`, `observe`, `launch` are kept for `flow epic next`) | about 1,400 | about 120 |
+| Daily reminder, `flow epic run` and `flow epic grant` verb code, deny rules for the above | about 400 | 0 |
+| Pre-send check, receive-side stamp check, leash, mode, hold and release | 0 | about 550 |
+| Epic change helper | 0 | about 250 |
+| Follow-up capture and ledger | 0 | about 350 |
+| Standing records, hook change, status-line script, threshold | 0 | about 300 |
+| Learnings helper | 0 | about 200 |
+| The three fixes | 0 | about 250 |
+| **Source total** | **about 5,400** | **about 2,000 to 2,500** |
+| Tests | about 6,300 | about 2,500 |
+| Skill text | `flow-epic-run` (23,239 characters) deleted; `flow-manage` and its two references (22,659) and the pipeline's message reference (6,263) rewritten | one skill of about 30,000 characters across a core and six references |
+
+Net: about 3,000 fewer source lines, about 3,800 fewer test lines, and
+roughly 19,000 fewer characters of supervisor skill text. Roles above a
+pipeline go from three to one, commands from four (`flow manage`,
+`flow epic run`, `flow epic manage`, `flow grant`) to one, and model
+sessions the owner may have open per repo from two or more to one.
+
+The honest caveat: the deletions are certain and counted; the additions are
+guesses that could be half as large again. Even then the epic ends smaller
+than it started.
+
+### 3.16 The smallest first version, and the order of the rest
+
+**First version: `f1` and `f2`, in parallel.** After them,
+`flow manage "drive the open pipelines"` in one repo approves and redirects
+plans and answers interviews from the owner's seat, with the pre-send check
+and the leash. Merging and epics still work as today. This is worth using by
+itself: eight plans were waiting for approval on 2026-12-04.
+
+**Then, in the order the dependencies allow:**
+
+1. `f4` merging at the gate, `f8` context and spend bounds, `f9` learning.
+   All three need only `f2`.
+2. `f5` epics as a mode, then `f6` epic changes through reviewed PRs. These
+   are the owner's largest pain and need `f4`'s hold.
+3. `f3` deleting grants, rulings and the executive. It can run any time
+   after `f2`; nothing waits on it.
+4. `f7` follow-ups, last, because folding one into an epic needs `f6`.
+
+There is no owner wait node. No decision is left that must be taken before a
+feature can start; every open question has a recommended default.
 
 ## 4. Feature decomposition
 
-Six features and one wait node, down from nine and one. Roots are `f1`, `f2`
-and `f3`, which can run in parallel. Stage one is `f1` to `f5`. Stage two is
-`f6`, behind the owner's decision at `w1`. Each feature says why it earns a
-full pipeline run.
+Nine features, no wait node. Roots are `f1` and `f2`, which run in parallel
+and together are the first version. Each feature after `f2` adds its own
+reference file under `skills/pipeline/flow-manage/references/` and, where it
+adds commands, its own `flow-manager-ctl` module, so features that run side
+by side collide on one line of an index, not on shared prose.
 
-### f1-approval-keeps-agreements · A plan change agreed at a pause survives the owner's approval, and an approved plan starts building without a second reply — **[MVP · walking-skeleton root]**
+### f1-three-fixes · An approved plan starts building without a second reply, a restored history shows each standing instruction once, and every waiting pipeline is announced and listed — **[root]**
 
-Hides D2 and D3. Produces the pause-side record and its commands. Both
-decisions rewrite the same paragraphs of the approval step, so they are one
-change and one review. Earns its run: it closes the failure that put an
-unreviewed gap into a shipped PR, and removes one owner reply from every
-pipeline.
+Hides D11. Produces nothing later features consume. Earns its run: three
+recorded defects that hold whether or not an orchestrator is running, one of
+them a reply the owner types on every pipeline.
 
-### f2-driver-memory · A long epic resumes small: each standing instruction once, launch notes stored with the launch — **[root]**
+### f2-orchestrator-drives · `flow manage "<what to drive>"` starts one orchestrator for the repo that approves, redirects and answers paused pipelines from the owner's seat — **[MVP · walking-skeleton root]**
 
-Hides D4 and D5. Produces the launch-context store and its command. The two
-halves share one cause (launch notes were restated in every checkpoint
-because they had no home) and one outcome (what a driver must re-read on
-resume). Earns its run: neither half alone justifies a pipeline; together
-they cut a 74,000-character resume and make the sequencer's launches carry
-what the driver's do.
+Hides D1, D2, D3 and the counters of D4. Produces the per-repo manager home,
+the typed and stamped message format, the pre-send check, the owner-turn
+record and the rewritten skill with its references directory. Everything
+else hangs off these. Takes issue #1096 and the brief's heading fix with it.
 
-### f3-waiting-visible · Every waiting pipeline is announced once and listed where the owner already looks, and a stopped watcher says so — **[root]**
+### f3-retire-rulings · Grants, rulings, the answer relay and the headless executive review are deleted
 
-Hides D7. Produces the needs-you list, the watcher-heartbeat lines and the
-wait-length record. Earns its run: it is the only fix for the five unwatched
-pipelines and the silently dead waiter, and it carries the measure that tells
-the owner whether stage two's premise holds.
+Hides the removal half of D2. Consumes `f2`'s rewritten pipeline message
+reference, after which nothing calls the ruling verifier. A pure deletion,
+kept apart from `f2` so that the new path can be reviewed without 3,600
+lines of removals around it.
 
-### f4-driver-playbook · The driver's proven extra work becomes recipes with stated limits, and every duty has one owner
+### f4-merge-at-gate · A driven pipeline's PR waits at the gate, and the orchestrator merges it when it approves, every test step is ticked and CI is green
 
-Hides D1 and D6. Consumes the record's commands (`f1`) and the launch-context
-store (`f2`). Produces the driver's references directory and the roles table.
-Earns its run: it turns the only supervisor work with recorded value into
-something described and bounded.
+Hides D5. Consumes `f2`'s message format and pre-send check (it adds the
+`merge` kind). Produces the hold and release commands. Earns its own review:
+it is the change to "no supervisor merges".
 
-### f5-driver-watch · The driver keeps driving when the owner asks, waking the model only when a step is needed
+### f5-epic-mode · The orchestrator runs epics: it launches what is ready, notices new work, and takes over epics already under way; the sequencer window is gone
 
-Hides D8. Consumes the references directory and roles table (`f4`) and the
-heartbeat lines and needs-you list (`f3`). Takes issue #1096 with it. Earns
-its run and its own review: it reverses a rule that exists because of PR
-#420, so the owner should be able to accept or reject it without holding up
-anything else.
+Hides D6. Consumes `f4`'s hold (to hold siblings) and `f2`'s wake loop.
+Produces `flow epic next` and the epic reference. Takes issues #1028 and
+#1029 with it.
 
-### w1-owner-decision · Wait node: the owner decides whether the manager's Claude session goes and where answers are typed
+### f6-epic-pivots · An epic's plan changes midway through a reviewed PR the orchestrator opens, and merges itself when the review leaves nothing for the owner; `flow epic run` is gone
 
-Never launched. Completes only when the owner records the decision with
-`flow epic bind re-evaluate-supervisor-roles-sit w1-owner-decision --external "<note>"`.
-The note must say why the flow repo never had a relay grant (Q2) and name the
-end state: `relay: driver` or `relay: none`. Depends on `f5`, so the owner
-decides with every stage-one piece in use.
+Hides D7. Consumes `f5`'s epic reference, `flow epic next` and adoption,
+which must exist before the per-epic driver skill is removed. Produces the
+epic change helper.
 
-### f6-one-supervisor · One conversational supervisor: the manager's Claude session is retired, and the owner's answer moves to the driver window or stays in the pipeline window
+### f7-followups · Loose ends after a merge land in one ledger per repo; the orchestrator vets, bundles, files, folds or drops each one, and runs the read-only production checks the repo declares
 
-Hides D9. Consumes the decision (`w1`); its plan step reads the note before
-anything else and stops to ask if the note does not name an end state. One
-feature, because both branches are the same decision seen from two sides and
-the removal half is deletion. Earns its run: it is the step that takes the
-owner from two supervisor sessions to one.
+Hides D8. Consumes `f6`'s epic change helper (to fold a follow-up into an
+epic). Absorbs the capture half of the unfinished `f6-followup-routing`.
+
+### f8-context-bounds · The orchestrator stays usable for days: the owner's standing instructions and holds live on disk and come back after a clear or a compaction, and it pauses before its context or its spend limit is reached
+
+Hides D9 and the spend limit of D4. Consumes `f2`'s per-repo home and
+owner-turn record.
+
+### f9-learning · The owner's corrections are kept in a durable log, guide the orchestrator while they wait, and become a charter line or a drafted flow issue only on the owner's yes
+
+Hides D10. Consumes `f2`'s status table, owner-turn record and charter
+loading.
 
 ## 5. Dependency DAG
 
 ```mermaid
 graph TD
-  f1[f1-approval-keeps-agreements]
-  f2[f2-driver-memory]
-  f3[f3-waiting-visible]
-  f4[f4-driver-playbook]
-  f5[f5-driver-watch]
-  w1{{w1-owner-decision}}
-  f6[f6-one-supervisor]
-  f1 --> f4
+  f1[f1-three-fixes]
+  f2[f2-orchestrator-drives]
+  f3[f3-retire-rulings]
+  f4[f4-merge-at-gate]
+  f5[f5-epic-mode]
+  f6[f6-epic-pivots]
+  f7[f7-followups]
+  f8[f8-context-bounds]
+  f9[f9-learning]
+  f2 --> f3
   f2 --> f4
-  f3 --> f5
   f4 --> f5
-  f5 --> w1
-  w1 --> f6
+  f5 --> f6
+  f6 --> f7
+  f2 --> f8
+  f2 --> f9
 ```
 
 ## 6. Open Questions
 
-- **Q1. Retire the manager's Claude session at all?** This is the first half of the decision `w1` waits for. **Recommended:** yes, once stage one has been in use for a week and Q2 is answered — nothing in its log needed a model that stage one does not replace. [confidence: medium] [anchor: weighing: risk — 31 logged decisions with no ruling, against a trial that had no grant and no reach into the busy repo]
-  - **Stakes:** both — if wrong, the owner loses the one window that could answer for several repos, and flow deletes a session it would have to rebuild.
-- **Q2. Why did the flow repo never get a relay grant?** If the answer is "I prefer to answer where the plan is on screen", Q3 leans to removal. If it is "I did not know a grant was needed", run a two-week trial before binding `w1`: type `flow grant repo:<name> --relay` in a plain terminal for one repo, start `flow manage --scope repo:flow --scope repo:econ-data`, answer with `yes #N`, then count the `ruling-written` lines in the decision log and put the count in the `w1` note. **Needs user input:** a user-held preference or subjective taste.
-  - **Stakes:** user — decides whether stage two rests on a real preference or on a feature that was never switched on.
-- **Q3. After the manager's session goes, where is the owner's answer typed?** Two end states. `relay: driver` (Option 7): `yes #N` in the driver window, built from the owner's keystrokes and verified by the pipeline; no window switch; keeps the relay machinery; the owner approves without the plan on screen. `relay: none` (Option 6): the pipeline window only; simplest; one window switch per approval. My ranking puts the driver relay first on owner value and removal first on simplicity. With no preference from the owner, the request's own rule (verified rulings stay unless shown to cost more than they protect) points to the driver relay. **Needs user input:** a user-held preference or subjective taste.
-  - **Stakes:** both — the driver relay widens what a driver session can cause; removal deletes a tested path and leaves approvals a window switch away.
-- **Q4. Does one window for everything matter more than keeping deep repo work out of the global session?** If yes, Option 3 moves above Options 6 and 7. **Needs user input:** a user-held preference or subjective taste.
-  - **Stakes:** both — Option 3 gives one window at the cost of relaxing the manager's no-diff rule and a larger migration.
-- **Q5. Does a plain approval fold the items shown at the pause?** **Recommended:** yes; reply `drop item N` first to leave one out — a plain approval already covers everything disclosed at the pause, and refusing it would cost a reply for no added safety. [confidence: high] [anchor: skills/pipeline/flow-pipeline/references/phases/step-04-approval.md:15]
-  - **Stakes:** user — an owner who approves without reading the listed items gets them folded; the list is word for word, labelled with who proposed it.
-- **Q6. After folding, does the pipeline pause again to show the patched plan?** **Recommended:** no; one automated patch for exactly the listed items, then the plan lint; it pauses again only if the lint fails or an item arrived after the pause was last shown. [confidence: medium] [anchor: weighing: effort — a second pause doubles the owner's replies for text they already read]
-  - **Stakes:** user — if the patch changes more than the listed items, the owner would not see it until the PR; the items also travel as standing checkpoint items, and the driver's gate check compares them with the diff.
-- **Q7. Should an approved plan continue by itself?** The stop after approval exists so the owner can clear the context before the token-heavy phases. Three choices were weighed: keep the stop and let the driver send `continue` behind a guard; keep the stop and let the pipeline continue by itself after a ten-minute timer; or continue at once and let the approval ask for a fresh context (`approve, then clear`). **Recommended:** continue at once — it removes one reply from every run and removes the only peer message that moves a pipeline; executive and relayed approvals already work this way. [confidence: medium] [anchor: adjacent: skills/pipeline/flow-pipeline/references/phases/step-04-approval.md:142]
-  - **Stakes:** both — implementation then runs on the planning context unless asked otherwise, and that cost is not measured. The check: compare the median cost of merged runs before and after against the $46.42 recorded in `docs/token-spend-analysis.md`; if it rises materially, flip the default so a plain approval stops and `approve, continue` proceeds.
-- **Q8. Where does launch context live?** For per machine: the owner rejected committed coordination notes on 2026-11-07 because they grow and go stale, and a note kept per machine can be promoted to a committed amendment later. For committed: what was rejected then was an unbounded repo-wide scratchpad, not bounded per-feature context; a per-machine store is lost when the epic moves machines, and today's run cache is deleted by `flow epic done`. **Recommended:** per machine, outside the run cache so it survives `flow epic done` until an explicit purge, capped at the existing 16 KiB; a lasting departure from the design goes through the amend-manifest recipe and is committed. [confidence: medium] [anchor: weighing: reversibility — a per-machine note can be committed later; a committed note cannot be unpublished]
-  - **Stakes:** system — if the epic moves machines before a departure is committed, the next launch lacks it.
-- **Q9. May the history fixture contain the real econ-data wording?** The fix matches text exactly, so the fixture must copy the real record's pattern of restatements. **Recommended:** keep the real structure (note count, tags, ids, which restatements are identical) and replace project wording with neutral text of the same length before committing. [confidence: medium] [anchor: weighing: risk — a fixture in flow's repo would otherwise publish another project's working notes]
-  - **Stakes:** user — the real wording would make the fixture exact; it would also put econ-data's instructions in flow's history.
-- **Q10. Is the driver's watch on by default?** **Recommended:** off; the owner starts it by asking — PR #420 removed a loop the owner could not steer. [confidence: high] [anchor: .flow/epics/re-design-epic-manager-agent/design.md]
-  - **Stakes:** user — on by default would spend turns the owner did not ask for.
-- **Q11. What would show the watch repeats PR #420?** Each wake writes one journal line naming what woke it and the step taken. **Recommended:** after the first epic that uses it, count the wakes whose step the owner reversed or redirected; more than one in ten, and the watch is removed. [confidence: medium] [anchor: weighing: reversibility — the watch is one helper and one recipe, removable without touching the playbook's other recipes]
-  - **Stakes:** user — a watch the owner has to correct costs more attention than it saves.
-- **Q12. Announce a pause from the pipeline, or from a watcher process?** **Recommended:** from the pipeline, at the moment it starts waiting; no new watcher — pipelines already announce three of their pauses this way, nothing long-lived can die unnoticed, and it needs no scope. [confidence: medium] [anchor: adjacent: bin/lib/epic-manage-board.ts:31]
-  - **Stakes:** system — without a watcher there is no live-updating board; the list is computed when the owner runs `flow ls` or the driver reconciles.
-- **Q13. Drop the once-a-day reminder?** **Recommended:** yes; one announcement per pause, and a list ordered by how long each has waited. [confidence: medium] [anchor: weighing: footprint — 17 reminders in 18 days left four plans unapproved]
-  - **Stakes:** user — a pipeline the owner forgot is no longer re-announced; it stays at the top of the list.
-- **Q14. Do announcements stay opt-in?** They fire only when `FLOW_NOTIFY=1` is set. **Recommended:** keep the opt-in; the list in `flow ls` and the driver's output needs no setting. [confidence: medium] [anchor: adjacent: bin/flow-notify.ts:10]
-  - **Stakes:** user — an owner who never set it gets the list but no desktop notice.
-- **Q15. Is the real bottleneck how long plans wait for approval?** The records suggest so: four plans waited 19 to 20 days through 17 reminders. Visibility does not fix that. Outside this epic's scope. **Recommended:** try a plan grant on one repo for two weeks (`flow grant repo:<name> --autonomy high` in a plain terminal) so the executive approves low-risk plans, then read the wait lengths `f3` records. [confidence: medium] [anchor: weighing: reversibility — a grant is switched off with one command and every executive approval is stamped on its PR]
-  - **Stakes:** both — a grant spends one headless review per plan and lets some plans proceed without the owner reading them first.
-- **Q16. Should the playbook describe production deploys and checks after a merge?** **Recommended:** only the boundary: the driver does them solely on an approval the owner typed in the driver window for that action, and records it — the actions themselves belong to the consumer repo. [confidence: medium] [anchor: weighing: risk — a written recipe would read as standing permission for production work]
-  - **Stakes:** both — too little guidance leaves the work unbounded; too much invites it.
-- **Q17. Keep the wave review, given it has never run?** **Recommended:** keep it, owned by the driver's launch step only; remove the manager's copy of the rule; add no lint anchor and do no work on reorders — it is grant-gated and costs nothing with no grant, and a path that has never run does not earn new code. [confidence: medium] [anchor: adjacent: bin/lib/exec-review-wave.ts]
-  - **Stakes:** system — an unexercised path may hide defects; deleting it is listed as a candidate follow-up.
-- **Q18. Should a guard force the driver to record a proposal?** The record no longer depends on the paused pipeline's model, but the proposing session must still choose to run the helper. **Recommended:** not in this epic; both sides' rules say to record, the driver hands the owner a line to paste, and the gate check reports a miss. Add the guard if a miss recurs. [confidence: medium] [anchor: weighing: footprint — a guard adds a hook to every driver session for a failure seen once]
-  - **Stakes:** user — if the driver chats a condition without recording it and the owner approves plainly, the loss recurs until the gate.
-- **Q19. If the driver relay is chosen, how is its risk bounded?** **Recommended:** a helper prints the confirmation and the pending items from disk; an approval folds exactly the items that confirmation showed; a redirect's text is the owner's own typed line, copied by the writer; the driver can rule only for its own epic and never as the executive. [confidence: medium] [anchor: adjacent: bin/lib/manager-owner-words.ts]
-  - **Stakes:** both — what remains is that the owner approves without the plan on screen, reading a summary written by a session that has read PR text.
-- **Q20. Unfinished work.** Section 3.11 lists each item. **Recommended:** drop `f7-merge-grant`, reshape `f6-followup-routing` to its capture-before-delete part, keep the two Google-plan pipelines outside this epic, close PR #816, and decide the modernize epic separately — each for the reason in its row. [confidence: medium] [anchor: weighing: footprint — each dropped part depends on a session or a ruling path with no recorded use]
-  - **Stakes:** both — the capture-before-delete part protects follow-ups that are deleted today.
-- **Q21. New epic rather than an amendment.** **Recommended:** new epic, as the owner's default says. [confidence: high] [anchor: user: "The owner's default is a new epic"]
+- **Q1. The final command and flag.** The owner asked whether `--drive` is needed at all. **Recommended:** `flow manage "<what to drive>"` drives; there is no `--drive` flag; `--watch` is the one opt-in, and `flow manage --stop` stops it — a flag for the default is a second way to say the same thing, while watching without acting is a state the leash needs anyway, so exposing it costs one flag. Inside the window, "just watch" and "start driving" do the same by talking. [confidence: medium] [anchor: user: "is there a reason to even have --drive?"]
+  - **Stakes:** user — the alternative is no flag at all (always drive), which is simpler by one flag and loses the way to try it on a repo without it acting.
+- **Q2. May the orchestrator tick a test step it has verified itself with read-only evidence?** For: without it, every PR with an unticked step still comes to the owner. Against: the merge guard exists because a supervisor once relabelled unticked functional checks and merged a broken feature. **Recommended:** not in this epic; it brings each open step to the owner with the evidence and its recommendation, the owner ticks the box on the PR, and `f4` records for every gated PR which steps were open and whether the owner accepted them unchanged; revisit when two weeks of that record exist. [confidence: medium] [anchor: bin/flow-merge-guard.ts:5]
+  - **Stakes:** both — too strict and the owner stays the bottleneck at the gate; too loose and the one mechanical stop before a merge depends on a model's reading of its own evidence.
+- **Q3. How far do read-only production checks go?** **Recommended:** only commands the repo lists in a committed file (name, command, what healthy looks like): log tails, alert lists and plain HTTP reads of a health page; run after a merge the orchestrator released and when the owner asks, never on a timer; reading a production database only if the list names it with read-only credentials; anything not listed, and anything that writes, comes to the owner. [confidence: medium] [anchor: weighing: risk — a command's text does not show whether it writes, so the repo has to say which ones are safe]
+  - **Stakes:** both — a list too short makes the checks useless; no list lets a model decide what counts as read-only against production. Which commands go on econ-data's list is the owner's call when `f7` is planned.
+- **Q4. Is trusting the sender's name enough?** Any session on this machine started under the orchestrator's name could move a pipeline. **Recommended:** accept it, as the owner chose; the decision log shows every message that moved a pipeline, and the choice should be revisited if a second person or a remote session ever gets access to the machine. [confidence: high] [anchor: user: "I would probably lean towards keeping it open and more simple"]
+  - **Stakes:** system — the protection given up was never exercised; restoring it later means rebuilding a verifier.
+- **Q5. The headless executive review goes with `flow grant`.** It can only run under a grant, so deleting grants leaves it unreachable; `f3` deletes it and the wave review. The orchestrator's own judgment replaces both. **Recommended:** delete — its one field attempt was skipped, and keeping a second judge the owner cannot switch on is dead weight. [confidence: medium] [anchor: adjacent: bin/flow-exec-review.ts]
+  - **Stakes:** system — the executive judged from a fresh context each time; the orchestrator judges from a long-lived one. If that proves worse, Option 9 is the route back.
+- **Q6. Should the pipeline compare the stamp again when a message arrives?** **Recommended:** yes, with one small helper call — the sender's check cannot see a pause that changes while the message is in flight, and the failure is a stale approval landing on a plan nobody vetted. [confidence: medium] [anchor: adjacent: bin/lib/manager-rulings.ts:358]
+  - **Stakes:** system — about 40 lines; without it the race is rare and its result is an unreviewed plan being built.
+- **Q7. The one-way screen matches words.** A plan that only mentions "subscription", "billing" or "quota" is sent to the owner, and econ-data's plans use those words. **Recommended:** keep the list as it is for the first two weeks, log which pattern caused each escalation, then decide on a per-repo ignore list from that record. [confidence: medium] [anchor: bin/lib/exec-review-preconditions.ts:40]
+  - **Stakes:** user — too many false alarms and the owner is back to approving most plans in one repo; loosening it blind risks waving through a real one-way action.
+- **Q8. The leash's defaults, and what counts.** **Recommended:** 20 decisions since the owner's last message, counting every approve, redirect, answer, merge, cancel and launch; 3 redirects per pipeline per pause; a spend limit of 25 dollars on the orchestrator's own session per unattended stretch; all three are config keys. [confidence: medium] [anchor: user: "Maybe 20 roundtrips max for each unsupervised loop?"]
+  - **Stakes:** user — the spend limit covers only the orchestrator's session. Each approval or launch also commits one pipeline run, and merged runs have a recorded median of $46.42 (`docs/token-spend-analysis.md`), so a full stretch of 20 decisions can commit several hundred dollars of pipeline work. The decision count is the real bound on that.
+- **Q9. Does starting an approved epic need the owner's word?** **Recommended:** yes, once per epic, typed in the orchestrator's window — it commits several pipeline runs, and a repo scope would otherwise start a new epic the moment its design merges. [confidence: medium] [anchor: weighing: reversibility — launches spend money that a later cancel does not return]
+  - **Stakes:** user — one typed word per epic.
+- **Q10. When may the orchestrator merge its own epic-change PR?** **Recommended:** only when every changed path is under that epic's directory, the three validators pass, new or changed feature descriptions name no one-way action, the cross-model review leaves nothing marked for the owner, and the PR has no unticked owner question; work it invented is always written as such a question. [confidence: medium] [anchor: bin/lib/epic-launch.ts:100]
+  - **Stakes:** both — the manifest's descriptions become pipeline prompts, so a wrong self-merge starts wrong work; a rule too strict brings back amend PRs that sit open.
+- **Q11. Hold or cancel?** **Recommended:** hold by default (a driven PR cannot merge until released, so a hold is free); cancel a sibling only when a merged epic change removed its node or the owner said so, because a cancel closes the PR and removes the worktree. [confidence: medium] [anchor: adjacent: skills/pipeline/flow-pipeline/references/redirect-handling.md:130]
+  - **Stakes:** user — a held pipeline keeps running until its gate and spends tokens on work that may be dropped.
+- **Q12. What does `flow manage --stop` do to PRs it is holding?** **Recommended:** it lists them and leaves auto-merge off; the owner merges in the pipeline's window or starts the orchestrator again — turning auto-merge back on at stop could merge work nothing has checked. [confidence: medium] [anchor: weighing: risk — a silent merge after a stop is the outcome the hold exists to prevent]
+  - **Stakes:** user — a stopped orchestrator leaves PRs waiting until the owner acts.
+- **Q13. Three facts about Claude Code that `f8` depends on were not verified here.** That the session-start hook fires after a compaction, that the status-line script receives the context percentage and the session's cost, and that it keeps running in a tmux window nobody has attached. The owner's notes state the first two; flow's hook today handles only a clear. **Recommended:** `f8`'s plan confirms each against the Claude Code documentation and a live session before building on it, and names its fallback (re-inject on the next wake; read usage from the transcript) for any that fails. [confidence: low] [anchor: adjacent: bin/flow-session-start-hook.ts:3]
+  - **Stakes:** system — if the percentage is not available, the context pause has nothing to read and Option 9 moves closer.
+- **Q14. The context threshold, and no automatic rotation.** **Recommended:** pause at 70 percent, tell the owner to type `/clear`, and resume from disk; no rotation the session triggers itself until that pause proves frequent. [confidence: medium] [anchor: adjacent: skills/universal/flow-checkpoint/SKILL.md:111]
+  - **Stakes:** user — a pause that fires overnight stops the run until morning; automatic rotation would need keystrokes typed into a pane, which the design avoids.
+- **Q15. Which repo, when the command is run outside one?** **Recommended:** the current repo first; then `--repo <name>`; then a repo name that appears in the words when exactly one known repo matches; otherwise it lists the repos it knows and stops. [confidence: medium] [anchor: adjacent: bin/lib/manage.ts:7]
+  - **Stakes:** user — a wrong guess starts an orchestrator on the wrong repo; the first thing it prints is the repo and the pipelines it covers.
+- **Q16. Corrections typed in a pipeline's window, and drafts for the flow repo.** **Recommended:** any flow session can append to the learnings log, and the pipeline's redirect reference gains one line telling it to; an issue for flow drafted from another repo is written to a file with the command to file it, because the issue helper files only in the repo it runs in. [confidence: medium] [anchor: bin/flow-create-issue.ts:11]
+  - **Stakes:** user — without the pipeline-side line, most corrections (they are typed in pipeline windows) never reach the log.
+- **Q17. Should an approved plan continue by itself?** Carried from the earlier draft. **Recommended:** yes; a fresh context is asked for in the approval (`approve, then clear`). [confidence: medium] [anchor: adjacent: skills/pipeline/flow-pipeline/references/phases/step-04-approval.md:142]
+  - **Stakes:** both — implementation then runs on the planning context unless asked otherwise; compare the median cost of merged runs before and after against $46.42 and flip the default if it rises materially.
+- **Q18. Do announcements stay opt-in?** They fire only when `FLOW_NOTIFY=1` is set. **Recommended:** keep the opt-in; the list in `flow ls` and the orchestrator's status table need no setting. [confidence: medium] [anchor: adjacent: bin/flow-notify.ts:10]
+  - **Stakes:** user — an owner who never set it gets the list and no desktop notice.
+- **Q19. Does follow-up capture run in a repo with no orchestrator?** **Recommended:** yes; capture is one append with no model, and the ledger is read whenever an orchestrator is next started there. [confidence: medium] [anchor: adjacent: bin/flow-untracked.ts:15]
+  - **Stakes:** system — a ledger nobody reads grows; entries older than 90 days are shown once and then archived.
+- **Q20. Should a plan with an unanswered "needs user input" question block an approval mechanically?** **Recommended:** not in the first version; the decision rules tell the orchestrator to answer it from the charter or bring it to the owner, and a mechanical block is added if one is ever approved past. [confidence: low] [anchor: adjacent: bin/lib/exec-review-preconditions.ts:348]
+  - **Stakes:** user — a plan approved past its own open question builds on a guess.
+- **Q21. The gap between `f2` and `f4`.** In the first version a driven pipeline keeps its own auto-merge setting, so a PR with no unticked step still merges without the orchestrator's gate check, as today. **Recommended:** accept it for the first version rather than put merging into `f2`. [confidence: medium] [anchor: weighing: effort — `f2` is already the largest feature, and the gap is today's behaviour, not a new risk]
+  - **Stakes:** user — until `f4` lands, "nothing merges unseen" is not yet true.
+- **Q22. Unfinished work.** Section 3.11 lists each item. **Recommended:** drop `f7-merge-grant`; fold `f6-followup-routing` into this epic and drop its pipeline; close the old epic and PR #816; keep the two Google-plan pipelines outside; decide the modernize epic separately. [confidence: medium] [anchor: weighing: footprint — both old features are built on grants and rulings, which this epic deletes]
+  - **Stakes:** both — the owner cancels or keeps those pipelines; this design touches none of them.
+- **Q23. New epic rather than an amendment.** **Recommended:** new epic. [confidence: high] [anchor: user: "The owner's default is a new epic"]
   - **Stakes:** system — an amendment would rewrite a manifest under a running sequencer.
-- **Q22. Is one epic's field report enough?** The driver evidence comes from one epic in one repo. **Recommended:** proceed; stage one fixes defects that are visible in the source regardless, and stage two waits for the owner. [confidence: medium] [anchor: adjacent: bin/lib/checkpoint-decisions.ts]
-  - **Stakes:** system — recipes drawn from one epic may not generalise.
-- **Q23. Epic size, and what was cut.** Six features and a wait node; the earlier draft had nine and a wait node. Cut: the roles-table pipeline (folded into `f4`; its lint anchor dropped), the separate history and launch-context pipelines (merged into `f2`), the separate relay-removal pipeline (merged into `f6`), the watcher process and its board window (replaced by an announcement at the pause), the sequencer's reorder handling, and storage of model choices that the manifest already carries. Kept apart on purpose: `f5` from `f4`, so the owner can reject the watch alone. **Recommended:** keep six; I judged this epic-sized because the features touch different surfaces and three can start in parallel. [confidence: medium] [anchor: weighing: effort — each remaining feature costs one plan review, one cross-model review and one gate, and each names what that buys]
-  - **Stakes:** system — `f1` and `f6` are the largest; if either plan proves too big for one review, it splits at plan time (`f1` into record and continue; `f6` into retire and relay).
-- **Q24. What closes the epic if `w1` is never bound?** **Recommended:** if the owner keeps the manager, or 30 days pass after the last stage-one merge, an amend-manifest PR removes `w1` and `f6`, and `flow epic done` closes the epic; stage two can run later as a standalone pipeline. [confidence: medium] [anchor: adjacent: skills/pipeline/flow-epic-run/SKILL.md:248]
-  - **Stakes:** system — without a closing rule this epic would join the two unfinished epics listed in 3.11.
-- **Q25. Was the review blind to the ranking?** The two judge runs were. The cross-model review was not: it read this whole file. **Recommended:** treat the judges as the ranking-blind check the request asked for and the cross-model review as the challenge to it; the two neutral question files remain in the worktree if a second blind read is wanted. [confidence: high] [anchor: user: "the reviewer should see the facts and the options but not your ranking"]
-  - **Stakes:** system — a reviewer who has read a ranking tends to confirm it; here both reviewers disagreed with it.
-- **For the owner's information, no decision needed.** The manager window on this machine is open but its waiter has not run since 2026-12-01. The committed board for the old epic shows a merged wait node as not started (issue #1028), and this epic's `w1` will show the same until that issue is fixed. Five econ-data pipelines outside the epic were unmerged on 2026-12-03, one in `needs-human` for three days.
+- **Q24. Epic size, and where to cut.** Nine features; I judged this epic-sized because the owner asked for merging, live epic changes, follow-ups, context bounds and learning on top of the orchestrator itself. **Recommended:** keep nine; if the owner wants less, stop after `f6` (the first version, merging, and epics that can change) and leave `f7`, `f8` and `f9` as later standalone pipelines from the same descriptions. [confidence: medium] [anchor: weighing: effort — each feature costs one plan review, one cross-model review and one gate]
+  - **Stakes:** user — stopping after `f6` leaves follow-ups deleted as today, no context pause and no learnings log. Of the three, `f8` is the one this design treats as required for multi-day use.
+- **Q25. One repo per window.** **Recommended:** as the owner agreed; a dependency across repos is the owner's to state. [confidence: high] [anchor: user: "i'm ok starting with per-repo first"]
+  - **Stakes:** user — two repos mean two windows and two leashes.
+- **Q26. Is the direction supported by evidence, or only chosen?** Chosen. The field evidence shows the manager's and driver's defects and that the owner's approvals are the bottleneck (eight plans waiting); it cannot show that a product-seat orchestrator approves well. **Recommended:** use the first version on one repo for a week before launching `f5`, and read the decision log for reversals. [confidence: medium] [anchor: weighing: reversibility — `f1` and `f2` can be used, judged and stopped with `flow manage --stop` before anything else is built]
+  - **Stakes:** both — if its approvals are poor, the later features build on a judge the owner does not trust.
+- **For the owner's information, no decision needed.** On 2026-12-04 the manager window and the sequencer window for `re-design-epic-manager-agent` were both open. Eleven pipelines were waiting on the owner across flow and econ-data. This revision ran no command against another pipeline and changed nothing outside this epic's two files.
 
 ## Request vetting
 
-- **Hypothesis:** The manager and the epic-run driver have become redundant through drift, so one supervisor should do it all; this is false if a duty-by-duty comparison finds little overlap.
-- **Case against:** The chosen approach spends six pipelines where the worst incident needs one, gives the driver an owner-invoked wake in the shape PR #420 removed, and offers to retire a manager that never held a grant; and the signal it strengthens, telling the owner a pipeline is waiting, left four plans unapproved for 19 days through 17 reminders, so visibility may not be the bottleneck at all. [anchor: .flow/epics/re-design-epic-manager-agent/design.md]
-- **Sources:** no outside source: an evaluation of flow's own roles from its source, its design history and this machine's run records
-- **Verdict:** adopt-with-conditions: ship the stage-one fixes and measure whether the owner acts sooner, and retire the manager's Claude session, or move or remove the answer relay, only on the owner's recorded decision at the `w1` wait node
+- **Hypothesis:** One orchestrator session per repo, trusted by its name and bounded by one pre-send check and a leash, can replace the manager, the per-epic driver and the sequencer; this is false if its context cannot stay usable across a multi-day epic or if its product-seat approvals pass plans the owner would have stopped.
+- **Case against:** The chosen approach gives one long-lived model session every power flow split apart on purpose: it reads PR text, approves plans, causes merges and rewrites the epic plan, and a pipeline now obeys any message that carries its name. The prior design records that a model-driven loop was built and deleted because the owner could not steer it, and this machine's only manager session went deaf for days without anyone noticing. [anchor: .flow/epics/re-design-epic-manager-agent/design.md]
+- **Sources:** no outside source: an evaluation of flow's own roles from its source, its design history, this machine's run records and the owner's stated goal
+- **Verdict:** adopt-with-conditions: build the first version (`f1`, `f2`) and use it on one repo before launching `f5`; keep the pre-send check, the leash and auto-merge off on every driven pipeline; and treat `f8`'s context pause as required for multi-day use
 
 ## Decision analysis
 
-**Fork 1: how far does this epic go?**
+**Fork 1: a long-lived session, or a headless model call per event?**
 
-- **Branch A, stage one only** (`f1` to `f5`). Downstream: three roles remain,
-  each duty has one owner, every recorded defect is fixed, the relay stays
-  with the manager. The manager session keeps costing turns and a rule book.
-- **Branch B, staged** (`f1` to `f5`, owner decision, then `f6`). Downstream:
-  the same fixes, then one conversational supervisor. The DAG gains a wait
-  node and one feature. If the owner never completes the wait node, section
-  3.13's closing rule turns Branch B into Branch A with nothing parked.
-- **Branch C, retire first.** Downstream: the manager session goes before
-  waiting pipelines are announced and listed, so loose pipelines lose their
-  only watcher for the length of the epic.
+- **Long-lived session (Option 8).** Downstream: `f2` builds the wake loop
+  and the window the owner talks to; `f8` exists to keep its context usable;
+  `f9` captures corrections in that window.
+- **Headless call per event (Option 9).** Downstream: `f2` becomes a watcher
+  and a packet builder; `f8` disappears; a separate surface is needed for
+  steering by talking, and `f9` has no window to capture corrections in.
 
-A and B are complementary: B contains A. C excludes both and is the only
-branch that can strand something. Ranking: **B > A > C**.
+Exclusive as a starting point. Ranking: **session > headless call**, because
+the owner asked to direct it in conversation. The headless call is the
+fallback if the session fails its context test, and `f4` to `f7` would
+survive that change: their commands and checks have no model in them.
 
-**Fork 2: the relay's end state** (inside Branch B).
+**Fork 2: delete the old machinery inside the feature that replaces it, or
+in removal features of their own?**
 
-- **Driver relay.** `f6` moves the owner's side of the relay to the driver
-  and deletes the manager's side. Epic approvals need no window switch; the
-  verified-ruling constraint is kept.
-- **No relay.** `f6` deletes the relay. The smallest system; approvals stay a
-  window switch away; one listed constraint is given up by the owner's
-  choice.
-- **Relay stays with the manager.** That is Branch A.
+- **All inside.** Downstream: `f2` carries about 3,600 lines of deletions
+  around the new path, and one review covers both.
+- **All at the end.** Downstream: dead code through six pipelines, and one
+  very large removal PR.
+- **Mixed.** Grants, rulings and the executive go in `f3`, a pure deletion
+  that runs beside the other work. The sequencer loop goes inside `f5`,
+  because `f5` reshapes those same files into `flow epic next`. The driver
+  skill goes inside `f6`, because `f6` replaces its last recipe.
 
-The first two exclude each other. Ranking by owner value: **driver relay >
-no relay**; by simplicity the reverse. The verdict is deliberately not taken
-here: the evidence is two attempts and an untested preference, so the `w1`
-note decides (Q2, Q3).
+Exclusive. Ranking: **mixed > all at the end > all inside**. Mixed also
+keeps today's epic commands working until adoption exists.
 
-**Fork 3: announce a pause from the pipeline, or from a watcher process?**
+**Fork 3: epics as a mode and epic changes, one feature or two?**
 
-- **Watcher** (the earlier draft's board). Downstream: a new long-lived
-  process and a window to keep open; it must be started; it can die
-  unnoticed, as the manager's did on 2026-12-01; it needs its own heartbeat.
-- **At the pause.** Downstream: the helper that writes the pause announces
-  it. Nothing to start, nothing to die, every pipeline covered. Pipelines
-  already do this for three of their pauses. The list is computed when the
-  owner looks. Lost: a live-updating board.
+- **One.** Downstream: a single large PR mixing launch mechanics with a new
+  exception to "never merges".
+- **Two.** Downstream: `f5` is usable alone (launch, notice, adopt), and
+  `f6`'s self-merge rule gets its own review.
 
-Exclusive for this epic. Ranking: **at the pause > watcher**. The heartbeat
-requirement then applies to the watchers that remain: the sequencer (already
-shown), the manager's waiter while that session exists, and the driver's
-wait.
+Exclusive. Ranking: **two > one**.
 
-**Fork 4: who moves an approved pipeline on?**
+**Fork 4: does merging land in the first version?**
 
-- **The driver sends `continue`, behind a guard.** Downstream: a peer message
-  moves a pipeline, so the pipeline's rule and a send guard both widen; loose
-  pipelines still cost the owner two replies.
-- **The pipeline continues by itself after a ten-minute timer.** Downstream:
-  no peer message; a fresh context stays available for ten minutes; every run
-  waits ten minutes for owners who never clear.
-- **The pipeline continues at once; the approval asks for a fresh context
-  when wanted.** Downstream: one reply per run for every pipeline; no peer
-  message and no guard; the manager's nudge has nothing left to do;
-  implementation runs on the planning context by default.
+- **In `f2`.** Downstream: the first version is larger and changes the merge
+  path before the owner has seen the orchestrator judge anything.
+- **In `f4`.** Downstream: the first version is smaller; until `f4`, a PR
+  with no unticked step merges unseen, as today (Q21).
 
-Exclusive. Ranking: **continue at once > timer > guarded nudge**. The
-trade-off is tokens for an owner reply, in the order the product brief ranks
-them, and it is checkable (Q7).
+Exclusive. Ranking: **`f4` > `f2`**.
 
-**The driver's watch against PR #420.** The loop PR #420 removed was hard to
-steer for three recorded reasons: it ran by itself, it trusted a run file
-that had drifted, and the owner could not tell what it would do next. The
-watch answers each one, and none of the answers is "the owner starts it".
-Every wake reconciles against GitHub and git before acting, so a drifted run
-file cannot lead it. Each wake takes one step from the written recipes, says
-what it did and what it now waits for, and stops; the session is idle and
-answers the owner between wakes, and anything the owner types takes
-precedence over a pending wake. A check with no model filters out changes
-that need no step, so the model is not woken to say "nothing to do". Whether
-that is enough is measured, not assumed: one journal line per wake, and the
-removal test in Q11. Cost of one wake: one model turn of a few tool calls on
-the driver's whole context (the playbook, the history and the session so
-far). That is an estimate, not a measurement; with wakes limited to a plan
-pause, a gate, a merge or a call for help, an eight-feature epic is about 30
-wakes, and the journal gives the real count.
+**Verdict:** a long-lived session, mixed deletion, two epic features, and
+merging in `f4`. It feeds the `Proceed` recommendation below.
 
-**Blind review.** Two isolated judge runs saw the facts and options without
-my lean. Both disagreed with it, and both changed the design (section 3.9).
+### Review history
 
-**Verdict:** Branch B, with the relay's end state left to the owner. It feeds
-the `Proceed` recommendation below and keeps stage two reversible until the
-owner acts.
+**The first two drafts (superseded).** Two blind judge runs and a
+two-reviewer cross-model review (Gemini 4 Carbon and Claude Opus 5.5) shaped
+a design that kept a per-epic driver. Their points, against this design:
 
-### Cross-model review (AGY)
+- Still accepted: an approved plan continues by itself (`f1`); a restored
+  history shows each instruction once (`f1`); a watcher's death must be
+  visible, and reminders must not become noise (`f1`, `f2`); nothing wakes a
+  model on churn (the waiter); measure by how soon the owner acts (`f1`).
+- Accepted then, now moot: the pause-side record of agreed changes
+  (conditions travel inside the approval); the launch-context store (one
+  launcher); the owner wait node (no decision is left to wait for); the
+  driver relay limited to the owner's own words (no relay at all).
+- Their shared finding that the manager's zero rulings were confounded by
+  the missing grant is now read one step further: the grant was the cost
+  (section 3.7).
+- Overridden then and still: interface contracts enforced by the plan lint
+  (a candidate follow-up). Overridden then and reversed now by the owner's
+  choice: a supervisor that acts by default.
 
-Two reviewers, each engaging 7 of 7 lenses: **Gemini 4 Carbon (Medium)** via
-agy, and **Claude Opus 5.5 (High)** via agy. "Converged" means both raised
-the point independently. No disposition was contradicted by the source.
+**A blind design by Gemini 4 Carbon (High), from the owner's goal alone.**
 
-1. **Accepted (converged): the relay's removal rests on confounded evidence,
-   and "one window" is not met for approvals.** Added Option 7 (the driver
-   passes on the owner's own rulings only) with its residual risk; re-ranked
-   with it first on owner value; section 3.9 now says the cross-model review
-   disagreed with both blind judges; the relay's fate is an owner decision
-   (Q3, the `w1` note); the Goal and the before/after table say one window
-   for steering, not for consent; the claim that a ruling could not have
-   carried the conditions is corrected in Option 4.
-2. **Accepted (converged): the pause-side record must not depend on the
-   paused pipeline's model.** D2 and `f1`: the proposer writes the record
-   through a helper and the pause renders from disk. `## Plan risks` now
-   names the proposer's choice to record as the weakest assumption.
-3. **Accepted (converged): a plain approval folds the displayed items.**
-   Requirement 1, the before/after table, Q5 and Q6: fold on plain approval,
-   `drop item N`, one automated plan patch and lint, no second pause.
-4. **Accepted (converged): the `continue` handoff contradicted "no guard
-   needed".** Resolved as D3 and Fork 4: an approved plan continues by
-   itself; the peer `continue` rule is removed; the trade-off against a fresh
-   context is stated in Q7. A loose pipeline now costs one reply.
-5. **Accepted (converged): too many pipelines.** Nine features to six: the
-   roles table folded into `f4`, history and launch context merged into `f2`,
-   the two stage-two features merged into `f6`. Each feature states what its
-   run buys; Q23 carries the cut rationale.
-6. **Accepted (converged): the watch must report its own death and must not
-   become noise.** Requirements 5 and 6 and `f3`: heartbeat age in `flow ls`
-   and the driver's reconcile output, one announcement per pause, no daily
-   reminder. Reviewer 2's alternative was weighed in Fork 3 and taken: the
-   pipeline announces its own pause and no new watcher is built.
-7. **Accepted (converged): the driver watch must not wake the model on
-   churn.** Requirement 8 and `f5`: a check with no model, one notification
-   on timeout. The PR #420 lesson and the cost of a wake are addressed in the
-   paragraph "The driver's watch against PR #420" above, and Q11 gives the
-   test for removing the watch.
-8. **Accepted (converged): the wait node did not cure the confound it
-   named.** The `w1` note must state the answer to Q2 and the end state;
-   `f6`'s plan step reads it; Q2 offers the two-week relay trial.
-9. **Accepted (partly converged): launch context.** `f2` stores free text
-   only (model and effort already travel in the manifest) and the store
-   survives `flow epic done` until an explicit purge. Q8 states both sides of
-   per machine against committed.
-10. **Accepted (single reviewer, verified): section 3.1 overstated the
-    manager's launch ban.** Table corrected.
-11. **Accepted (single reviewer): history details.** `f2` derives its fixture
-    from the real record, bounds only the saved record, and updates the
-    driver's resume wording. Section 3.4 records that the repeated ids were
-    word-for-word restatements.
-12. **Accepted (single reviewer): conditions can also travel in the owner's
-    own reply.** `f4`'s propose recipe hands the owner one ready-to-paste
-    line, as a complement to the record.
-13. **Accepted (single reviewer): measure by time to owner action.**
-    Requirement 7, criterion M4 and `f3`'s wait-length record. Approval
-    throughput is raised as Q15, outside this epic.
-14. **Accepted: untriggered paths.** The sequencer's reorder handling and the
-    wave-review lint anchor are cut (D1, D5, Q17).
+- Accepted: one long-lived session woken by the existing waiter; the charter
+  loaded in the session; tiered reading; authority from the owner's words in
+  place of grants; messages bound to a pause; widening only on the owner's
+  own turn; limits on spend and redirects; deleting the sequencer, the
+  driver, grants and the executive; a corrections log reviewed in batches.
+- Overridden: one window across repos (the owner chose one per repo, and the
+  same model cut it in its own red team); committing epic changes straight
+  to the base branch (the owner chose reviewed PRs); never merging (the
+  owner requires merging); unattended rotation by typing `/clear` into the
+  pane (deferred); dropping the one-way word screen (kept, with Q7); bare
+  `flow` as the entry (the owner chose `flow manage`).
 
-Overridden:
+**A red-team review by the same model**, of an outline of this design as it
+stood before the owner's last three replies.
 
-- **Reviewer 1, one zero-chat daemon that also retires the driver's chat.**
-  The driver's judgment is the only supervisor work with recorded value;
-  moving it into unproven headless checks is Option 5 with more machinery.
-- **Reviewer 1, interface contracts enforced by the plan lint.** It prevents
-  a different failure and cannot carry a mid-flight agreement; recorded as a
-  candidate follow-up in 3.11.
-- **Reviewer 1, driver watch on by default.** PR #420; reviewer 2 agrees with
-  off by default.
-- **Reviewer 1, remove stage two from this epic.** Not converged. Stage two
-  stays behind the owner's decision; section 3.13 and Q24 say what closes the
-  epic if the node is never bound.
+- Accepted: a stale message can land on a new pause (the stamp, checked at
+  both ends); siblings can merge obsolete work during a pivot (auto-merge
+  off, holds); one-way doors need more than prose (the screen stays in the
+  pre-send check); a watch-only or scoped session can act out of bounds (the
+  guard stays); edits in the main checkout collide (a temporary worktree); a
+  model-written checkpoint loses conditions over several rotations (records
+  on disk, no automatic rotation); new pipelines are opaque before they have
+  a PR (read the request and plan early); limits were missing (the leash);
+  cut the diff-summary helper; and its one limit to drop, releasing a hold
+  when no step is unticked and CI is green, is D5.
+- Overridden: reverse self-merged epic changes (answered by reviewed PRs and
+  the conditions in Q10); accept the pipeline's interview defaults (the
+  owner wants the orchestrator to challenge them from the product seat);
+  delete the record of the owner's typed words (kept in a smaller form, for
+  the leash reset and the owner-turn rule, with no part in authority); cut
+  the status-line file (kept, because the owner asked for a context pause
+  and the percentage is exposed only there); no issue filing from learnings
+  (an issue is drafted and posted only on the owner's yes).
+
+Every file-and-line claim repeated here from the two Gemini files was
+checked at `b0f8958`: the phase lock in `bin/lib/manager-rulings.ts`, the
+manifest description becoming the pipeline prompt in
+`bin/lib/epic-launch.ts`, auto-merge routing in the gate step, the
+single-repo rule in `bin/flow-create-issue.ts`, the pattern list in
+`bin/lib/exec-review-preconditions.ts`, and the note in the checkpoint skill
+that a session cannot clear itself. None was contradicted.
 
 ## Recommendation
 
-Proceed — stage one fixes five recorded defects at their causes and removes one owner reply from every run, and stage two (one conversational supervisor, with the answer relay moved or removed) waits behind the owner's decision in Q1 to Q3.
+Proceed — one orchestrator per repo is the direction the owner chose, it is the only option that decides on the owner's behalf with one mental model, and it ends with less code than it starts with; build `f1` and `f2` first and use them before the rest (Q26).
 
 ## Plan risks
 
-The weakest assumption is that the session proposing a plan change will run the record helper every time; the paused pipeline's model is off the write path, but if a driver agrees a condition in chat and never records it, a plain approval loses it again, and the paste-ready line and the gate check are the only nets (Q18).
+The weakest assumption is that one long-lived session keeps a usable context across a multi-day epic on light reads and disk records; if `f8`'s pause fires daily, the wake loop built in `f2` has to become a headless call per event (Option 9), and `f2`, `f8` and `f9` are re-cut around it.
