@@ -1,45 +1,42 @@
 # Epic design: one orchestrator per repo that drives pipelines on the owner's behalf
 
-Epic `re-evaluate-supervisor-roles-sit`. Facts in sections 3.1 to 3.4 were
-read at commit `a56838c` and from this machine's run records on 2026-12-03,
-and are kept unchanged. The direction was set by the owner's redirect on
-design PR #1104 (commit `892877e`): one orchestrator per repo. The
+Epic `re-evaluate-supervisor-roles-sit`. Facts about today's roles and the
+field record (sections 3.1 to 3.4) were read at commit `a56838c` and from
+this machine's run records on 2026-12-03. The direction was set by the
+owner's redirect on design PR #1104 (commit `892877e`): one orchestrator
+per repo. The
 cross-model review of that commit moved every decision out of the window's
 growing context and into a fresh model call over a packet (commit `7ea595a`).
 
-This revision applies the owner's second redirect, given on `7ea595a`. What
-changed:
+The owner's second redirect, given on `7ea595a`, was applied in commit
+`11a1589`. This revision applies the cross-model review of `11a1589`
+(`### Cross-model review (AGY)`, under `## Decision analysis`). What changed:
 
-- **The fresh call stays the default and is one config key away from the
-  other option.** Every judgment goes through one helper with one contract:
-  a packet file in, a verdict file out. The packet carries documents whole
-  (sections 3.14 D3 and 3.17).
-- **What the window does and what the fresh agent does** is written out in
-  the owner's terms, with the one way the window can change a verdict
-  (section 3.17).
-- **The gate audits test steps.** A step that could be automated goes back
-  to the pipeline to run and tick with evidence. This is where gate work
-  moves off the owner. At every pause the decision also looks for pipeline
-  errors of product and process (D5, D13).
-- **The limits are the owner's:** 5 exchanges with one pipeline at one
-  pause, and 20 pipeline runs committed since the owner last spoke (D4).
-- **The one-way screens** start strict, with a worked example (section
-  3.18).
-- **Size is not a criterion.** Section 3.15 is kept as a record only.
-- **A second model reads some of the orchestrator's own judgments.** Gemini,
-  through agy, reads the same packet before a merge is released and before
-  an unsure verdict or a stalled debate comes to the owner. This is the
-  supervisor's recommendation in answer to the owner's question; the owner
-  has not confirmed it (section 3.19, D14, Q35).
+- **The second model only watches.** At the gate Gemini reads the same
+  packet beside the Claude call and the result is logged. It blocks and
+  releases nothing unless the owner turns that on (D14, section 3.19, Q35).
+- **A status question no longer resets the limits** (D4, Q37).
+- **The word screen reads commands, not prose.** The path screen stays
+  strict (section 3.18).
+- **One way of deciding is built.** The judge sits behind a file contract,
+  so another reader can be added later. No mode key, no second reader and no
+  replay in `f2`; every decision's size, cost and outcome is logged instead
+  (D3).
+- **The packet holds the judged document whole and its neighbours as
+  verbatim extracts,** with each full file one read away (D3).
+- **Merging on the owner's reply is checked in code,** in the merge guard
+  (D5, Q27).
+- **The window cannot add notes to a packet.** A fact goes on disk and the
+  next decision reads it (section 3.17).
+- **Fewer keys, and no recurrence counter** (D12, D13).
+- **A hold stops a pipeline at its next pause** (D6).
 
-The facts this revision added were read at `7ea595a`: the eval harness, how
-the executive is called today, the test-step and gate rules, where a
-per-pause count can be derived, and how flow calls Gemini today. The earlier recommendation (keep a per-epic
-driver, retire the manager behind an owner wait node) stays superseded; the
-evaluation that led there is kept in sections 3.6 to 3.8 and under
-`### Review history`, which now also holds the review of the `892877e`
-draft. A fresh cross-model review runs on this revision and after any major
-change.
+Facts were read at `7ea595a` and, for this revision, at `11a1589`. The
+record of the superseded drafts and of the earlier reviews is in
+`design-history.md`, beside this file, together with the options that were
+weighed, the size record and the full tables of today's three roles.
+Nothing in it is needed to build a feature. Every decision that still
+holds is stated here.
 
 ## 1. Problem & intent
 
@@ -75,24 +72,25 @@ What the design recommends, in short:
 
 1. **One orchestrator per repo.** `flow manage "<what to drive>"` starts it and
    it drives by default. It is the only supervisor above a pipeline.
-2. **It decides from the product seat, by default in a fresh call each
-   time.** The window the owner talks to (the root agent) talks with the
-   owner, keeps the owner's standing instructions and holds on disk word for
-   word, and sends. Each judgment about a pipeline (a plan, an interview
-   answer, each reply in a debate, the gate, an epic change, a batch of
-   follow-ups) goes through one helper: a packet file in, a verdict file
-   out. By default a fresh agent reads the packet, writes one verdict and
-   exits. One config key makes the window itself the reader instead, and
-   everything after the verdict is the same either way. The packet holds
-   the charter, the product brief, the owner's standing instructions, the
-   plan or PR, sibling plans, the epic design and the whole thread with
-   that pipeline, each in full. It does not review code.
+2. **It decides from the product seat, in a fresh call each time.** The
+   window the owner talks to (the root agent) talks with the owner, keeps
+   the owner's standing instructions and holds on disk word for word, and
+   sends. Each judgment about a pipeline (a plan, an interview answer, each
+   reply in a debate, the gate, an epic change, a batch of follow-ups) goes
+   through one helper: a packet file in, a verdict file out. A fresh agent
+   reads the packet, writes one verdict and exits. Because the judge sits
+   behind that file contract, a different reader can be added later without
+   touching anything else. The packet holds, in full, the document being
+   judged, the thread with that pipeline, the owner's standing instructions
+   and latest typed lines, the charter and the product brief. Sibling plans
+   and the epic design are in it as verbatim extracts, with each full file
+   one read away. It does not review code.
 3. **A pipeline accepts its messages by who sent them.** Grants, rulings and
    the answer relay are deleted. The headless executive's packet builder,
    mechanical checks and judge are kept and become that decision helper. One
    small check runs before a message leaves. Two limits stop a long
    unattended run: 5 exchanges with one pipeline at one pause, and 20
-   pipeline runs committed since the owner last spoke.
+   pipeline runs committed since the owner last told it to go on.
 4. **It merges what it approves, and it audits the test steps.** The owner
    accepted, for now, that merging is a check: the PRs that merge without
    the owner are the ones whose steps are all ticked, now checked for fit
@@ -101,7 +99,9 @@ What the design recommends, in short:
    owner (a subjective judgment, an external resource, a one-way action)
    comes to the owner with the evidence. A step that could be automated goes
    back to the pipeline to run and tick with evidence. The orchestrator
-   never ticks a step itself.
+   never ticks a step itself. A fully ticked PR waits for this check where
+   today it merges by itself; whether it should is the owner's to decide
+   (Q36).
 5. **It looks for pipeline errors.** At every pause the decision looks for
    mistakes of product and process, not code: a mis-gated step, a deviation
    the PR does not declare, an agreed condition missing from the PR, a claim
@@ -113,16 +113,18 @@ What the design recommends, in short:
    opens and, when the review leaves nothing for the owner, merges.
 7. **Nothing is lost after a merge or a correction.** Loose ends go to one
    follow-up ledger per repo. The owner's corrections go to a durable
-   learnings log, and so does a pipeline error that keeps recurring, as a
-   proposed change to a flow skill.
-8. **A second model checks it where it acts alone.** Before a merge is
-   released, and before an unsure verdict or a stalled debate comes to the
-   owner, Gemini reads the same packet. If the two agree it acts; if not,
-   the owner gets both positions. Proposed, not yet confirmed (Q35).
+   learnings log. Pipeline errors are logged by type and reviewed with
+   them.
+8. **A second model watches the gate.** Gemini reads the same packet beside
+   the Claude call at the gate, and whether they agreed is logged. It
+   blocks nothing. The owner can make it blocking if the record shows it
+   catching something (Q35).
 
-The smallest version worth using is `f2`, with `f1` beside it. The trial that
-decides whether to build the epic features uses `f2` and `f4` together (Q26).
-The rest is ordered in section 3.16.
+The first version that delivers the goal is `f2` then `f4`, built one after
+the other: `f2` approves plans and answers questions, and `f4` is what
+merges. `f2` alone is usable and leaves merging as it is today. The trial
+that decides whether to build the epic features uses both (Q26). The rest
+is ordered in section 3.16.
 
 ## 2. Clarified requirements
 
@@ -139,8 +141,11 @@ and helper names that do not exist today are proposals.
    listed (waiter fixture over an idle interval; `flow ls` fixture with a dead
    waiter).
 3. WHEN a covered pipeline pauses for plan approval THE SYSTEM SHALL decide
-   through the decision helper, by default with one fresh model call, over a
-   packet file built from disk that holds each document in full; WHEN the mechanical
+   through the decision helper, with one fresh model call, over a packet
+   file built from disk (the plan, the thread, the owner's standing
+   instructions and latest typed lines, the charter and the brief in full;
+   siblings and the epic design as verbatim extracts with each full file one
+   read away; no model-written summary); WHEN the mechanical
    checks pass (a current cross-model review by another model, a passing plan
    lint, no open question marked for the owner, no one-way action or path)
    and the call approves with high confidence THE SYSTEM SHALL send one
@@ -167,15 +172,21 @@ and helper names that do not exist today are proposals.
    unticked THE SYSTEM SHALL classify it as needing the owner (a subjective
    judgment, an external resource or a one-way action) or as runnable, SHALL
    send each runnable step back to the pipeline to run and tick with
-   evidence, and SHALL NOT tick any step itself; WHEN a step needs the
-   owner, the pipeline could not run a step sent back, or a one-way path
-   changed it SHALL NOT release the PR and SHALL bring each open step, the
-   evidence and a recommendation to the owner in one message; WHEN the owner
-   replies in the orchestrator's window THE SYSTEM SHALL carry that line
-   word for word to the pipeline, which merges only if the line says to
-   (release tests, including a refusal on one unticked step and one on a
-   migration path; audit tests on a labelled subjective step and on a
-   runnable one).
+   evidence, and SHALL NOT tick any step itself; WHEN a step ticked after a
+   send-back has no evidence attached THE SYSTEM SHALL block the release
+   again; WHEN a step needs the owner, the pipeline could not run a step
+   sent back, or a one-way path changed it SHALL NOT release the PR and
+   SHALL bring each open step, the evidence and a recommendation to the
+   owner in one message; WHEN the owner replies in the orchestrator's window
+   THE SYSTEM SHALL pass that line's id to the pipeline, and the merge
+   guard SHALL accept it as the override, in code, only when the line was
+   typed after the escalation was shown, carries no question and no
+   negation, and names that PR or answers the only open escalation; a
+   conditional reply SHALL be treated as a redirect (release tests,
+   including a refusal on one unticked step and one on a migration path;
+   audit tests on a labelled subjective step and on a runnable one; guard
+   tests on a question, a negation, a conditional and two open
+   escalations).
 7. WHEN an epic feature merges THE SYSTEM SHALL compute what is ready with no
    model call, checked against GitHub, launch it, and launch nothing while the
    run record disagrees with GitHub (the sequencer's existing drift fixtures,
@@ -196,14 +207,19 @@ and helper names that do not exist today are proposals.
     (default 5) THE SYSTEM SHALL send that pipeline nothing further at that
     pause, SHALL keep driving every other pipeline, and SHALL give the owner
     both positions in a few lines with a recommendation; WHEN the pipeline
-    runs committed since the owner's last message (a plan approval or a
-    launch, counted once per pipeline) reach the limit (default 20), or the
-    day's spend on decision calls reaches its limit THE SYSTEM SHALL stop
-    acting, keep watching and send one summary that states the count and
-    the dollars it has committed; a message the owner types SHALL reset both
-    counts; there SHALL be no limit on messages across pipelines (guard
-    tests on each counter, including five exchanges with one pipeline while
-    a second pipeline is still driven).
+    runs committed (a plan approval or a launch, counted once per pipeline)
+    reach the limit (default 20), or the day's spend on decision calls
+    reaches its limit THE SYSTEM SHALL stop acting, keep watching and send
+    one summary that states the count and the dollars it has committed; a
+    pipeline's exchange count SHALL return to zero only when that pipeline
+    moves past the pause or the owner's message names that pipeline or
+    answers its escalation; the commitment count SHALL return to zero only
+    when the owner replies after the summary was shown or tells it to
+    continue; a question SHALL reset neither; both counts SHALL show in one
+    line wherever the orchestrator reports status; there SHALL be no limit
+    on messages across pipelines (guard tests on each counter, including
+    five exchanges with one pipeline while a second is still driven, and a
+    status question that resets nothing).
 12. WHEN the orchestrator's window is cleared, compacted or restarted THE
     SYSTEM SHALL lose nothing a decision depends on: the owner's standing
     instructions, holds and open escalations are records on disk holding the
@@ -226,12 +242,14 @@ and helper names that do not exist today are proposals.
     fixtures, one per fix).
 16. THE SYSTEM SHALL never type keystrokes into a pipeline's pane, never tick
     a test step, and never approve, release or merge past a one-way action or
-    path except on a message that carries, word for word, a line the owner
-    typed after that escalation was shown, copied by the helper and read by
-    the receiving pipeline (existing lint anchors; guard tests).
-17. THE SYSTEM SHALL read every limit above, the decision mode, and the
-    decision call's model and effort, from keys in `~/.flow/config.json`,
-    each with a documented default (config reader tests).
+    path except on a line the owner typed after that escalation was shown,
+    identified by its id and checked in code for a question, a negation and
+    the pipeline it names (existing lint anchors; guard tests).
+17. THE SYSTEM SHALL read the two limits, the daily budget, the parked
+    age, the second-opinion setting, the gate-every-merge choice and the
+    decision call's model and effort from keys in `~/.flow/config.json`,
+    each with a documented default; every other number SHALL be a named
+    constant (config reader tests).
 18. WHEN the orchestrator first sees a pause that is already older than the
     limit (default 7 days) THE SYSTEM SHALL list it with a recommendation and
     SHALL NOT act on it until the owner says to (helper test on the age rule).
@@ -243,40 +261,51 @@ and helper names that do not exist today are proposals.
 20. WHEN the status table is printed THE SYSTEM SHALL show how many of the
     orchestrator's approvals were later redirected or cancelled, derived from
     the decision log and pipeline state (status fixture).
-21. WHEN a one-way screen stops a decision THE SYSTEM SHALL log the word
-    pattern or the path that caused it, and WHEN the repo's committed list
-    names a pattern to ignore THE SYSTEM SHALL skip that pattern in that
-    repo only (log fixture; ignore-list fixture).
-22. WHEN the decision mode is `fresh` THE SYSTEM SHALL have a fresh headless
-    agent read the packet file and write the verdict file; WHEN it is
-    `window` THE SYSTEM SHALL have the orchestrator's window read the same
-    packet file and write the verdict file; in both modes the same schema
-    check SHALL accept or reject the verdict, and the checks, the send and
-    the log line after it SHALL be the same code (one test that runs both
-    modes against one schema).
-23. WHEN a verdict refuses, or asks for more information THE SYSTEM SHALL
-    let the window add one labelled note that names its source to the packet
-    and run one new call, and SHALL bring the decision to the owner if that
-    call does not settle it; THE SYSTEM SHALL never send an approval that no
-    verdict gave, and no verdict SHALL pass a failed mechanical check
-    (helper tests: a second re-ask refuses; a hand-written approve refuses).
+21. WHEN a one-way word pattern matches a command a plan will run (a command
+    line or a code span in a task contract or a test step), or a path is on
+    the one-way list THE SYSTEM SHALL stop the decision and log the pattern
+    or the path; WHEN a word pattern matches only in prose THE SYSTEM SHALL
+    log it and SHALL NOT stop; WHEN the repo's committed list names a
+    pattern to ignore THE SYSTEM SHALL skip that pattern in that repo only
+    (fixtures: a prose mention, a command, a path, an ignored pattern).
+22. THE SYSTEM SHALL make every judgment through one helper whose only
+    interface to the judge is a packet file in and a verdict file out,
+    checked by one schema, so that no code after the verdict depends on who
+    wrote it (helper test: a verdict file written by a stub takes the same
+    finish path).
+23. THE SYSTEM SHALL never send an approval that no verdict gave, and no
+    verdict SHALL pass a failed mechanical check; the window MAY hold a
+    verdict and escalate, and SHALL have no way to put text into a packet
+    except through records on disk; every packet SHALL include the lines
+    the owner typed since the last decision, and WHEN an owner turn is newer
+    than the window's last state sync THE SYSTEM SHALL refuse to decide
+    (helper tests: a hand-written approve refuses; an unprocessed owner turn
+    refuses).
 24. WHEN a decision finds a pipeline error (a mis-gated step, a deviation
     the PR does not declare, an agreed condition missing from the PR, a
     claim with no evidence, an open question answered by a guess) THE
     SYSTEM SHALL redirect the pipeline when the fix is clear and reversible,
-    raise it to the owner otherwise, and log the error with its type; WHEN
-    one type recurs in a repo THE SYSTEM SHALL add one entry to the
-    learnings log proposing a change to a flow skill (decision-prompt lint
-    anchor; log fixture; learnings fixture).
-25. WHEN a gate decision would release a merge, an approve fails only the
-    confidence bar, or a debate reaches the exchange limit, and the second
-    opinion is on THE SYSTEM SHALL have a model from another vendor read
-    the same packet and write a verdict the same schema accepts; SHALL act
-    only when both verdicts approve; SHALL bring both positions to the
-    owner when they differ; SHALL never act on the second verdict alone;
-    and SHALL proceed on the first verdict with a logged note when the
-    second model cannot be reached (helper test with a stubbed second
-    reader for each of the four outcomes).
+    raise it to the owner otherwise, and log the error with its type;
+    "review learnings" SHALL group logged errors with the owner's
+    corrections (decision-prompt lint anchor; log fixture).
+25. WHEN a gate decision is made and the second opinion is `shadow` THE
+    SYSTEM SHALL start a read of the same packet by a model from another
+    vendor beside the first call, log whether the two agreed, and block,
+    delay and release nothing on it; WHEN it is `gate` THE SYSTEM SHALL
+    release only when both approve and bring both positions to the owner
+    when they differ; the second verdict alone SHALL never approve anything
+    (helper test with a stubbed second reader for each outcome).
+26. THE SYSTEM SHALL deny the orchestrator's window and every pipeline any
+    write to the decision log, the decision folders, the thread record and
+    the record of the owner's typed lines; only the helpers write them
+    (settings fixture).
+27. WHEN the orchestrator holds a running pipeline THE SYSTEM SHALL have
+    that pipeline stop at its next pause without closing its PR or removing
+    its worktree, and continue from that point on a logged resume (pipeline
+    fixture).
+28. FOR every decision THE SYSTEM SHALL log the packet's size, the call's
+    cost, the time to a verdict, whether a verdict came back, and later
+    whether the decision was reversed (log fixture).
 
 Before and after, from the owner's seat:
 
@@ -285,9 +314,9 @@ Before and after, from the owner's seat:
 | Starting supervision | Up to four things: `flow manage` (all repos, shallow), `flow epic run <slug>` and `flow epic manage <slug>` per epic, and `flow grant` typed in a plain terminal. | `flow manage "<what to drive>"`, once per repo. |
 | A plan waits for approval | The owner reads it and approves in the pipeline's window. On 2026-12-04 eight plans were waiting, four of them for 20 days or more. | A fresh call per plan approves or redirects reversible plans from the product seat, with conditions, once the mechanical checks pass. One-way doors, taste and anything it is not highly confident of arrive as one recommendation the owner can accept in a word. A plan that was already waiting more than 7 days when the orchestrator started is listed, not approved. |
 | A pipeline asks interview questions | The owner answers, or accepts the pipeline's defaults. | A fresh call weighs each default from the product seat, accepts the sound ones as they are, and answers what the charter and brief settle. Pure taste comes to the owner. |
-| A PR is ready, every step ticked | It merges itself, unseen by any supervisor. | The same PRs merge without the owner, now after a check of deviations and fit. One that changes a migration, infrastructure or workflow file comes to the owner instead. |
+| A PR is ready, every step ticked | It merges itself, unseen by any supervisor. | The same PRs merge without the owner, now after a check of deviations and fit, so each waits for a wake and one call where today it does not wait at all. One that changes a migration, infrastructure or workflow file comes to the owner instead. Whether a clean PR should merge first and be checked afterwards is the owner's to decide (Q36). |
 | A PR is ready, a step unticked | It waits for the owner, who ticks the box or confirms an override in the pipeline's window. Often the step could have been run by the agent. | Each open step is classified. One that could be automated goes back to the pipeline, which runs it and ticks it with evidence. Only a step that truly needs the owner (a subjective judgment, an external resource, a one-way action) comes to the owner: one message with the step, the evidence and a recommendation, and one reply in the orchestrator's window releases it. The orchestrator ticks nothing. |
-| A pipeline makes a mistake of process | The owner finds it by reading the PR, or nobody does. In the field record an agreed condition was missing from a PR until the gate. | At every pause the decision looks for it: a mis-gated step, an undeclared deviation, a missing agreed condition, a claim with no evidence, a question answered by a guess. It redirects when the fix is clear and reversible, and tells the owner otherwise. A type that keeps recurring becomes a proposed change to a flow skill. |
+| A pipeline makes a mistake of process | The owner finds it by reading the PR, or nobody does. In the field record an agreed condition was missing from a PR until the gate. | At every pause the decision looks for it: a mis-gated step, an undeclared deviation, a missing agreed condition, a claim with no evidence, a question answered by a guess. It redirects when the fix is clear and reversible, and tells the owner otherwise. Each one is logged by type, and "review learnings" shows which types keep coming back. |
 | An epic's next feature | Launched by a sequencer window or by a driver step the owner asks for. | Launched by the orchestrator, from a command with no model that says what is safe to start. |
 | An epic has to change midway | The owner works out the new order across several windows and opens an amend PR by hand. Amend PR #816 has been open since September. | The owner says it once, or the orchestrator notices. A reviewed PR changes the plan, siblings the change invalidates are held, and the owner gets the new order in three lines. |
 | A new pipeline appears mid-epic | Nothing relates it to the epic. | Its request and plan are read early and any dependency is reported. |
@@ -295,94 +324,60 @@ Before and after, from the owner's seat:
 | The owner corrects something | Lost unless the owner edits the charter by hand. | One entry in a durable log, used as guidance at once, and turned into a charter line or a drafted flow issue on the owner's yes. |
 | Nothing is happening | The manager's waiter costs nothing; a driver improvises waits that die with the session; a dead waiter goes unnoticed. | Costs nothing. The waiter's heartbeat age shows in `flow ls`. |
 | The supervisor stops or dies | The manager's waiter died on 2026-12-01 and nothing reported it. | `flow ls` shows the heartbeat's age, and each PR the orchestrator was holding announces itself as gated, naming the orchestrator as unavailable. |
-| A long unattended run | No limit on a driver. A daily dollar limit on executive reviews. | It may go back and forth with one pipeline 5 times at one pause; then only that pipeline waits, and the owner gets both positions in a few lines. It stops acting altogether after it has committed 20 pipeline runs (about $930 at the recorded median) or reached the day's limit on decision calls, and sends one summary. Any message from the owner resets the counts. |
+| A long unattended run | No limit on a driver. A daily dollar limit on executive reviews. | It may go back and forth with one pipeline 5 times at one pause; then only that pipeline waits, and the owner gets both positions in a few lines. It stops acting altogether after it has committed 20 pipeline runs (about $930 at the recorded median) or reached the day's limit on decision calls, and sends one summary. A status question resets nothing. Naming a pipeline or answering its escalation gives that pipeline a fresh count; replying to the summary, or saying "continue", resets the 20. Both counts show in one line with every status report. |
 | Windows that need attention | Each pipeline's window, a manager window, a driver window per epic, a sequencer window per epic. | One orchestrator window per repo. A pipeline's window only when the owner chooses to go there. |
-| Where an approval is typed | The pipeline's window, or `yes #N` in the manager under a relay grant. | Nowhere, for reversible calls. In the orchestrator's window for escalations, including a PR with an unticked step. The pipeline's window still works. |
-| After `/clear` or a compaction | About 74,000 characters of history with standing instructions three times each (driver); a model-written note (manager). | In the default mode nothing a decision depends on lives in the window. The owner's standing instructions, holds and open escalations are on disk, word for word, and every decision reads them from there. |
-| Changing how it decides | Not possible. | One config key switches between a fresh agent per judgment and the window itself. The packet, the verdict's shape, the checks, the send and the log do not change. |
-| Who checks the supervisor's own judgment | Nobody. A plan has a review by another model; an approval or a release decided by Claude has none. | Before a merge is released, and before an unsure verdict or a stalled debate reaches the owner, Gemini reads the same packet. Agreement acts. Disagreement comes to the owner with both positions. Gemini alone approves nothing. One config key turns it off or widens it (proposed; Q35). |
+| Where an approval is typed | The pipeline's window, or `yes #N` in the manager under a relay grant. | Nowhere, for reversible calls. In the orchestrator's window for escalations, including a PR with an unticked step: the merge guard checks the line itself, and when two escalations are open each is shown with its PR number so "merge #1120" is unambiguous. The pipeline's window still works. |
+| After `/clear` or a compaction | About 74,000 characters of history with standing instructions three times each (driver); a model-written note (manager). | Nothing a decision depends on lives in the window. The owner's standing instructions, holds, typed lines and open escalations are on disk, word for word, and every decision reads them from there. |
+| Changing how it decides | Not possible. | One way is built: a fresh agent per judgment. The judge is behind a file contract (a packet in, a verdict out), so letting the window judge instead means adding one reader and changing nothing else. |
+| Who checks the supervisor's own judgment | Nobody. A plan has a review by another model; an approval or a release decided by Claude has none. | At the gate Gemini reads the same packet beside the Claude call, and whether they agreed is logged. It blocks nothing and delays nothing. One key turns it off, or makes a disagreement stop a release (Q35). |
 
-**Lost:** rulings that a pipeline verifies itself, and `flow grant` (a pipeline will now act on any logged message that carries its repo's orchestrator name); the rule that no supervisor causes a merge; the rule that an unticked step waits untouched until the owner acts (a decision made outside the pipeline now reads each open step and may send one back to be run; it can add to what gets run and ticked with evidence, and never tick or remove a step itself); the executive review at the pipeline's own pause under a grant (its packet, checks and judge are kept and called by the orchestrator instead), the executive's fixed limit of four challenge rounds (now 5 exchanges per pause, a config key) and the executive's reorder of a launch wave; the sequencer window and its live board; `flow epic run`, `flow epic manage` and the per-epic driver window; `yes #N` handles and manager proposals; the daily reminder; the stop after every plan approval (an approval the owner types in a pipeline's window stops for a fresh context only when it asks for one; an approval from the orchestrator never does, because no session can clear itself and the orchestrator does not type into a pipeline's pane, so that pipeline builds on its planning context); automatic merging for pipelines the orchestrator drives (a merge now waits for a wake and a decision call); the rule that a form in the pipeline's own window is the only way to merge past an unticked step (the owner's reply in the orchestrator's window, carried word for word, also counts; Q27); and one manager across all repos (one window per repo in this version).
+**Lost:** rulings that a pipeline verifies itself, and `flow grant` (a pipeline will now act on any logged message that carries its repo's orchestrator name); the rule that no supervisor causes a merge; the rule that an unticked step waits untouched until the owner acts (a decision made outside the pipeline now reads each open step and may send one back to be run; it can add to what gets run and ticked with evidence, and never tick or remove a step itself); the executive review at the pipeline's own pause under a grant (its packet, checks and judge are kept and called by the orchestrator instead), the executive's fixed limit of four challenge rounds (now 5 exchanges per pause, a config key) and the executive's reorder of a launch wave; the sequencer window and its live board; `flow epic run`, `flow epic manage` and the per-epic driver window; `yes #N` handles and manager proposals; the daily reminder; the stop after every plan approval (an approval the owner types in a pipeline's window stops for a fresh context only when it asks for one; an approval from the orchestrator never does, because no session can clear itself and the orchestrator does not type into a pipeline's pane, so that pipeline builds on its planning context); automatic merging for pipelines the orchestrator drives (a merge now waits for a wake and a decision call; Q36); the rule that a form in the pipeline's own window is the only way to merge past an unticked step (the owner's reply in the orchestrator's window also counts, when the merge guard's own check accepts that line; Q27); and one manager across all repos (one window per repo in this version).
 
 ## 3. High-level design
 
 ### 3.1 What each role can do, cannot do, and why
 
+Three roles sit above a pipeline today. The full table of what each can
+read, do and is forbidden, with sources, is in `design-history.md`.
+
 | | Global manager (`flow manage`) | Epic-run driver (`flow epic run <slug>`) | Epic sequencer (`flow epic manage <slug>`) |
 | --- | --- | --- | --- |
-| What it is | One Claude session for the whole machine, started outside any repo | One Claude session per epic, started in the epic's repo | A Bun process per epic; no model |
-| How it wakes | A zero-token waiter (`flow-manager-wait`) exits when a watched pipeline changes | Only when the owner types | Its own poll loop |
-| Can read | A short brief per pipeline through `flow-manager-ctl`; never diffs, never state files | Anything in the repo: plans, diffs, PR bodies, the manifest | State files and GitHub PR status |
-| Can do | Tell the owner what needs them; send `continue` to a pipeline idle after approval; draft an interview answer; write a ruling (the only session that can); trigger an executive plan review; launch an epic feature, but only through the sequencer or `flow epic launch` (no launch is among its 31 logged decisions) | Reconcile the manifest against GitHub and git; bind and launch features (with a context file); amend the manifest through a PR; sync the board; run the wave review before a launch | Launch the features that are safe to start; draw the board; notify once per pause; log |
-| Forbidden | Merging, ticking Test Steps, cancelling, reading diffs, launching by any other route, running `flow grant`, sending anything but `RULING <id>` or `continue` | Looping or polling, sub-agents and forms, merging, overriding a gated verdict, hand-editing `run.json`, writing rulings (the whole `flow-manager-ctl` helper is denied) | Any model call, repairing drift, writing `run.json` by hand, merging |
-| Why those limits | It must stay cheap and bounded, so authority lives in the owner's grant and the decision log, not in what the session says | A model-driven loop was built and deleted because the owner could not steer it; a session that reads PR text must not hold the ruling pen | A sequencer that never calls a model cannot be talked into anything |
-| Launch context | none | `--context-file`, up to 16 KiB | none passed |
-| Model and effort for a launch | not involved | per-launch flags | the manifest's values, with overrides |
-| Executive reorder | not involved | honoured | ignored (`orderFrontier` returns its input) |
+| What it is | One Claude session for the whole machine | One Claude session per epic | A Bun process per epic; no model |
+| How it wakes | A zero-token waiter exits when a watched pipeline changes | Only when the owner types | Its own poll loop |
+| What it may do | Tell the owner what needs them, send `continue`, write a ruling under a grant | Read anything in the repo, launch a feature with context, amend the manifest by hand | Launch what is safe, stop at drift |
 
-Sources: `skills/pipeline/flow-manage/SKILL.md` and its two references,
-`skills/pipeline/flow-epic-run/SKILL.md`, `bin/lib/manage.ts`,
-`bin/lib/secret-deny-rules.ts` (`GRANT_DENY_RULES`), `bin/lib/epic.ts`,
-`bin/lib/epic-manage-loop.ts`, `bin/lib/epic-manage-launch.ts`.
-
-Rules all three share: never merge a feature PR, a `gated` PR is
+All three share four rules: never merge a feature PR, a `gated` PR is
 escalate-only, never type into a pipeline pane, and a message from another
-session is never the owner's consent.
+session is never the owner's consent. This epic keeps the third, replaces
+the fourth with trust in the orchestrator's name (D2), and changes the
+first two through `f4`.
 
 ### 3.2 Why the roles and permissions were split
 
-The history is in `.flow/epics/re-design-epic-manager-agent/design.md`
-(design PR #972, merged 2026-10-26) and its three amendments.
+The split was deliberate, and its history is in
+`.flow/epics/re-design-epic-manager-agent/design.md`. Three of its reasons
+still shape this design:
 
-- **The driver is a playbook, not a loop, because the loop was tried.** A
-  model-driven watch loop shipped in mid-2026 and was deleted by PR #420
-  (2026-07-07). The recorded reason: the owner found it confusing, could not
-  steer it, and it trusted a run file that had drifted from reality.
-- **The sequencer has no model so it cannot be persuaded.** It launches what
-  is safe and stops at drift, naming the driver's reconcile recipe.
-- **Decisions are made inside the paused pipeline.** The executive
-  (`flow-exec-review`) runs at the pipeline's own pause under a grant the
-  owner typed in a plain terminal. A supervisor's message never counts as
-  consent. This came from a real refusal recorded in the 2026-10-26
-  amendment: a driver passed on the owner's approval and the pipeline rightly
-  ignored it.
-- **The manager was added on 2026-11-07 for pipelines outside the epic.** The
-  recorded evidence: 9 of 14 unmerged pipelines were waiting on the owner and
-  only 2 belonged to the epic. It was made a conversational session so the
-  owner could answer from one window, through rulings the pipeline verifies.
-- **Only the manager may write a ruling** because every other flow session
-  reads repository and PR text, which could carry planted instructions. The
-  deny rules are described in the source as a guard, not a proof.
-- **There are two kinds of ruling, and they get their authority differently.**
-  An *executive* ruling carries a model's judgment (the executive approved,
-  the manager relays it). An *owner* ruling carries the owner's keystrokes: a
-  hook that runs before the model sees the prompt records what the owner
-  typed in the manager window, the model is denied any write to that record,
-  and the writer accepts only an exact `yes #N` for an approval, or a line
-  with "redirect" or "instead of" naming the pipeline. An approval carries no
-  free text. A redirect does, and sends the pipeline back to planning with
-  it. One gap: for an owner redirect the writer checks the owner's intent but
-  takes the text from the session, not from the owner's line
-  (`bin/lib/manager-owner-words.ts`, `bin/lib/manager-rulings.ts`).
-
-The split is deliberate and its reasons are sound. What changed since is the
-evidence about which half earns its cost.
+- **A model-driven loop was built and deleted** (PR #420, 2026-07-07): the
+  owner found it confusing, could not steer it, and it trusted a run file
+  that had drifted. So what is safe to launch is still computed with no
+  model (D6), and the owner must always be able to see what it will do.
+- **A supervisor's message never counted as consent,** after a pipeline
+  rightly ignored an approval a driver passed on. This design replaces
+  that with identity and a logged decision (D2), and says plainly what is
+  given up (section 3.10).
+- **The owner's own approval was taken from keystrokes, not from the
+  model:** a hook records what the owner types before the model sees it,
+  and the model is denied any write to that record. This design keeps the
+  hook, the record, the deny and the matcher (D2).
 
 ### 3.3 Where two roles do the same thing
 
-| Duty | Who does it today | Finding |
-| --- | --- | --- |
-| Wave review after an epic merge | Written in both the manager's decision table and the driver's launch-next step 0 | The only rule written twice. The helper skips a repeat, so the cost is duplicated text, not duplicated spend. It has never run in the field. |
-| Watching for changes | Sequencer loop, manager waiter, and the driver's improvised waits | Three watchers, one of them unsupported. Only the sequencer's health shows in `flow ls`. |
-| Telling the owner what needs them | Pipelines announce `gated`, `needs-human` and a browser retry themselves. Every other pause is announced only by a sequencer or the manager's waiter. All of it is opt-in (`FLOW_NOTIFY=1`). | Notifications are deduplicated through a shared log key. A plan pause in a pipeline with no sequencer and no manager scope is announced by nobody. |
-| Moving an approved pipeline on | The owner (`continue` or `/clear`); the manager (a peer `continue` after ten idle minutes) | An executive approval and a relayed approval already skip this stop and continue in the same turn. |
-| Launching an epic feature | Sequencer and driver | Model and effort reach both paths through the manifest. Free-text context reaches only the driver's. |
-| Carrying context to a pipeline | Driver context files and peer messages; manager rulings | A peer message is context only, so anything agreed that way has no durable home. |
-| Applying a change to the epic | Driver's amend-manifest recipe; manager proposals (and the unbuilt follow-up routing) | Overlap exists only in unfinished work. |
-
-The overlap in capability is small. The two sessions differ in depth and
-reach: the manager is shallow, global and rule-bound; the driver is deep,
-local to one repo and directed by the owner in conversation.
+The overlap in capability is small: the wave review is written in two
+places, three things watch for changes, and two things can launch a
+feature. The two sessions differ in depth and reach: the manager is
+shallow, global and rule-bound; the driver is deep, local to one repo and
+directed in conversation. The table is in `design-history.md`.
 
 ### 3.4 What the field records show
 
@@ -474,236 +469,44 @@ on every option.
 
 ### 3.6 Options
 
-Options 1 to 7 are the earlier set, shortened. Options 8 to 10 came with the
-owner's redirect: 8 is the direction the owner chose, as it was first
-drafted, and 9 and 10 are the two structurally different alternatives from a
-design Gemini wrote without seeing any proposal. Option 11 is new in this
-revision. Both reviewers of the last draft found, independently, that 8 and 9
-are not exclusive; 11 is the two combined, and it is the design in this
-document.
+Eleven options were weighed over three drafts. The full text of each, with
+its strongest case for and against, is in `design-history.md`. Three still
+matter:
 
-**Option 1. Leave the roles as they are.**
-For: free, strands nothing. Against: none of G1 to G3 is met, and five
-recorded defects stay. Would change my mind: a second epic with no lost
-condition, no hand-built wait and no unwatched pipeline. Excludes every other
-option.
+- **Option 8. One long-lived session per repo that reads, decides and
+  sends.** One context that has seen everything, which then grows for days,
+  is re-bought on any wake that misses the cache, and cannot be replayed.
+- **Option 9. No window: a watcher with no model and one headless call per
+  event.** The cheapest dispatcher, with no conversation: every steering
+  act becomes a terminal command. The last review proposed it again
+  (override V1; Q38 asks how far to go that way).
+- **Option 11, chosen. A thin window the owner talks to, and a fresh model
+  call for every judgment.** The window keeps the conversation; the
+  judgment has the same starting point every time and can be replayed.
 
-**Option 2. Keep three roles, one owner per duty, fix each defect at its
-cause.** For: every change answers a recorded failure. Against: three roles
-and two rule books remain; nothing decides for the owner. Would change my
-mind: evidence that the defects come from the split itself. Three of its
-fixes are kept under every option below (section 3.14, D11).
-
-**Option 3. One manager window for everything, still acting through grants
-and verified rulings.** For: one window. Against: every action needs a grant
-typed in a plain terminal and a ruling the pipeline verifies, and the owner
-typed no grant for flow in 18 days. Would change my mind: the owner using
-grants once they are explained. Excludes 8.
-
-**Option 4. Each driver gets a waiter and the full ruling pen; the manager is
-retired.** For: the owner already talks to the driver. Against: one driver
-per epic is still several supervisors, and pipelines outside an epic lose
-their watcher. Excludes 3, 5 and 8.
-
-**Option 5. No model-driven sequencing: sequencer, executive, and the manager
-for pauses.** For: cheapest. Against: the opposite of G1; it deletes the
-judgment that caught real defects. Excludes 4, 6, 7 and 8.
-
-**Option 6. The driver is the only conversational supervisor; the relay is
-removed; the owner answers in pipeline windows.** For: simplest of the
-earlier set. Against: the owner still decides everything, in more windows.
-Excludes 3, 5, 7 and 8.
-
-**Option 7. As 6, but the driver passes on the owner's own typed answer.**
-For: approvals with no window switch, with verified rulings kept. Against: it
-relays the owner's decisions and makes none; it keeps the relay machinery and
-a driver per epic. This was the earlier draft's first choice. Excludes 3, 5,
-6 and 8.
-
-**Option 8. One orchestrator per repo, as first drafted: one long-lived
-session that reads, decides and sends, trusted by its name, bounded by one
-pre-send check and a leash.**
-
-- Strongest case for: it meets G1 to G3 together with one window and one
-  model context, and it keeps the work that caught defects in the field
-  (comparing sibling plans, checking agreed conditions at the gate, carrying
-  context into launches).
-- Strongest case against: every decision is made from a context that grows
-  for days. The main conversation's cache lives one hour
-  (`docs/token-spend-analysis.md:141`). A pipeline's four working phases sum
-  to about 77 minutes of medians (same file, line 189), and the stretch
-  between a plan approval and the gate is about 68 of them (27.3
-  implementing, 2.4 verifying, 9.0 waiting on CI, 28.9 reviewing). So a
-  session that wakes at a plan pause and again at the gate re-buys its whole
-  accumulated context on most wakes. The vendor's own note is that quality
-  degrades as a conversation grows (line 67). A persistent manager session
-  woken by a watcher was PR #972's first pass, and it was replaced after
-  review (`.flow/epics/re-design-epic-manager-agent/design.md:8`). It also
-  needed a context pause that waited for the owner to type `/clear`.
-- Would change my mind: measured wakes that mostly land inside the cache
-  hour, and a week of decisions that show no drift as the session ages.
-- Superseded by 11, which keeps its window, its checks and its limits. It is
-  not thrown away: Option 11's decision mode `window` is this option's
-  deciding half behind the same packet and the same checks, one config key
-  away.
-
-**Option 9. No long-lived session: a watcher with no model, and one headless
-model call per event.** Each pause or merge starts a fresh call over a packet
-(charter, plan or diff, epic plan, log) that returns approve, redirect,
-launch, amend or escalate.
-
-- Strongest case for: no context growth, no clear or compaction to survive,
-  and every decision is made from the same inputs.
-- Strongest case against: there is no window to talk to, so "at my direction"
-  and "also cover pipeline X" need a second surface, and every steering act
-  becomes a terminal command. Every event pays to load the packet from
-  nothing. The headless executive is this pattern, and its one field attempt
-  was skipped on a failed precondition, so its judgment is untested.
-- Would change my mind: the owner preferring commands to a conversation.
-- Excludes 8 as drafted. Combines with 8's window; that combination is 11.
-
-**Option 10. No orchestrator: pipelines coordinate themselves.** Each
-pipeline reads sibling plans and the epic plan, approves its own reversible
-plan under a config flag, and launches unblocked features when it merges.
-
-- Strongest case for: no extra window, no waiter, no messages.
-- Strongest case against: nothing holds the view across pipelines, which is
-  exactly what a mid-epic change needs; the product-seat judgment would be
-  made by the session with the technical bias the owner wants challenged.
-- Would change my mind: nearly every orchestrator decision turning out to be
-  a single-pipeline approval, with a cross-pipeline call less than once per
-  epic.
-- Excludes 8, 9 and 11.
-
-**Option 11. A thin window the owner talks to, and a fresh model call for
-every decision: 8's window with 9's decision call.** The design in this
-document.
-
-- What it is: one Claude Code window per repo, started with `flow manage`,
-  running the skill. Its context holds the owner's talk, standing
-  instructions, holds and escalations. On each wake it runs one helper per
-  changed pipeline. The helper builds a packet file from disk, and by
-  default makes one headless call through `flow-claude-headless` that
-  writes a verdict file; the helper then checks the verdict and prepares the
-  message to send. A config key makes the window read the packet and write
-  the verdict instead. No new daemon and no custom chat program.
-- Strongest case for: it is the only option that meets G1 to G3 together,
-  and it removes Option 8's weakest assumption instead of monitoring it. In
-  the default mode no decision depends on what the window remembers, so a
-  clear, a compaction or a restart loses nothing, and a decision can be
-  replayed from its packet. It reuses what exists: the executive's packet
-  builder, mechanical checks and judge become the decision helper, with
-  their tests.
-- Strongest case against, which is the owner's own question: one context
-  that has watched everything may decide better than a fresh agent that
-  sees only what was put in front of it. The driver that caught the
-  recorded defects was such a context. The judge sees only what the packet
-  holds: something the owner said in conversation reaches it only once it
-  is recorded as a standing instruction. The answer in this design is to
-  put documents in the packet whole, never summarised, to let the fresh
-  agent read records itself, and to keep the other mode one key away
-  (Fork 1). Also against: every decision pays to load its packet from
-  nothing, and no decision call has ever run to a verdict in the field, so
-  both its cost per decision and its judgment are unmeasured. A pipeline
-  still obeys any logged message that carries its orchestrator's name.
-- Would change my mind: the replay of recorded pauses showing the window
-  mode catching more than the fresh mode (Q32); decision calls costing more
-  per day than a long session would have (`f2` logs each call's cost from
-  its first day); the owner reversing more than one in ten of its approvals
-  in the first two weeks (the status table counts them, requirement 20); or
-  a second person or a remote session gaining access to this machine.
-- Combines 8 and 9, and 2's three fixes. Excludes 3 to 7 and 10. A
-  three-part variant from the review (a repo daemon, a per-wake worker and a
-  custom chat program) was rejected: it is three new mechanisms where the
-  owner's simplicity rule asks for fewer.
+The other eight keep today's three roles in some form, or have pipelines
+coordinate themselves. None of them decides on the owner's behalf with one
+thing to talk to.
 
 ### 3.7 Ranking
 
-The owner chose one orchestrator per repo on PR #1104, which is Option 8 as
-it was then drafted. Both reviewers then showed that its decision-making half
-was the weaker of two compatible designs. Option 11 keeps everything the
-owner chose (the command, the window, talking to it in plain words, merging,
-epics as a mode) and changes only where a decision is computed. The ranking
-below tests that against the restated goal.
+**11 > 8 > 9 > 3 > 2 then 7 > 2 then 6 > 10 > 2 alone > 1 > 4 > 5,** against
+G1 to G6 of section 3.5. Option 11 leads 8 because a judgment made from a
+packet does not drift with the window and can be replayed; it leads 9
+because the owner asked for one thing to talk to in plain words. The owner
+asked whether a single context with broad awareness would decide better
+than a fresh call. The published evidence and the trade-offs are under
+Fork 1, and the judge sits behind a file contract so that the other reader
+can be added if the record says so (D3). The table and the reasoning for
+every rank are in `design-history.md`.
 
-| Rank | Option | G1 delegation | G2 one model | G3 live epic changes | G4 simplicity | G5 cost | G6 bounded damage |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **11** thin window, fresh call per decision by default | Approves, answers, merges, re-plans, audits test steps | One command, one window per repo | Reviewed PRs it opens and can merge | One helper and one contract for every judgment; one key switches who reads the packet | Nothing when idle; one packet per decision, limited per day | Mechanical checks before an approval, pre-send check, two limits, one-way doors to the owner, auto-merge off |
-| 2 | 8 one long-lived session | Same decisions | Same | Same | One context, then needs a context pause | Nothing when idle; a growing context re-bought on most wakes | Same checks, applied by a context that drifts |
-| 3 | 9 headless call per event, no window | Same decisions | No window to talk to | Possible, with no conversation | Few mechanisms, but a second surface for steering | A packet per event | Same checks |
-| 4 | 3 one manager with rulings | Only under grants | One window | Not designed | Keeps all of today's machinery | As 8 | Strongest |
-| 5 | 2 then 7 | Relays, decides nothing | Driver per epic | Driver recipe, by hand | Keeps the relay | A driver turn per approval | Strong |
-| 6 | 2 then 6 | None | Driver per epic | By hand | Simplest of the earlier set | Low | Strong |
-| 7 | 10 pipelines coordinate | Self-approval | Nothing to start | No shared view | Fewest mechanisms | Lowest | Weak |
-| 8 | 2 alone | None | Three roles | By hand | Three roles | As today | Strong |
-| 9 | 1 leave as is | None | Three roles | By hand | As today | As today | Strong |
-| 10 | 4 | Rulings per driver | Driver per epic | By hand | More pens | As today | Weaker |
-| 11 | 5 | None by design | Manager | None | Few mechanisms | Cheapest | Strong |
+### 3.8 The request's candidate list
 
-**Ranking: 11 > 8 > 9 > 3 > 2 then 7 > 2 then 6 > 10 > 2 alone > 1 > 4 > 5.**
-
-**What the earlier rankings missed.**
-
-1. **They treated the constraints as fixed.** The request said never merging,
-   escalate-only at the gate and verified rulings all stay, so Option 3 lost
-   because one session would hold the ruling pen and repository writes
-   together. The owner has since dropped verified rulings and allowed
-   merging. Without a ruling pen, that objection has nothing to stand on.
-2. **They optimised where consent is typed.** The owner wants not to type
-   consent at all for reversible calls. Options 6 and 7 differ only in which
-   window the owner types into.
-3. **They read the manager's zero rulings as a verdict on the manager.** It
-   was a verdict on the ceremony. Across 18 days the owner never typed a
-   grant for flow, and still wants a manager that acts.
-4. **No option addressed an epic that changes midway.** The owner names this
-   as one of the biggest reasons for the request.
-5. **They counted roles, not mental models.** A sequencer and a driver are
-   cheap to run and still "a confusing mental model" as two manager-like
-   things.
-6. **The last draft ranked 8 and 9 as exclusive.** It chose the session
-   because the owner asked to direct it in conversation. That needs a window
-   to talk to. It does not need every decision to be made inside that
-   window's context.
-
-**What they got right, and this design keeps.** The driver's judgment was the
-supervisor work with recorded value, so the orchestrator does that work and
-may read what it needs. The loop PR #420 deleted trusted a drifted run file
-and could not be steered, so launches are decided by a command with no model
-that checks GitHub first, every decision is logged with how to undo it, and
-the limits return control to the owner. One long session's context was
-Option 3's open risk and Option 8's weakest point; Option 11 removes it in
-its default mode.
-
-**The owner's question about the top two ranks.** After reading this
-ranking the owner asked whether a fresh call per decision performs worse
-than one context with broad awareness. Neither has been measured on flow.
-The published evidence, the cost arithmetic and the measurement that will
-decide it are under Fork 1 in `## Decision analysis`. The owner accepted
-the fresh call as the default on one condition, which is now a requirement
-(22): switching to the other must be easy.
-
-### 3.8 The request's candidate list, and how this design was reviewed
-
-| Candidate in the request | Outcome now |
-| --- | --- |
-| Give each driver a waiter and rulings, retire the manager | Rejected. The waiter is kept; drivers and rulings both go. |
-| Leave the roles as they are | Rejected, rank 9. |
-| No model-driven sequencing | Rejected as a whole, rank 11. One part is kept: what is safe to launch is computed with no model. |
-| Keep both, split ownership strictly | Superseded. Three of its fixes are kept (`f1`). |
-| One manager window; the epic playbook becomes a mode | Adopted, with three changes the candidate did not have: one window per repo, started inside the repo; authority by identity instead of rulings; and decisions made by a fresh call instead of in the window. |
-
-The request asked for a reviewer who sees the facts and options but not the
-ranking. Two blind judge runs did that for the first draft. A two-reviewer
-cross-model review then read the whole second draft. For the redirected
-design Gemini wrote a design from the owner's goal alone, and then attacked
-an outline of it; those points are under `### Review history`. A second
-two-reviewer cross-model review (Gemini 4 Carbon and Claude Opus 5.5, all
-seven lenses each) then read the redirected design as committed at
-`892877e`; every point it raised is under `### Review history`. The owner
-then redirected the design a second time, on `7ea595a`. The cross-model
-review runs again on this revision, before the plan is merged, and again
-after any major change; its record is appended under `## Decision analysis`
-when it has run.
+Each candidate in the original request has an outcome, recorded in
+`design-history.md`. The one adopted is "one manager window; the epic
+playbook becomes a mode", with three changes: one window per repo, started
+inside the repo; authority by identity instead of rulings; and judgments
+made by a fresh call instead of in the window.
 
 ### 3.9 How the owner uses it
 
@@ -719,13 +522,14 @@ in section 3.17. This section is what the owner sees.
 | Change what it covers | "also cover pipeline X", "drive the reports epic too" | the orchestrator's window |
 | It lists plans that were already waiting a week or more | "drive these", or name the ones to leave | the orchestrator's window |
 | It escalates | "yes", or a redirect in your own words | the orchestrator's window |
-| A PR has a step only you can judge | "merge it, I checked the chart" (or tick the box on the PR and say "done") | the orchestrator's window |
+| A PR has a step only you can judge | "merge it, I checked the chart" (or tick the box on the PR and say "done"). When two PRs are waiting on you, each is shown with its number: "merge #1120" | the orchestrator's window |
 | It has gone back and forth 5 times with one pipeline | "yes" to its recommendation, or your own decision | the orchestrator's window |
 | An epic must change | "add X to the epic before f4", "drop f6" | the orchestrator's window |
 | Something should hold from now on | "wait on B until I have tested A" | the orchestrator's window; it is stored word for word |
 | You disagree with something it did | say so; it undoes what can be undone and logs the correction | the orchestrator's window |
 | Review what it has learned | "review learnings" | the orchestrator's window |
-| Change who makes the judgments | set `manager.decisionMode` to `window` or `fresh` | `~/.flow/config.json` |
+| Ask what it is doing | "what's running?" It answers with the status and the two counts. A question resets nothing | the orchestrator's window |
+| It stopped after committing 20 runs | reply to its summary, or "continue" | the orchestrator's window |
 | Look at it | `flow attach manager-<repo>` | a terminal |
 | Stop | `flow manage --stop` | a terminal |
 
@@ -762,7 +566,7 @@ sequenceDiagram
   Pipe-->>Watch: a pipeline pauses for plan approval
   Watch->>Orch: exits, which wakes the window with what changed
   Orch->>Call: one helper call for that pause
-  Call->>Call: mechanical checks, then one model call over the packet - charter, brief, your standing instructions, the plan, sibling plans, each in full
+  Call->>Call: mechanical checks, then one model call over the packet - charter, brief, your standing instructions and latest lines, the plan in full, sibling plans as extracts
   Call-->>Orch: verdict file, and the message to send
   alt approve or redirect, reversible, high confidence
     Orch->>Pipe: the prepared message - approve, with conditions 1 and 2
@@ -779,6 +583,7 @@ sequenceDiagram
   Orch->>Call: one helper call for the gate
   Call->>GH: unticked steps, CI and changed paths, with no model
   Call->>Call: one model call over deviations, journal, review results and each open step
+  Note over Call: Gemini reads the same packet beside it. Logged only, it blocks nothing.
   Call-->>Orch: verdict file
   alt it approves, every test step is ticked, CI is green, no one-way path changed
     Orch->>Pipe: message - merge (the hold is released)
@@ -790,8 +595,8 @@ sequenceDiagram
   else a step truly needs you, or a migration or infrastructure file changed
     Orch->>You: each open step, the evidence, its recommendation
     You->>Orch: "merge it, I checked the chart"
-    Orch->>Pipe: message carrying your line word for word
-    Pipe->>GH: the pipeline reads your line and merges its own PR
+    Orch->>Pipe: message - merge, naming your line by its id
+    Pipe->>GH: the merge guard checks that line in code, then the pipeline merges its own PR
   end
 ```
 
@@ -888,42 +693,41 @@ flowchart TD
   classDef you stroke-dasharray: 5 5
 ```
 
-**Where it stops for you.** A plan, a merge or an epic change that names a
-one-way action or touches a one-way path (migrations, infrastructure,
+**Where it stops for you.** A plan, a merge or an epic change that runs a
+one-way command or touches a one-way path (migrations, infrastructure,
 workflow files). A plan that fails a mechanical check a redirect cannot fix.
 A question of pure taste that neither the charter nor the brief settles. Any
-decision it is not highly confident of, after at most one re-ask. A test
-step that truly needs you (a subjective judgment, an external resource, a
-one-way action), or one the pipeline was sent back to run and could not. A
-pipeline error whose fix is not clear and reversible. A merge or an
-approval on which the second model disagrees. A plan that was
-already waiting more than 7 days when it started. A review question on an
-epic change, or work it invented. Starting an approved epic. A production
-write. Five exchanges with one pipeline at one pause, which stops only that
-pipeline. Twenty runs committed, or the day's spend on decision calls,
-which stops everything it does until you speak.
+decision it is not highly confident of. A test step that truly needs you (a
+subjective judgment, an external resource, a one-way action), or one the
+pipeline was sent back to run and could not. A pipeline error whose fix is
+not clear and reversible. A plan that was already waiting more than 7 days
+when it started. A review question on an epic change, or work it invented.
+Starting an approved epic. A production write. Five exchanges with one
+pipeline at one pause, which stops only that pipeline. Twenty runs
+committed, or the day's spend on decision calls, which stops everything it
+does until you reply to its summary or say "continue".
 
 ### 3.10 Every constraint that remains, why, and what it costs
 
 | Constraint | Why it exists | What it costs |
 | --- | --- | --- |
-| One-way doors come to the owner: production writes, deploys, spend, anything irreversible | A wrong call cannot be undone with a revert | Two screens with no model find them. A word list (`ONE_WAY_ACTION_PATTERNS`) runs over the commands a plan's tasks and test steps name. It matches on doubt, so a step that quotes `gh pr merge`, `flow eval`, `--max-budget-usd`, "billing" or "subscription" also comes to the owner; flow's own plans quote the first three, and this epic's `f4` will. A path list runs over the paths a plan names and the files a PR changes: migrations, infrastructure, workflow files. Of econ-data's last 40 merged PRs (sampled 2026-11-07), 5 applied a migration on merge and 11 applied Terraform or monitoring changes, so up to 16 in 40 PRs there will come to the owner at the gate for this reason alone. The screens start strict, as the owner agreed: every stop is logged with the pattern or path behind it, and after two weeks of that log the owner narrows them per repo through a committed list. Section 3.18 walks three PRs through them. |
+| One-way doors come to the owner: production writes, deploys, spend, anything irreversible | A wrong call cannot be undone with a revert | Two screens with no model find them. A word list (`ONE_WAY_ACTION_PATTERNS`) runs over the commands a plan will run: command lines and code spans in its task contracts and test steps. A match in plain prose is logged and stops nothing, so a step that talks about a subscription page no longer comes to the owner; a step that runs `gh pr merge`, even to check that it is refused, still does. A path list runs over the paths a plan names and the files a PR changes: migrations, infrastructure, workflow files. It stays strict, because a migration applied to production is not undone by reverting the PR. Of econ-data's last 40 merged PRs (sampled 2026-11-07), 5 applied a migration on merge and 11 applied Terraform or monitoring changes, so up to 16 in 40 PRs there will come to the owner at the gate for this reason alone. Every stop is logged with the pattern or path behind it, and after two weeks of that log the owner narrows them per repo through a committed list. Section 3.18 walks three PRs through them. |
 | It sends messages; it never types keystrokes into a pipeline's pane | Keystrokes land in whatever the pane is doing at that moment; a message arrives as a turn the pipeline can weigh | It cannot clear a pipeline's context or answer a form in a pipeline's window. This is why merging works by releasing a hold. The rule is about pipeline panes: flow's own hook already types a resume line into the orchestrator's own window after a clear. |
-| It never ticks a test step | The merge guard exists because a supervisor once relabelled unticked functional checks and merged a broken feature | A step is ticked only by the pipeline that ran it, with evidence. A step that truly needs the owner comes to the owner, with the evidence attached, and one reply releases the PR (Q27). |
-| The second model alone approves nothing, and its disagreement stops a release (D14) | A second reader is there to catch what the first missed, not to outvote it; the owner's subscription model was never given the owner's authority | A merge the orchestrator releases waits 5 to 14 more minutes for the second read, and each read uses subscription quota. A wrong disagreement costs the owner one reply. When agy cannot be reached the release goes ahead on the first verdict, with a note in the log and the status table |
+| It never ticks a test step | The merge guard exists because a supervisor once relabelled unticked functional checks and merged a broken feature | A step is ticked only by the pipeline that ran it, with evidence, and a step ticked after a send-back with no evidence attached blocks the gate again. A step that truly needs the owner comes to the owner, with the evidence attached, and one reply releases the PR (Q27). |
+| The second model blocks nothing by default, and alone it never approves anything (D14) | Plans and PRs already get a read by another model, a merge that passed the path screen is undone by a revert, and a check that gives way when agy is down cannot be relied on as a gate | One read per gate decision on the owner's subscription quota, started beside the Claude call so nothing waits for it. What it buys at first is a record of how often the two disagree. |
 | At the gate every unticked step is classified; a runnable one goes back to the pipeline, and a step labelled as a subjective sign-off or an owner decision is never sent back | Flow's own rule says a step whose only unmet preconditions are local and reversible is runnable, not manual (`references/output-style.md:154`), and pipelines break it often enough that the owner named it. The labels exist because an agent must not tick a judgment of taste | One more round at the gate for each PR with a runnable step: the pipeline re-runs its test-step pass and returns. If the classification is wrong in the cautious direction the owner sees a step an agent could have run; in the other direction the pipeline replies that it cannot run it, and it comes to the owner anyway (Q30). |
 | At every pause the decision looks for pipeline errors of product and process, redirects when the fix is clear and reversible, and raises the rest | The owner: the manager should be "aware of the possibility of pipelines making errors". The field record has one: an agreed condition missing from a PR until the gate | Part of the same decision call, so no extra call. A wrong "error" costs the pipeline one exchange to rebut. Each one is logged with its type (D13). |
-| Every judgment goes through one helper: a packet file in, a verdict file out. By default a fresh agent reads the packet; a config key makes the window the reader | A days-long context costs more on a wake that misses the cache and may decide worse as it grows; a decision made from a file can be replayed and compared. The owner accepted the fresh call provided the other option stays easy to reach | One headless call per judgment in the default mode, limited to $3 each today and by a daily limit. What the owner says in conversation counts in a fresh decision only once it is a standing instruction on disk. Two modes mean one test that runs both (requirement 22). |
-| The window cannot turn a refusal into an approval. It may add one labelled note with its source and ask again, once; it may always hold or escalate | An approval that comes from the window's recall of a long conversation cannot be replayed, and it is the weakness the fresh call exists to avoid | When the window knows something the fresh agent did not, that costs one more call. When the second call still refuses, it costs the owner one reply (section 3.17). |
+| Every judgment goes through one helper: a packet file in, a verdict file out, read by a fresh agent | A days-long context costs more on a wake that misses the cache and may decide worse as it grows; a decision made from a file can be replayed. The owner accepted the fresh call provided the other option stays easy to reach, and the file contract is what keeps it so | One headless call per judgment, limited to $3 each today and by a daily limit. What the owner says in conversation counts in a decision once it is on disk, which the record of typed lines does without the window having to do anything. |
+| The window cannot turn a refusal into an approval, and cannot add text to a packet. It may always hold a verdict or escalate | An approval that comes from the window's recall of a long conversation cannot be replayed. With the owner's typed lines in every packet and files one read away, the window holds nothing the judge cannot read | To add a fact, it goes on disk as a standing instruction or a line the owner types, and the next decision reads it. A decision the fresh agent cannot settle comes to the owner. |
 | Mechanical checks run before any approval: a current cross-model review by another model, a passing plan lint, file references that resolve, no open question marked for the owner, a recommendation of Proceed, no one-way action | They exist already (`checkPlanPreconditions`), cost no tokens, and mean no plan is approved on one model family's say-so | A plan that fails one is redirected to fix it or comes to the owner. A repo with no cross-model reviewer available gets no orchestrator approvals at all (Q13). |
 | Every message passes one check before it leaves: in scope, not in watch mode, stamped with the pause it answers, the body the helper prepared for a logged decision, under the limits | Each line answers one failure a reviewer found: a stale approval landing on a new plan, a watch-only session acting, a window that rewords a verdict | About 150 lines (estimate) and no tokens. A refused message costs one more turn. |
 | The pipeline checks the stamp and the decision log again when the message arrives | The sender cannot see a pause that changes while a message is in flight, and a message nobody logged did not pass the check | About 40 lines (estimate); one helper call per message. |
-| Every decision is logged with its reason and how to undo it | The owner reviews a day's decisions in minutes and can reverse one | The helper writes the undo line for each kind of message; the model does not. |
+| Every decision is logged with its reason and how to undo it, and only the helper writes the log | The owner reviews a day's decisions in minutes and can reverse one. A pipeline trusts a message because its decision is in the log, and the window reads untrusted text on every wake | The helper writes the undo line for each kind of message; the model does not. The window's and the pipelines' settings deny writes to the log, the decision folders, the thread record and the record of typed lines, as `bin/lib/secret-deny-rules.ts` does for today's manager files. A guard, not a proof. |
 | 5 exchanges with one pipeline's agent at one pause | The owner expects it to "go back and forth with agents to discuss and debate things and redirect", and wants that bounded per pipeline "so that it doesn't go on infinitely". A pipeline has about four pauses, so 5 per pause is about the owner's 20 across its life | At the limit only that pipeline stops being messaged. The owner gets both positions in a few lines and answers once. Every other pipeline is still driven. |
-| 20 pipeline runs committed since the owner's last message, and a daily limit on decision-call spend | A limit per pipeline does not bound money: each plan approval or launch commits a pipeline run with a recorded median cost of $46.42, so 20 of them is about $930 of work | A long unattended run stops and waits for any word from the owner. Gate releases, answers and holds do not count, so a healthy nine-feature epic (9 commitments) does not stall. There is no limit on messages across pipelines. Any message from the owner resets both counts (D4, Q29). |
+| 20 pipeline runs committed since the owner last told it to go on, and a daily limit on decision-call spend | A limit per pipeline does not bound money: each plan approval or launch commits a pipeline run with a recorded median cost of $46.42, so 20 of them is about $930 of work | A long unattended run stops and waits. Gate releases, answers and holds do not count, so a healthy nine-feature epic (9 commitments) does not stall. There is no limit on messages across pipelines. A status question resets nothing: the 20 resets when the owner replies to the stop summary or says to continue, and one pipeline's 5 resets when the owner names it or answers its escalation. This is narrower than the owner's "reset after every manual action/message by me" (D4, Q37). |
 | A pause already older than 7 days when the orchestrator first sees it needs the owner's word | Old pauses are often parked on purpose: of the four flow plans waiting about 20 days, section 3.11 recommends dropping two | One line per parked pipeline in the first status table; "drive these" clears it (Q28). |
-| Anything past a limit needs a line the owner typed after the escalation was shown, carried word for word: a wider scope, watch to drive, a one-way approval, a release past an unticked step, starting an epic | Text read from a PR or a plan must not be able to widen what the session may do, and the merge guard records a supervisor that cited a stale "merge" instruction given earlier for another purpose | One typed reply. The helper copies the line; the receiving pipeline reads it and acts only if it says to. No word matching and no handles. |
-| Pipelines it drives run with auto-merge off | Otherwise a PR with no unticked step merges before the orchestrator has looked | Each merge waits for a wake and a decision call. If the orchestrator stops or its waiter dies, each PR it holds announces itself as gated and waits for the owner; it does not merge. |
+| Anything past a limit needs a line the owner typed after the escalation was shown: a wider scope, watch to drive, a one-way approval, a release past an unticked step, starting an epic | Text read from a PR or a plan must not be able to widen what the session may do, and the merge guard records a supervisor that cited a stale "merge" instruction given earlier for another purpose | One typed reply. The helper passes the line by its id. For a merge past an unticked step the merge guard checks the line in code: typed after the escalation, no question, no negation, and it names that PR or answers the only open escalation. A conditional reply is a redirect. |
+| Pipelines it drives run with auto-merge off | Otherwise a PR with no unticked step merges before the orchestrator has looked. The owner chose this | Each merge waits for a wake and a decision call, where a fully ticked, green PR merges by itself today. If the orchestrator stops or its waiter dies, each PR it holds announces itself as gated and waits for the owner; it does not merge. The alternative, merge first and check fit afterwards, is Q36. |
 | The epic's committed plan changes only through a reviewed PR; the orchestrator merges it only when it touches the epic's files alone, the review leaves nothing for the owner, and no question about invented work is open | The manifest's descriptions become pipeline prompts, so an unreviewed edit is unreviewed work | Minutes and one review per change. |
 | What is safe to launch is computed with no model, against GitHub | The deleted loop launched from a run file that had drifted | None beyond today's sequencer code, kept as one command. |
 | It judges at the product level; at the gate the decision call may read changed files, and it does not review code | The owner wants the view the pipeline lacks | It can miss a defect only visible in code. The pipeline's own review covers that. |
@@ -990,14 +794,23 @@ Candidate follow-ups raised by the reviews and not taken into this epic:
   keyed by repo and decisions are made per packet, so widening is cheaper
   than it was.
 - Restarting the orchestrator's window automatically when it grows. Not
-  needed for correctness in the default mode, since no decision depends on
-  the window there. It would matter again if the owner switched to the
-  window mode for good.
+  needed for correctness, since no decision depends on the window.
 - Letting the orchestrator tick a test step it verified itself (Q2), after
   the record `f4` keeps.
-- Running the one-way word screen only over commands a plan will execute.
-  The per-repo list of patterns to ignore is no longer a candidate: `f2`
-  builds it, so narrowing after two weeks is an edit to a committed file.
+- Comparing a fresh call with the window as judge on the same decisions. A
+  one-shot replay of old pauses cannot show what a context that has run for
+  days gains or loses, and two of the four recorded cases have lost their
+  inputs. Taken up if the trial's record shows the fresh call missing
+  conflicts between pipelines; the file contract means it needs one more
+  reader and nothing else.
+- Approving and merging reversible work first and checking it afterwards,
+  with a digest and a veto, and checking agreed conditions at the gate from
+  a written list with no model (override V5; the first half is Q36).
+- Detecting a pipeline error that keeps recurring and proposing a skill
+  change automatically. Errors are logged by type from the first day; a
+  counter is premature before any have been logged.
+- Telling a destructive migration from an additive one, so that the path
+  screen could let the second kind through.
 - A count of releases that were later reverted, shown beside the count of
   approvals later reversed. It needs a search of the base branch for revert
   commits that no helper does today.
@@ -1064,104 +877,138 @@ windows; widening to one window later is the same skill with a wider scope.
 them; the helper writes them, and one check runs before a message leaves.**
 Context: in 18 days no grant was typed for flow and no ruling was written,
 and grants and rulings cost about 1,340 lines. Decision: typed messages
-(`approve`, `redirect`, `answer`, `ask`, `merge`, `cancel`, `note`), each
-carrying the decision's id, a stamp of the pause it answers, a reason and an
-undo line. An `ask` is a question or a reply in a debate: it expects the
-pipeline's answer and moves nothing by itself. The pipeline writes its side
-of an exchange to disk through one helper call, so the next decision reads
-the pipeline's own words and not the window's account of them (Q33). The decision helper prepares the message from the verdict and writes
-the undo line for that kind of message; the window sends it. The existing
-send guard becomes the one check: target in scope; not in watch mode; stamp
-equals the target's current phase and the time it entered it; the body is
-the one prepared for a logged decision; limits not reached. A message that
-carries the owner's own answer holds the owner's line word for word, copied
-by the helper from the record of what the owner typed and never written by
-the model. It is allowed only for an escalation that was shown before the
-line was typed and is still open, and the receiving pipeline reads the line
-and acts only if it says to. On receipt the pipeline checks the stamp, and
-that the decision is in the log, once more. Consequences: no ruling files,
-no grants, no relay; the window cannot reword a verdict; the residual risk
-is in section 3.10.
+(`approve`, `redirect`, `answer`, `ask`, `merge`, `cancel`, `note`; `f5`
+adds `hold` and `resume`, D6), each carrying the decision's id, a stamp of
+the pause it answers, a reason and an undo line. An `ask` is a question or
+a reply in a debate: it expects the pipeline's answer and moves nothing by
+itself. The pipeline writes its side of an exchange to disk through one
+helper call, so the next decision reads the pipeline's own words and not
+the window's account of them (Q33). The decision helper prepares the
+message from the verdict and writes the undo line for that kind of message;
+the window sends it. The existing send guard becomes the one check: target
+in scope; not in watch mode; stamp equals the target's current phase and
+the time it entered it; the body is the one prepared for a logged decision;
+limits not reached.
 
-**D3. Every judgment goes through one helper with one contract, judged
-from the product seat; a fresh call reads the packet by default.** Context:
-the owner wants the view a pipeline lacks. A long session costs more on a
-wake that misses the cache and may judge worse as it grows; a fresh agent
-sees only what it is given. The owner accepted the fresh call as the
-default "as long as the code is implmented in such a way that we can
-somewhat easily modify it to go from a fresh call to the other option". The
-headless executive already has most of the contract: it writes a packet to
-a file, starts one headless call, reads the result from a file, and checks
-it against a schema (`bin/lib/exec-review-plan.ts:379`). It has never
-reached a verdict in the field because it sat behind a grant. Decision:
-reuse it as the decision helper, in three steps.
+A message that carries the owner's own answer holds the owner's line word
+for word, copied by the helper from the record of what the owner typed and
+never written by the model. It is allowed only for an escalation that was
+shown before the line was typed and is still open. Which escalation a line
+answers is decided in code, with the matcher flow has today
+(`bin/lib/manager-owner-words.ts`: `names` at line 45, the negation test at
+line 82, the question test at line 98), which is kept and not deleted. A
+line that names a pipeline or a PR number answers that one. A line that
+names none is accepted only when exactly one escalation is open; with two
+or more open, each is shown with its PR number so that "merge #1120"
+matches. A line with a question mark answers nothing.
 
-1. *Prepare.* Run the mechanical checks, then build the packet from disk and
-   write it to a file kept with the decision (today it is written to a
-   scratch folder and deleted).
-2. *Judge.* `manager.decisionMode` chooses who reads the packet and writes
-   the verdict file. `fresh` (the default): one call through
-   `flow-claude-headless` with read-only tools and today's per-call limits
-   ($3, 25 turns, 8 minutes) as config keys. `window`: the orchestrator's
-   window reads the same packet file and writes the same verdict file.
+Only the helpers write the decision log, the decision folders, the thread
+record and the record of typed lines. The window reads untrusted text on
+every wake, and a pipeline trusts a message because its decision is in the
+log, so the window's settings and the pipelines' settings deny writes to
+those paths, the way today's manager files are denied
+(`bin/lib/secret-deny-rules.ts:139` to `:155`, kept for the manager's own
+window by `ensureManagerSettings`, `bin/lib/manage.ts:164`). Those rules
+name `~/.flow/manager/` paths exactly, so `f2` extends them to the per-repo
+home. On receipt the pipeline checks the stamp, and that the decision is in
+the log, once more. Consequences: no ruling files, no grants, no relay; the
+window cannot reword a verdict or forge a log line through its own tools;
+the residual risk is in section 3.10.
+
+**D3. Every judgment goes through one helper with one contract, judged by
+a fresh call from the product seat.** Context: the owner wants the view a
+pipeline lacks. A long session costs more on a wake that misses the cache
+and may judge worse as it grows; a fresh agent sees only what it is given.
+The owner accepted the fresh call "as long as the code is implmented in such
+a way that we can somewhat easily modify it to go from a fresh call to the
+other option". The headless executive already has most of the contract: it
+writes a packet to a file, starts one headless call, reads the result from a
+file, and checks it against a schema (`bin/lib/exec-review-plan.ts:379`). It
+has never reached a verdict in the field because it sat behind a grant.
+Decision: reuse it as the decision helper, in three steps.
+
+1. *Prepare.* Refuse to decide while an owner turn is newer than the
+   window's last state sync. Run the mechanical checks. Build the packet
+   from disk and write it to a file kept with the decision (today it is
+   written to a scratch folder and deleted).
+2. *Judge.* One call through `flow-claude-headless` with read-only tools
+   and today's per-call limits ($3, 25 turns, 8 minutes). It reads the
+   packet file and writes the verdict file.
 3. *Finish.* Check the verdict file against one schema, apply the bar (an
    approve stands only at high confidence, on a reversible change, with a
-   file reference that resolves), log the decision with its cost, and
-   prepare the message with its stamp and undo line. This step is the same
-   code in both modes, and a test runs both modes against it.
+   file reference that resolves), log the decision, and prepare the message
+   with its stamp and undo line.
 
-The packet holds documents in full. Today it is cut to 90,000 characters
+One reader is built. The owner's condition is met by the boundary, not by
+a second mode: nothing in Prepare or Finish knows who wrote the verdict
+file, and a test puts a stub's verdict through Finish to keep it so.
+Letting the window judge later means adding one reader behind the same two
+files. There is no mode key and no second reader in this epic.
+
+What the packet holds. Today it is cut to 90,000 characters
 (`bin/lib/exec-review-packet.ts:21`): the plan is an excerpt of named
 sections and task titles (line 118), the brief stops at 4,000 characters,
-the cross-model review at 12,000, the design excerpt at 20,000, sibling
-pipelines are one line each with no plan, and the decision log is the last
-20 lines with each reason cut to 300 characters. Under this decision the
-packet carries: the decision prompt, the charter (`## Deciding on my
-behalf` in `~/.flow/product.md`), the repo's `.flow/product.md`, the
-owner's standing instructions and holds, the decision log for the repo
-with its reasons, and the whole thread with that pipeline at that pause
-(every message sent and every reply, word for word). Then by kind. Plan
-pause: the plan, its cross-model review, each sibling's plan, the epic
-design. Interview or clarification: the questions and the pipeline's
-recommended defaults. New pipeline: its request and its plan once one
-exists. Gate: the PR's description and deviations, the test steps, the
-journal, review results and the list of changed paths, with read access to
-the worktree for the changed files it chooses to read. Epic: the design,
-the board and the newly merged PR descriptions. Nothing that exists in full
-is summarised. A packet larger than a configured ceiling keeps its
-lowest-priority documents as named files for the agent to read; it never
-replaces one with a summary. The fresh agent may also read records itself:
-the decision log, the standing instructions, the record of what the owner
-typed, plans and the PR. Untrusted text sits inside marked sections.
+sibling pipelines are one line each with no plan, and each logged reason
+is cut to 300 characters. Removing every cut is not the answer either: in
+a busy epic a packet with every sibling plan and the whole design in it
+reaches the per-call limits, no verdict comes back, and each exchange of a
+debate reloads 100,000 tokens or more. So:
+
+| In the packet | How |
+| --- | --- |
+| The document being judged: the plan with its cross-model review, or the interview questions with the pipeline's defaults, or the PR's description, deviations, test steps, journal, review results and changed paths | In full |
+| The thread with that pipeline at that pause, every message and every reply | In full, word for word |
+| The owner's standing instructions and holds, and the lines the owner typed since the last decision | In full, word for word |
+| The charter (`## Deciding on my behalf` in `~/.flow/product.md`) and the repo's `.flow/product.md` | In full |
+| Each sibling pipeline's plan | Its goal, its scope boundary, the paths its tasks touch and its decisions, copied verbatim. The full file is named and one read away |
+| The epic design | The sections that bear on the target feature, copied verbatim. The full file is named and one read away |
+| The decision log | The entries about this pipeline and its siblings, with full reasons. The file is one read away |
+
+Nothing in a packet is a summary a model wrote. Every extract is a
+verbatim copy of named parts of a document, chosen by code, and the packet
+says which parts and where the rest is, as today's packet already does for
+the plan (`bin/lib/exec-review-packet.ts:248`). That is what the owner's
+"nothing summarised" means here: the judge never reads a paraphrase, and
+it can open anything. When a call hits a per-call limit with no verdict,
+the helper retries once with the lowest-priority documents moved out of
+the packet into named files, and escalates if that fails too. Untrusted
+text sits inside marked sections.
 
 The verdict is one of: approve, redirect with numbered points, answer, ask
-the pipeline, need more information (with questions for the window), or
-escalate. `checkPlanPreconditions` runs before the call on every approval.
-At an interview the decision weighs every default, accepts a sound one in
-the same answer, asks the pipeline for a code fact, and brings pure taste
-to the owner. (Features launched from an epic skip the interview today, so
-that applies to standalone pipelines and to clarification pauses.) The
-call's model and effort are the window's (`models.manager`,
-`efforts.manager`; opus and high by default) unless set apart.
-Consequences: switching modes is one key and no code; a decision can be
-replayed from its packet, which is what makes the two modes comparable on
-recorded pauses (Q32); no diff-summary helper; the window's skill is small,
-because the judgment lives in the decision prompt; and a fresh call cannot
-disturb the pipeline it reads about, because `flow-claude-headless` never
-passes `FLOW_SLUG` or `TMUX_PANE` to its child
-(`bin/lib/claude-headless.ts:49`) and the stop guard finds a pipeline from
-`FLOW_SLUG` alone (`bin/flow-stop-guard.ts:5`). How the window and the
-fresh agent interact, and the one way the window can change a verdict, is
-section 3.17.
+the pipeline, or escalate. `checkPlanPreconditions` runs before the call on
+every approval. At an interview the decision weighs every default, accepts
+a sound one in the same answer, asks the pipeline for a code fact, and
+brings pure taste to the owner. (Features launched from an epic skip the
+interview today, so that applies to standalone pipelines and to
+clarification pauses.) The call's model and effort are the window's
+(`models.manager`, `efforts.manager`; opus and high by default) unless set
+apart.
+
+What is measured. No decision call has reached a verdict in the field, and
+whether one does depends on two numbers nobody has: how large a packet is
+and what a call costs. From its first day the helper logs, for every
+decision: the packet's size, the call's cost, the time to a verdict,
+whether a verdict came back, and later whether the decision was reversed.
+The trial reads that record (Q26). There is no replay of old pauses in this
+epic: two of the four recorded cases have lost their inputs, and a
+one-shot replay cannot show what a context that has run for days gains or
+loses. Comparing the two readers is a candidate follow-up (section 3.11).
+
+Consequences: a decision can be replayed from its packet; no diff-summary
+helper; the window's skill is small, because the judgment lives in the
+decision prompt; and a fresh call cannot disturb the pipeline it reads
+about, because `flow-claude-headless` never passes `FLOW_SLUG` or
+`TMUX_PANE` to its child (`bin/lib/claude-headless.ts:49`) and the stop
+guard finds a pipeline from `FLOW_SLUG` alone (`bin/flow-stop-guard.ts:5`).
+How the window and the fresh agent interact is section 3.17.
 
 **D4. Two limits, as the owner meant them.** Context: nothing bounds a
-driver today. The last draft read the owner's "20 roundtrips" as 20 pipeline
-runs committed. The owner corrected that: "it should have at most 20 back
-and forth conversations with any given agent before requiring my input and
-pausing", allowed that "maybe 20 is too high", and asked whether one limit
-across all windows would be better, noting that with 20 live windows it
-would allow one message each. Decision: both kinds of limit, each for what
-it bounds.
+driver today. The owner's limit is on conversations: "it should have at
+most 20 back and forth conversations with any given agent before requiring
+my input and pausing", with "maybe 20 is too high", and a question whether
+one limit across all windows would be better, noting that with 20 live
+windows it would allow one message each. Decision: both kinds of limit,
+each for what it bounds.
 
 - *Per pipeline, per pause: 5 exchanges* (`manager.maxExchangesPerPause`).
   An exchange is one message the orchestrator sends to that pipeline's
@@ -1172,24 +1019,32 @@ it bounds.
   that pause, the fifth call is told it is the last and must state both
   positions, and the owner gets them in a few lines with a recommendation.
   Every other pipeline is still driven.
-- *Global: 20 pipeline runs committed since the owner last spoke*
-  (`manager.maxCommitments`): a plan approval or a launch, once per
-  pipeline. This is the limit on money, which a per-pipeline limit does not
-  give: 20 commitments is about $930 at the recorded median of $46.42 a
-  run. At this limit it stops acting, keeps watching and sends one summary
-  with the count, the dollars committed and the day's decision spend. Gate
-  releases, answers and holds do not count.
+- *Global: 20 pipeline runs committed* (`manager.maxCommitments`): a plan
+  approval or a launch, once per pipeline. This is the limit on money,
+  which a per-pipeline limit does not give: 20 commitments is about $930 at
+  the recorded median of $46.42 a run. At this limit it stops acting, keeps
+  watching and sends one summary with the count, the dollars committed and
+  the day's decision spend. Gate releases, answers and holds do not count.
 - *No limit on messages across pipelines.* It would stall a busy repo for
   no gain: the owner's own example shows it.
-- *Any message the owner types resets both.*
+- *What resets them.* A pipeline's exchange count returns to zero when
+  that pipeline moves past the pause, or when the owner's message names
+  that pipeline or answers its escalation. The commitment count returns to
+  zero when the owner replies after the stop summary was shown, or tells it
+  to continue. A question resets neither: "what's running?" must not re-arm
+  $930 of commitments or give every stalled pipeline five more rounds. Both
+  counts show in one line wherever the orchestrator reports status. The
+  owner's words were "reset after every manual action/message by me", and
+  the second redirect settled "any message from the owner resets both".
+  This is narrower. Both reviewers asked for it, and it is the owner's to
+  confirm (Q37).
 - *The day's spend on decision calls* keeps its own limit
   (`manager.dailyBudgetUsd`), which is exact because every headless call
   reports its cost. Today's default of $20 (`bin/lib/manager-config.ts:15`)
   was set when the executive made one call per plan. With a debate
-  expected, one contested pause can take five calls and a re-ask for each,
-  which is up to $30 at the $3 limit per call and more than the whole
-  day's limit. The proposed default is $60 per repo, to be set from the
-  first week's record of what a call costs (Q29).
+  expected, one contested pause can take five calls, which is up to $15 at
+  the $3 limit per call. The proposed default is $60 per repo, to be set
+  from the first week's record of what a call costs (Q29).
 
 Where the counts live: nowhere new. Both are derived from the repo's
 decision log and the record of what the owner typed, the way the
@@ -1213,11 +1068,12 @@ could very well be automated and should be driven by the agent, not by me."
 Flow's own rule already says so: a step whose only unmet preconditions are
 local and reversible is runnable, not manual
 (`references/output-style.md:154`). Decision: pipelines it drives run with
-auto-merge off. At the gate a check with no model reads the unticked steps,
-CI, the changed files against the one-way path list (built-in: migrations,
-infrastructure, workflow files; plus the repo's own list) and the plan
-against the one-way word list. Then one decision call judges deviations and
-fit, and classifies every unticked step:
+auto-merge off (`manager.gateEveryMerge`, on by default; Q36). At the gate
+a check with no model reads the unticked steps, CI, the changed files
+against the one-way path list (built-in: migrations, infrastructure,
+workflow files; plus the repo's own list) and the plan's commands against
+the one-way word list. Then one decision call judges deviations and fit,
+and classifies every unticked step:
 
 - *It needs the owner:* a subjective judgment, an external or production
   resource, a one-way action. A step labelled `SUBJECTIVE:` or `DECISION:`
@@ -1225,38 +1081,65 @@ fit, and classifies every unticked step:
   what an agent must not tick. If the decision thinks such a label is
   wrong it says so to the owner; it does not send the step back.
 - *It is runnable:* its only unmet preconditions are local and reversible.
-  It goes back to the pipeline in one message that names the steps. The
-  pipeline runs its own test-step pass again, the route a "run the
-  remaining tests" request takes at the gate today
-  (`skills/pipeline/flow-pipeline/references/phases/step-09-gate.md:109`),
-  ticks each step that passes with its evidence, and returns to the gate. A
-  step it cannot run comes back with the reason and is then the owner's.
+  It goes back to the pipeline in one message that names the steps. A step
+  it cannot run comes back with the reason and is then the owner's.
+
+How a sent-back step is run. The pipeline uses the route a "run the
+remaining tests" request takes at the gate today: the re-drive of its
+test-step pass, which does not leave `gated` for `reviewing`
+(`skills/pipeline/flow-pipeline/references/phases/step-09-gate.md:109`). No
+new phase or transition is added. Entering `gated` has already reaped the
+browser (line 51 of the same file), so the audit happens after teardown and
+the re-drive brings the stack up again from the repo's manifest and runs a
+browser step headless. The other choice, auditing before teardown, would
+leave a browser and a dev server running for as long as the orchestrator
+takes to wake, which flow's rule against leftover resources forbids. One
+limit follows: the pipeline has already re-driven its un-run `Browser:`
+checks once by itself before it reaches `gated` (line 52), so a `Browser:`
+step still open there is not sent back a second time. It comes to the
+owner with what that re-drive recorded.
+
+A step ticked after a send-back needs its evidence. The gate check, with no
+model, compares the steps named in the send-back with what the pipeline
+attached; a step that is now ticked with nothing attached blocks the
+release again and is reported as a claim with no evidence. That closes the
+case of a pipeline sent back to "run" what is really a judgment of taste.
 
 The orchestrator never ticks a step, and it has no command that edits a
 PR's checkboxes. This is where gate work moves off the owner: what reaches
 the owner is what only the owner can judge. On an approve with no step
 unticked, a release command turns auto-merge back on for that pipeline, and
 the `merge` message makes the pipeline run its own gate and merge step
-again. The merge guard's conditions are unchanged. When the owner is
-needed, the owner gets one message and answers once, in the orchestrator's
-window; that line is carried word for word. If the box is ticked by then,
-the normal release runs. If it is not, the pipeline reads the owner's line
-and, only when the line says to merge with those steps open, records the
-merge guard's existing override and merges; the comment the guard already
-posts quotes the line. `f4` records, from its first day, which steps were
-open, how each was classified, and how each ended (run and ticked by the
-pipeline, ticked by the owner, released as it was, redirected). When the
-orchestrator is stopped or its waiter's heartbeat is stale, each PR it
-holds announces itself as gated and waits for the owner. Consequences: the
-pipeline still merges its own PR and does its own cleanup; the orchestrator
-never merges past an unticked step by itself; there is one new, named way
-for the owner to confirm an override (Q27); and the audit can only add to
-what an agent runs. It cannot tick or remove a step, so relabelling a
-functional check as subjective to get a merge, the incident the merge guard
-was built for (`bin/flow-merge-guard.ts:5`), is not reachable through it.
-The risk that remains is an unlabelled step that is really a judgment of
-taste: a pipeline sent back to run it could tick it, as a pipeline already
-can today without being asked (Q30).
+again. The merge guard's conditions are unchanged.
+
+When the owner is needed, the owner gets one message and answers once, in
+the orchestrator's window. If the box is ticked by then, the normal release
+runs. If it is not, merging past it is the merge guard's existing override,
+and whether the owner's line allows it is checked in code, not read by a
+model: a pipeline deciding whether a carried line means "merge" is the
+failure the guard was built to close (`bin/flow-merge-guard.ts:5`). The
+guard's record mode gains one way in besides the form: the id of an owner
+line. It accepts that id only when the line was typed after the escalation
+was shown, has no question mark and no negation, and names that PR or
+answers the only open escalation (the matcher in D2). A conditional reply
+("merge it after you fix the label") is a redirect, not an override. The
+comment the guard already posts quotes the line.
+
+`f4` records, from its first day, which steps were open, how each was
+classified, and how each ended (run and ticked by the pipeline, ticked by
+the owner, released as it was, redirected). When the orchestrator is
+stopped or its waiter's heartbeat is stale, each PR it holds announces
+itself as gated and waits for the owner. Consequences: the pipeline still
+merges its own PR and does its own cleanup; the orchestrator never merges
+past an unticked step by itself; there is one new, named way for the owner
+to confirm an override, checked by the guard (Q27); and the audit can only
+add to what an agent runs. It cannot tick or remove a step, so relabelling
+a functional check as subjective to get a merge is not reachable through
+it. What it costs: a fully ticked, green PR with no one-way path merges by
+itself today, and under this decision it waits for a wake and a call, and
+does not merge at all while the orchestrator is down. The owner chose that.
+The alternative is that such a PR merges as today and the fit check runs
+afterwards, with a revert as the remedy (Q36).
 
 **D6. Epics are a mode.** Context: a sequencer window and a driver session
 per epic today. Decision: the sequencer's launch guard becomes one command,
@@ -1268,8 +1151,23 @@ sequencer loop and its window are deleted. The executive's wave review
 becomes the epic kind of decision call: after a feature merges it reads the
 merged PR descriptions against the design and returns continue, propose a
 plan change (D7) or escalate; its reorder of launches is dropped.
-Consequences: one launcher, so launch context needs no separate store; a
-model chooses when to launch, a command decides whether it is safe.
+A hold stops wasted work. Holding a PR at the gate (D5) does not stop a
+sibling that is still building, and a pivot may drop what it builds: a full
+run, about $46 at the median, spent for nothing. So for a pipeline that is
+still running, a hold is also a typed message, `hold`. The pipeline that
+receives a current, logged `hold` stops at its next pause: it finishes the
+step it is in, records that it is waiting, and ends its turn. Its PR stays
+open and its worktree stays. A logged `resume`, or a `redirect` once the
+pivot has merged, continues it from that point. No new phase is added:
+flow already has a pause that a pipeline can re-enter its steps from,
+`needs-human`, with the step it left recorded in its phase log
+(`pausedPhase`, `bin/lib/state.ts:1203`), and the stop guard already lets a
+turn end there. Not verified here: how soon a session that is in the
+middle of a long turn reads a message sent to it. `f5`'s plan has to
+measure that, and until it has, "its next pause" is the promise, not "at
+once" (Q39). Consequences: one launcher, so launch context needs no
+separate store; a model chooses when to launch, a command decides whether
+it is safe; a held sibling costs what it has spent so far and no more.
 
 **D7. An epic's plan changes through a reviewed PR the orchestrator may
 merge.** Context: epics change midway, and a hand-merged amend PR has been
@@ -1307,14 +1205,15 @@ typing the resume line into the manager's own window
 (`bin/flow-session-start-hook.ts:34`), and the resume prints the records,
 each once, in place of today's model-written note. There is no context
 threshold, no status-line script, and no pause that waits for the owner to
-type `/clear`. Consequences: in the default mode a compaction or a crash of
-the window cannot lose a standing instruction or change a decision, and the
-owner may clear the window at any time. What the owner says in passing is
-not seen by a fresh decision until the window has recorded it, so the skill
-records an instruction before it acts on it. In the window mode the
-window's own context is one more input, by the owner's choice; the packet
-it reads still holds the same records from disk, so a clear loses only what
-was never recorded.
+type `/clear`. Consequences: a compaction or a crash of the window cannot
+lose a standing instruction or change a decision, and the owner may clear
+the window at any time. What the owner says in passing reaches the next
+decision without the window doing anything: the hook that records every
+line the owner types runs before the window sees it, every packet includes
+the lines typed since the last decision, and the helper refuses to decide
+while an owner turn is newer than the window's last state sync. The skill
+still records a standing instruction before it acts on it, so that it
+outlives the lines around it.
 
 **D10. Learning is a log first.** Context: corrections are lost today.
 Decision: an append-only log under `~/.flow/`, read as guidance by every
@@ -1331,16 +1230,31 @@ waiting is announced once and listed, with the wait measured. Consequences:
 the earlier draft's pause-side record of agreed changes is dropped, because
 conditions now travel inside the approval itself.
 
-**D12. Every limit is a config key.** Decision: each feature adds its keys
-with a default and one row in `docs/configuration.md`. Suggested names:
-`manager.decisionMode` (`fresh`), `manager.maxExchangesPerPause` (5),
-`manager.maxCommitments` (20), `manager.dailyBudgetUsd` (exists, $20 today;
-$60 proposed, Q29), `manager.medianRunUsd` (46.42),
-`manager.parkedAfterDays` (7), `manager.unavailableAfterSec` (1,800, twice
-the waiter's heartbeat), `manager.errorRecursAt` (3), `manager.secondOpinion`
-(`gate-and-unsure`; D14), `manager.defaultMode`, `manager.gateEveryMerge`, the per-call limits, the
-packet ceiling, and the decision call's model and effort. No feature of its
-own.
+**D12. A key for what the owner would reasonably change, a constant for the
+rest.** Context: the owner wants settings for what is reasonably
+configurable, and the product brief warns against keys nothing reads.
+Decision: eight keys, each with a default and one row in
+`docs/configuration.md`, added by the feature that first reads it.
+
+| Key | Default | Read by |
+| --- | --- | --- |
+| `manager.maxExchangesPerPause` | 5 | the send guard, from `f2` |
+| `manager.maxCommitments` | 20 | the send guard, from `f2` |
+| `manager.dailyBudgetUsd` (exists) | $20 today; $60 per repo proposed (Q29) | the decision helper, from `f2` |
+| `manager.parkedAfterDays` | 7 | the decision helper, from `f2` |
+| `models.manager`, `efforts.manager` (exist) | opus, high | the decision call, from `f2` |
+| `manager.gateEveryMerge` | on (Q36) | the launch and the gate, from `f4` |
+| `manager.secondOpinion` | `shadow` (Q35) | the gate decision, from `f4` |
+
+Constants in code, not keys: the median cost of a run used in the stop
+summary ($46.42), the heartbeat age at which the orchestrator counts as
+unavailable (1,800 seconds, twice the waiter's heartbeat), the per-call
+limits ($3, 25 turns, 8 minutes), the size at which a packet moves
+documents out to files, and the number of unhandled learnings at which the
+orchestrator raises them (5, in `f9`). There is no decision-mode key (D3), no default-mode
+key (the `--watch` flag is the one way to say it) and no recurrence
+threshold (D13). A constant becomes a key when the owner asks to change
+it.
 
 **D13. It looks for pipeline errors at every pause.** Context: the owner
 wants "the manager being aware of the possibility of pipelines making
@@ -1364,97 +1278,79 @@ The verdict names each error with its type, and the helper logs it. The
 fix is a redirect when it is clear and reversible: it can be said in one
 sentence, it changes no scope, and it is undone by reverting a commit or
 editing the PR's text. Anything else is raised to the owner with a
-recommendation. A redirect for an error counts as one exchange. When one
-type has been logged `manager.errorRecursAt` times in a repo within 30
-days, one entry goes to the learnings log proposing a change to the flow
-skill that should have prevented it (`f9`). The owner reviews it with the
-other learnings, and nothing in flow changes before the owner's yes.
-Consequences: no extra call, because the look is part of a decision already
-being made; a false alarm costs the pipeline one reply; and the lasting fix
-for an error that keeps recurring is made at its source, in a skill, so
-the audit does not have to catch it for ever. The plan and interview kinds
-carry the list from `f2`, the gate kind from `f4`.
+recommendation. A redirect for an error counts as one exchange. Errors are
+logged by type and nothing counts them: when the owner says "review
+learnings" (`f9`), the logged errors are grouped by type beside the
+owner's corrections, and a type that keeps showing up is proposed as a
+change to the flow skill that should have prevented it. Nothing in flow
+changes before the owner's yes. A counter that raises such a proposal by
+itself is a candidate follow-up (section 3.11); it is premature before any
+error has been logged. Consequences: no extra call, because the look is
+part of a decision already being made; a false alarm costs the pipeline
+one reply. The plan and interview kinds carry the list from `f2`, the gate
+kind from `f4`.
 
-**D14. A second model reads the orchestrator's own judgments where it acts
-alone or is about to give up.** Context: the owner asked whether there is
-"a place where we should add a second model for diverse opinions", using
-the Gemini models flow already reaches through agy. Every decision call is
-Claude judging work Claude wrote. Decision: `f4` adds one step to the
-helper's finish, after the first verdict and before anything is prepared.
-The same packet file goes to Gemini through `flow-delegate`, and a second
-verdict file comes back and passes the same schema check. It runs before a
-release at the gate, when an approve fails only the confidence bar, and
-when a debate reaches the exchange limit. Both approve: it acts. They
-differ: the owner gets both positions. The second verdict alone approves
-nothing, and no mechanical check or limit changes. One new key,
-`manager.secondOpinion` (`off`, `gate-and-unsure`, `always`), and nothing
-else new: the opt-in is the existing `review.gemini`, the model is the
-existing `delegate.models.planReview`, and the time bound is the plan
-review's. Consequences: a released merge waits 5 to 14 minutes longer; the
-packet, which holds the charter and the owner's standing instructions, is
-sent to Google under the opt-in the owner already gave for plans and PRs;
-and when agy cannot be reached the first verdict stands with a logged
-note. Detail in section 3.19; unconfirmed by the owner (Q35).
+**D14. A second model watches the gate; it does not gate anything yet.**
+Context: the owner asked whether there is "a place where we should add a
+second model for diverse opinions", using the Gemini models flow already
+reaches through agy. The last draft made Gemini's read a condition of a
+release and of acting on an unsure verdict. Both reviewers of that draft
+objected, on four grounds: a merge that passed the path screen is undone by
+a revert, and it would wait 5 to 14 minutes; the check gave way exactly
+when agy was down; letting Gemini's agreement turn a medium-confidence
+approval into an action weakened the confidence bar; and plans and PRs
+already get a read by another model. Decision: `f4` adds a shadow read at
+the gate. When the gate decision starts its Claude call, the helper also
+hands the same packet file to Gemini through `flow-delegate`. The result
+is logged beside the first verdict: whether the two agreed, and on a
+disagreement what Gemini named. Nothing waits for it and nothing is
+blocked or released on it. One key, `manager.secondOpinion`: `off`,
+`shadow` (the default), or `gate`, in which a release needs both to
+approve and a disagreement comes to the owner with both positions. The
+owner turns `gate` on if the record shows the second read catching
+something. An approval at medium confidence comes to the owner as before,
+and a stalled debate comes to the owner with two positions, not three.
+Reused: `review.gemini` as the opt-in, `delegate.models.planReview` as the
+model, and the plan review's time bound. Consequences: no merge is delayed;
+each gate decision uses subscription quota; the packet, which holds the
+charter and the owner's standing instructions, goes to Google under the
+opt-in the owner already gave for plans and PRs. Detail in section 3.19;
+the owner has not confirmed any of it (Q35).
 
 ### 3.15 What is deleted, and the net change in size
 
-Kept as a record only. The owner said "i'm not concerned about size", so
-nothing in this design is argued from these numbers: they are not a
-criterion, not a caveat on the recommendation, and not a reason for or
-against any option.
+Kept as a record only, in `design-history.md`. The owner said "i'm not
+concerned about size", so nothing in this design is argued from line
+counts. In short: the grant, ruling, proposal and handle machinery, the
+sequencer loop and the per-epic driver skill are deleted (about 2,700 to
+3,600 lines of source by the last estimate); the executive's packet
+builder, checks and judge are kept; and the owner-words matcher is now
+kept too, because the merge guard and the pre-send check use it (D2).
 
-Recounted from the files at `892877e` (source lines, tests apart), after
-the review moved the headless executive from "deleted" to "reused".
-Additions are estimates from comparable helpers in the repo, not
-measurements. The last row was added with this revision.
+### 3.16 The first version, and the order of the rest
 
-| | Deleted | Added (estimate) |
-| --- | --- | --- |
-| Grants (`grant-cli`, `grant-target`, `manager-grants`) | 776 | 0 |
-| Rulings, handles, proposals | 567 | 0 |
-| Headless executive (`flow-exec-review` and eight modules, 2,673 lines): kept as the decision call. Only its grant gates, the `status`, `ruling` and `order` verbs and the wave reorder go | about 150 | about 400, for the interview, gate, epic, new-pipeline and follow-up kinds and the standing records in the packet |
-| Matchers for handles, proposals and `yes #N` in the owner-words module | about 100 | 0 |
-| Sequencer loop, state, events and board (`plan`, `guard`, `observe`, `launch` are kept for `flow epic next`) | about 1,400 | about 120 |
-| Daily reminder, the manager's model-written checkpoint note, `flow epic run` and `flow epic grant` verb code, deny rules for the above | about 540 | 0 |
-| Pre-send check, receive-side check, limits, mode, parked-pause rule, one-way path screen | 0 | about 500 |
-| Standing records, holds, escalations and their resume | 0 | about 200 |
-| Hold, release, the owner's one-reply release, the unavailable announcement, the record of open steps | 0 | about 350 |
-| Epic change helper | 0 | about 250 |
-| Follow-up capture and ledger | 0 | about 350 |
-| Learnings helper | 0 | about 200 |
-| The three fixes | 0 | about 250 |
-| Added by the owner's second redirect: the decision-mode switch and kept packets, the re-ask, the exchange count, the thread record, the gate audit and send-back, the error types, the replay script | 0 | about 400 to 600 |
-| **Source total** | **about 3,500** | **about 2,700 to 3,600** |
-| Tests | about 3,800 | about 3,000 |
-| Skill text | `flow-epic-run` (23,239 characters) deleted; `flow-manage` and its two references (22,659), the pipeline's message reference (6,263) and the executive's prompt (7,270) rewritten | a small window skill, a decision prompt with one section per kind, and the pipeline's message reference: about 36,000 characters in all |
+**The first version that delivers the goal: `f2` then `f4`.** The goal says
+it "merges what it approves", and `f4` is what merges. They are built one
+after the other, with `f1` beside them.
 
-Net: between about 800 fewer source lines and about level, about 800 fewer
-test lines before the new tests this revision adds, and roughly 23,000
-fewer characters of supervisor skill text before the new decision-prompt
-sections. The deletions are counted; the additions are estimates. Roles
-above a pipeline go from three to one, commands from four (`flow manage`,
-`flow epic run`, `flow epic manage`, `flow grant`) to one, and model
-sessions the owner may have open per repo from two or more to one.
-
-### 3.16 The smallest first version, and the order of the rest
-
-**First version: `f2`, with `f1` beside it.** After `f2`,
+**What `f2` alone gives.** After `f2`,
 `flow manage "drive the open pipelines"` in one repo approves and redirects
-plans and answers interviews from the owner's seat, each by a fresh call
-unless the owner switches the mode, with the mechanical checks, the
-pre-send check, the two limits, the look for pipeline errors and the
-owner's standing instructions on disk. Merging and epics still work as
-today. `f1` is independent and runs in parallel.
+plans and answers interviews from the owner's seat, each by a fresh call,
+with the mechanical checks, the pre-send check, the two limits, the look
+for pipeline errors and the owner's standing instructions on disk. Merging
+and epics still work as today: a clean PR merges unseen, and a gated one
+waits for the owner in its own window. That is usable, and it is not yet
+the goal.
 
-**The trial: `f2` and `f4` on one repo, before `f5` is launched.** A trial
-of `f2` alone would test plan approvals and nothing about the gate. With
-`f4` it also tests the gate check, the audit of test steps, the hold, and
-how often a PR still comes to the owner (Q26). The trial also reads the
-replay that `f2` runs: the recorded pauses where a driver caught three
-conflicts between sibling plans and a condition missing at the gate, put
-through both decision modes (Q32). And it reads how often the second
-model disagreed and what the owner then decided, which sets whether
-`manager.secondOpinion` stays where it is, widens or is turned off (Q35).
+**The trial: `f2` and `f4` on one repo, before `f5` is launched.** It tests
+plan approvals, the gate check, the audit of test steps, the hold, and how
+often a PR still comes to the owner (Q26). It reads three records the
+helpers keep from their first day:
+
+- for every decision, the packet's size, the call's cost, the time to a
+  verdict, whether a verdict came back, and whether it was later reversed;
+- for every gated PR, how each open step was classified and how it ended;
+- for every gate decision, whether the second model agreed (Q35).
 
 **Then, in the order the dependencies allow:**
 
@@ -1495,7 +1391,9 @@ a headless call that the window's helper starts for one judgment.
   release.
 - It passes on the owner's own decisions, word for word.
 
-It does not compose an approve, a redirect or an answer.
+It does not compose an approve, a redirect or an answer. The routine wake
+is one helper command with no reasoning in it, which is deliberate: what
+runs that command can be changed later without touching the helper (Q38).
 
 **What the fresh agent does.** It is called once per judgment:
 
@@ -1524,8 +1422,10 @@ sequenceDiagram
   participant Fresh as Fresh agent (one judgment)
   participant Pipe as Pipeline's agent
 
+  You->>Disk: every line you type is recorded before the window sees it
   Pipe-->>Win: the waiter wakes the window - a pipeline paused
   Win->>Help: decide this pause
+  Help->>Disk: refuse if a line of yours is newer than the last sync
   Help->>Disk: run the mechanical checks, write the packet file
   Help->>Fresh: start, with the packet
   Fresh->>Disk: read the packet, and any record it wants
@@ -1535,14 +1435,7 @@ sequenceDiagram
   alt the verdict settles it
     Win->>Pipe: the prepared message, through the pre-send check
     Pipe->>Disk: its reply, in its own words
-  else the verdict refuses, and the window knows a fact the packet lacked
-    Win->>Disk: add one labelled note, with its source
-    Win->>Help: ask again, once
-    Help->>Fresh: a new agent, with the packet and the note
-  else the verdict asks for more information
-    Win->>Disk: the answer, from records, the pipeline or you, with its source
-    Win->>Help: ask again, once
-  else still unsettled, or the window would rather not act
+  else unsettled, or the window would rather not act
     Win->>You: one recommendation
     You->>Win: your word, which overrides anything
   end
@@ -1560,77 +1453,90 @@ conversation is the wrong way to deliver it, for three reasons.
 3. It needs a channel between a one-shot process and an interactive
    session, which flow does not have.
 
-What the design gives instead is the bounded form of that conversation.
-
-**Re-ask: the one way the window can change a verdict.** The owner asked
-whether the window should ever be able to turn a refusal into an approval.
-The case for it is real: the owner said something a minute ago, or another
+**How a fact the window knows reaches the judge.** The owner asked whether
+the window should ever be able to turn a refusal into an approval. The
+case for it is real: the owner said something a minute ago, or another
 pipeline just reported a fact, and the fresh agent refused without knowing
-it. The design serves that case without a direct override.
+it. The last draft answered with a "re-ask": the window could add one
+labelled note to the packet and call again. That channel is cut, because
+it is not needed. Every line the owner types is recorded and is in the
+next packet. A pipeline's reply is on disk in its own words. Every file is
+one read away. So the window holds nothing the judge cannot read.
 
-- The window cannot turn a refusal into an approval directly.
-- It may add a labelled note with its source to the packet ("the owner
-  typed this at 14:02", "pipeline X replied this") and run a new call. That
-  call may approve.
-- The fresh agent may itself return "need more information", with
-  questions. The window answers from records, from the pipeline or from the
-  owner, writes the answer into the packet with its source, and runs a new
-  call.
-- One re-ask per decision. After that it comes to the owner.
+- The window cannot turn a refusal into an approval.
+- It cannot add text to a packet. To add a fact, the fact goes on disk, as
+  a standing instruction or as a line the owner types, and the next
+  decision reads it.
+- When the fresh agent lacks a fact about the code it asks the pipeline,
+  which is a verdict (`ask`), and reads files itself. There is no "need
+  more information" round trip to the window.
 - The window may always hold a verdict and escalate. It can be more
   cautious than the verdict and never less.
 - The owner's own word overrides anything.
 - Neither agent can override the mechanical checks.
 
+This is simpler than what the supervisor described to the owner in the
+second redirect, where the re-ask was "the one way the window can change a
+verdict". What the owner was asking for, that a refusal made in ignorance
+can be corrected, still holds: the correction is the next decision, made
+with the fact on disk.
+
 | | Give an approval | Hold or escalate | Get past a failed mechanical check |
 | --- | --- | --- | --- |
 | The fresh agent's verdict | Yes, at high confidence, on a reversible change | Yes | No |
-| The window | No. It may re-ask once, with a sourced note | Always | No |
-| A line the owner typed | Yes | Yes | The one-way screens, when typed after the escalation was shown. The merge guard only through the override it already records |
+| The window | No | Always | No |
+| A line the owner typed | Yes | Yes | The one-way screens, when typed after the escalation was shown. The merge guard only through the override it already records, and only when the guard's own check accepts the line (D5) |
 
-The re-ask reuses what the executive has: a context file is already added
-to the packet as its own section, marked as evidence and not instruction
-(`bin/lib/exec-review-packet.ts:229`), and a repeat review with nothing new
-is already refused (`bin/lib/exec-review-plan.ts:119`).
-
-**When the mode is `window`.** The same helper prepares the same packet
-file. The window reads it and writes the verdict file, and the same schema
-check, bar, log line and send follow. The window is then the judge, with
-everything it has seen as extra context, so the re-ask rule has nothing to
-do. That is the option the owner asked to keep within reach, and it is why
-the two can be compared on the same recorded pauses.
+**If the window should judge one day.** One reader is built. The helper
+writes a packet file and expects a verdict file, and nothing after that
+knows who wrote it. Having the window read the packet and write the verdict
+is one more reader behind the same two files. That is how the owner's
+condition, "somewhat easily modify it", is met without shipping a second
+mode.
 
 ### 3.18 The one-way screens, by example
 
 Two screens with no model stand in front of anything that cannot be undone
-with a revert. The word check reads the commands and test steps a plan
-names (`checkOneWay`, `bin/lib/exec-review-preconditions.ts:291`). The
-path check reads the paths a plan names at approval and the files a PR
-changes at the gate. A hit on either sends the decision to the owner. They
-start strict, as the owner agreed. Three PRs show what that means.
+with a revert. A hit on either sends the decision to the owner.
+
+The word check reads commands, not prose. Today it reads whole lines of a
+plan's task contracts and test steps (`checkOneWay`,
+`bin/lib/exec-review-preconditions.ts:291`), so a sentence that mentions a
+subscription page stops a plan. From `f2` it reads only what a plan will
+run: command lines and code spans in those same places. A match anywhere
+else is logged and stops nothing. The owner agreed to "start strict"; both
+reviewers pointed out that strict matching of prose escalates two-way
+doors, which is not what "escalate one-way doors" asks for.
+
+The path check stays strict. It reads the paths a plan names at approval
+and the files a PR changes at the gate. A migration applied to production
+is not undone by reverting the PR, and the owner's rule is that production
+writes come to him. Telling a destructive migration from an additive one
+is a candidate follow-up, not part of this.
+
+Four PRs show what that means.
 
 | The PR | Word check on the plan | Path check | What happens | What the log keeps |
 | --- | --- | --- | --- | --- |
-| A copy edit to a settings page. One test step reads "open the subscription page and check the heading" | A hit. "subscription" is on the list (line 61 of the same file), whatever the sentence means | No hit | The plan comes to you with "stopped by the word 'subscription' in test step 2; I would approve". You say "yes". A false alarm, and the gate does not stop on that same line again | The pattern, the line, and that you approved it unchanged |
-| A PR that adds a file under `supabase/migrations/`. Its plan says only "add a column to the reports table" | No hit. Nothing in "add a column" is on the list | A hit at the gate: a changed file is under a migrations path | The plan is approved without you. At the gate the PR comes to you, because in a repo that applies migrations on merge, merging it changes the production database. Caught by the path check alone | The path |
+| A copy edit to a settings page. One test step reads "open the subscription page and check the heading" | No stop. "subscription" is on the list (line 61 of the same file), but here it is prose | No hit | The plan is approved without you | The pattern and the line, marked as a match in prose |
+| A change to flow's merge step. One test step runs `gh pr merge` on a blocked PR and expects a refusal | A stop. The command is in a code span, and the check cannot tell that the step expects it to fail | No hit | The plan comes to you with "stopped by `gh pr merge` in test step 3; I would approve". You say "yes", and the gate does not stop on that line again | The pattern, the line, and that you approved it unchanged |
+| A PR that adds a file under `supabase/migrations/`. Its plan says only "add a column to the reports table" | No hit | A hit at the gate: a changed file is under a migrations path | The plan is approved without you. At the gate the PR comes to you, because in a repo that applies migrations on merge, merging it changes the production database | The path |
 | A backend refactor. Handlers are reorganised, every test step is ticked, CI is green | No hit | No hit | The decision checks fit and releases it, and the pipeline merges its own PR. You see it in the status table | Nothing |
 
-Why strict first: a false alarm costs the owner one word, and a miss can
-cost a production incident. The word list was written on that rule: an
-ambiguous match counts as a match.
-
 After two weeks the log holds, for each pattern and each path, how often it
-stopped a decision and how often the owner approved it unchanged. The
-orchestrator shows that tally once. A pattern that was a false alarm every
-time goes on the repo's committed list of patterns to ignore, with a reason
-beside it, and stops nothing in that repo from then on. The built-in lists
-do not change, so narrowing one repo never loosens another.
+stopped a decision, how often the owner approved it unchanged, and how
+often a pattern matched only in prose. The orchestrator shows that tally
+once. A pattern that was a false alarm every time goes on the repo's
+committed list of patterns to ignore, with a reason beside it, and stops
+nothing in that repo from then on. Paths are narrowed the same way and
+only from that record. The built-in lists do not change, so narrowing one
+repo never loosens another.
 
-### 3.19 A second model on the orchestrator's own judgments
+### 3.19 A second model, watching the gate
 
 The owner asked: "Is there an argument or a place where we should add a
 second model for diverse opinions?" This section is the supervisor's
-recommended answer. The owner has not confirmed it (Q35).
+answer as revised by the review. The owner has not confirmed it (Q35).
 
 **What another model already reads.**
 
@@ -1640,102 +1546,85 @@ recommended answer. The owner has not confirmed it (Q35).
   (`bin/flow-gemini-lens.ts`, behind `review.gemini`).
 - Every change to an epic's plan, which goes through a reviewed PR (D7).
 
-**The gap.** The orchestrator's own judgments are a Claude call judging
-plans and PRs that Claude pipelines wrote. One study found that an LLM
-evaluator "scores its own outputs higher than others'" while human raters
-judged them equal (Panickssery et al., arXiv 2404.13076). That is measured
-for a model judging its own text. The decision call may run on the same
-model as the pipeline it judges, so the finding applies to that case; it
-does not show the same for two different models from one vendor. The one
-judgment that leads to an action hard to undo and has no review by another
-model in front of it is the fit check that releases a merge: the Gemini
-lens reads the diff for defects, not whether the PR still fits its plan,
-its agreed conditions and its siblings.
+**The gap, and how large it is.** The orchestrator's own judgments are a
+Claude call judging plans and PRs that Claude pipelines wrote. One study
+found that an LLM evaluator "scores its own outputs higher than others'"
+while human raters judged them equal (Panickssery et al., arXiv
+2404.13076). That is measured for a model judging its own text; it does
+not show the same for two models from one vendor. The gate's fit check is
+the one judgment with no read by another model in front of it. But the
+gap is smaller than the last draft made it. A merge that has passed the
+path screen is undone by a revert. And a second vendor's model is less
+independent than "a second opinion" suggests: another study reports that
+"LLM-as-a-judge scores favor models similar to the judge" and that "model
+mistakes are becoming more similar with increasing capabilities" (Goel et
+al., arXiv 2502.04313). So agreement between the two is weaker evidence
+than it looks, and the cost of waiting for it is certain.
 
-**Where it runs, in the default setting.**
+**What is built: a shadow read at the gate.**
 
-1. Before a release at the gate. When the first verdict approves and
-   nothing needs the owner, Gemini reads the same packet before the hold is
-   released.
-2. Before an unsure verdict comes to the owner. Today an approve stands
-   only at high confidence (`mayAct`, `bin/lib/exec-review-envelope.ts:238`).
-   When an approve fails that bar on confidence alone, at medium and never
-   at low, Gemini reads the packet.
-3. Before a stalled debate comes to the owner. When the fifth exchange with
-   one pipeline at one pause is used, Gemini reads the packet with the
-   whole thread.
+1. When the gate decision starts its Claude call, the helper hands the
+   same packet file to Gemini through `flow-delegate`. The two run side by
+   side.
+2. The Claude verdict is acted on as if there were no second read. Nothing
+   waits for Gemini.
+3. When Gemini's verdict arrives it is checked against the same schema and
+   logged beside the first: agree or disagree, and on a disagreement the
+   issue it named and the reference it gave.
+4. If Gemini cannot be reached, times out or returns something the schema
+   rejects, that is logged and nothing else happens.
 
-**The rule.**
+The status table shows how many gate decisions the two disagreed on. It
+runs nowhere else: not on a plan (which has its own review), not on an
+unsure verdict, not on a stalled debate, not on any exchange of a debate.
 
-| The first verdict (Claude) | The second verdict (Gemini) | What happens |
-| --- | --- | --- |
-| Approves a release at the gate | Approves | The hold is released |
-| Approves a release at the gate | Does anything else | No release. The owner gets both positions and one recommendation |
-| Approves at medium confidence; every other test passes | Approves at high confidence, with a reference that resolves | It acts on the approve. The log marks it as approved by agreement |
-| Approves at medium confidence | Does anything else | The owner gets both positions |
-| Refuses, redirects, or asks | Not asked | As today. Gemini cannot turn a refusal into an approval |
-| The debate is at its limit | Any | Nothing more is sent to that pipeline. The owner gets the orchestrator's position, the pipeline's, and Gemini's |
-| Any | agy cannot be reached, times out, or returns a verdict the schema rejects | The first verdict stands as if the second opinion were off. The reason is logged and counted in the status table |
+**The setting.** One new key, `manager.secondOpinion`:
 
-Gemini alone never approves anything. The mechanical checks, the one-way
-screens and the two limits run exactly as they do without it. The second
-read is not a re-ask, and there is one per decision.
+- `off`: no second read.
+- `shadow` (the default): the above.
+- `gate`: a release needs both to approve. A disagreement that names a
+  concrete issue with a reference that resolves comes to the owner with
+  both positions. If Gemini cannot be reached the release is tried again
+  on the next wake and then comes to the owner; it is never released
+  silently on one verdict, because a gate that gives way when its checker
+  is down is not a gate. Gemini alone never approves anything.
 
-**Where it does not run.** Each exchange of a debate (a redirect or a
-question commits nothing, and the pipeline answers back). Status questions.
-The deterministic commands: launch what is ready, hold, release on the
-owner's word. Anything the owner decided.
-
-**The config.** One new key, `manager.secondOpinion`:
-
-- `off`: never.
-- `gate-and-unsure` (the default): the three cases above.
-- `always`: those three, and every other verdict that would approve,
-  answer on the owner's behalf or launch something. Still not a redirect or
-  a question inside a debate.
-
-Everything else is reused:
+The owner turns `gate` on if the shadow record shows the second read
+catching something the first missed. Everything else is reused:
 
 | Need | What is reused | Why not a new key |
 | --- | --- | --- |
-| The owner's consent to send work to Gemini | `review.gemini`, strictly `true` (`isPlanReviewEnabled`, `bin/flow-plan-review.ts:354`). It is `true` on this machine | It already gates the plan review and the PR lens. With it off the second opinion is off, whatever the new key says |
-| Which model | `delegate.models.planReview` (`bin/lib/delegate-models.ts:59`) | The same job: one Gemini read of a plan-sized packet. If it resolves to a Claude model the step is skipped with a note, because a second Claude is not a second opinion |
+| The owner's consent to send work to Gemini | `review.gemini`, strictly `true` (`isPlanReviewEnabled`, `bin/flow-plan-review.ts:354`). It is `true` on this machine | It already gates the plan review and the PR lens. With it off the second read is off, whatever the new key says |
+| Which model | `delegate.models.planReview` (`bin/lib/delegate-models.ts:59`) | The same job: one Gemini read of a plan-sized packet. If it resolves to a Claude model the read is skipped with a note, because a second Claude is not a second opinion |
 | How long to wait | The plan review's bound, `REVIEWER_1_TIMEOUT`, 15 minutes (`bin/flow-plan-review.ts:193`), passed explicitly | `flow-delegate`'s own default is 5 minutes (`bin/flow-delegate.ts:134`) and has cut long runs short before |
 | The call | `flow-delegate` with the packet as its prompt file, the verdict schema, and read access to the decision's folder and the pipeline's worktree; its guard and cool-down for agy | No new plumbing: the contract of D3 is a file in and a file out |
-| Waiting on a long call | The detach-and-wait recipe that `bin/long-delegate-calls-lint.test.ts` enforces | A 15-minute call outlasts one tool call's 10-minute limit |
+| Running a long call without blocking | The detach recipe that `bin/long-delegate-calls-lint.test.ts` enforces | A 15-minute call outlasts one tool call's 10-minute limit, and in `shadow` nothing waits for it at all |
 
 `review.planReviewClaudeFallback` is not reused. It re-runs a reviewer on
 Claude when agy fails, and a Claude stand-in here would be the first
 reader again.
 
-**What it costs, plainly.** agy runs on the owner's subscription, so a read
-costs time and quota, not dollars, and it does not count against the day's
-dollar limit. Gemini runs on documents this size have taken 5 to 14
-minutes on this machine; the two on record for this design took 13.5 and
-14.5 minutes, each writing a long document. A verdict is short, but no
-verdict read has been timed, so `f4` logs how long each one takes and the
-15-minute bound is checked against that record. A merge the orchestrator
-releases waits that much longer, and so does an unsure plan before it
-reaches the owner. The packet holds
-the charter, the owner's standing instructions and the thread, and all of
-it goes to Google; `review.gemini` already sends plans and diffs there. A
-wrong disagreement costs the owner one reply.
+**What it costs, plainly.** agy runs on the owner's subscription, so a
+read costs quota, not dollars, and it does not count against the day's
+dollar limit. In `shadow` it costs no time: no merge waits. Gemini runs on
+documents this size have taken 5 to 14 minutes on this machine; the two on
+record for this design took 13.5 and 14.5 minutes, each writing a long
+document. A verdict is short, but no verdict read has been timed, so `f4`
+logs how long each one takes; that number is what `gate` would add to
+every merge. The packet holds the charter, the owner's standing
+instructions and the thread, and all of it goes to Google; `review.gemini`
+already sends plans and diffs there.
 
-**Where it is built: `f4`, not `f2`.** Three facts decide it. Plan
-approvals, which are all `f2` decides alone, already have a current review
-by another model in front of them. The gate is where the gap is, and the
-gate is `f4`. And `f2` is the first version and already the feature most
-likely to need splitting (Plan risks). `f4` adds the step to the helper's
-shared finish, so from the day `f4` merges the unsure case and the
-stalled-debate case are covered at every pause, plan pauses included. Until
-then an unsure plan verdict comes to the owner as it would have anyway.
-The trial uses `f2` and `f4` together, so it measures the second opinion
-too (Fork 8).
+**Where it is built: `f4`.** The gate is where the gap is, and the gate is
+`f4`. `f2` is the first version and already the feature most likely to
+need splitting (Plan risks). In `shadow` the read is small: one detached
+call and one log field (Fork 8).
 
 ## 4. Feature decomposition
 
-Eight features, no wait node. Roots are `f1` and `f2`, which run in parallel;
-`f2` is the first version. There is no `f8` (section 3.16). Each feature
+Eight features, no wait node. Roots are `f1` and `f2`, which run in parallel.
+The first version that delivers the goal is `f2` then `f4`. There is no
+`f8` (section 3.16). Each feature
 after `f2` adds its own reference file under
 `skills/pipeline/flow-manage/references/`, its own section of the decision
 prompt and, where it adds commands, its own `flow-manager-ctl` module, so
@@ -1748,20 +1637,21 @@ Hides D11. Produces nothing later features consume. Earns its run: three
 recorded defects that hold whether or not an orchestrator is running, one of
 them a reply the owner types on every pipeline.
 
-### f2-orchestrator-drives · `flow manage "<what to drive>"` starts one orchestrator for the repo: a thin window the owner talks to, and one decision helper, a fresh model call by default, that approves, redirects and answers each paused pipeline from the owner's seat — **[MVP · walking-skeleton root]**
+### f2-orchestrator-drives · `flow manage "<what to drive>"` starts one orchestrator for the repo: a thin window the owner talks to, and one decision helper, a fresh model call per judgment, that approves, redirects and answers each paused pipeline from the owner's seat — **[MVP · walking-skeleton root]**
 
 Hides D1, D2, D3, D4 and D9, and the plan and interview half of D13.
 Produces the per-repo manager home, the decision helper reshaped from the
-headless executive (a packet file in, a verdict file out, with the
-`fresh` and `window` modes and the re-ask), the typed and stamped message
-format, the thread record, the pre-send check with the two limits, the
-one-way path matcher and the repo's ignore list, the standing records, the
-record of what the owner typed, the error types in the decision log, and
-the rewritten skill with its references directory. Everything else hangs
-off these. It removes every caller of the old grant path, so there is one
-decider from the day it merges. It also carries the replay that compares
-the two modes on recorded pauses (Q32). Takes issues #1096 and #1007 and
-the brief's heading fix with it.
+headless executive (a packet file in, a verdict file out, one reader), the
+record it keeps of every decision's size, cost and outcome, the typed and
+stamped message format, the thread record, the pre-send check with the two
+limits and their reset rules, the one-way screens (commands for words,
+strict for paths) with the repo's ignore list, the standing records, the
+record of what the owner typed and the matcher that says which escalation
+a line answers, the write denies on the decision log, the error types in
+the decision log, and the rewritten skill with its references directory.
+Everything else hangs off these. It removes every caller of the old grant
+path, so there is one decider from the day it merges. Takes issues #1096
+and #1007 and the brief's heading fix with it.
 
 ### f3-retire-rulings · Grants, rulings and the answer relay are deleted
 
@@ -1769,35 +1659,40 @@ Hides the removal half of D2. Consumes `f2`'s rewritten pipeline message
 reference and decision helper, after which nothing reads a grant or
 verifies a ruling. A deletion-only PR, kept apart from `f2` so the review
 of the new decider is a review of the new decider and nothing else. The
-decision call is not deleted.
+decision call is not deleted, and neither is the owner-words matcher,
+which `f2` and `f4` use.
 
 ### f4-merge-at-gate · A driven pipeline's PR waits at the gate; the orchestrator sends back any test step an agent could run, merges after a fit check when nothing needs the owner, and the owner releases the rest with one reply
 
 Hides D5, D14 and the gate half of D13. Consumes `f2`'s decision helper (it
-adds the gate kind and the second-opinion step), message format (it adds `merge` and the send-back at the
-gate), thread record, one-way path matcher and record of what the owner
-typed. Produces the hold and release commands and the record of how each
-open step ended. Earns its own review: it is the change to "no supervisor
-merges". What it delivers, plainly: a PR whose steps are all ticked merges
-without the owner as today, now checked for fit first; an unticked step
-that an agent could run goes back to the pipeline to run and tick with
-evidence; and only a step that truly needs the owner comes to the owner,
-in one message and for one reply. The orchestrator ticks nothing. Before
-a release, and before an unsure verdict or a stalled debate reaches the
-owner, a second model reads the same packet (section 3.19; proposed, Q35).
+adds the gate kind and the shadow read), message format (it adds `merge`
+and the send-back at the gate), thread record, one-way path matcher, and
+the record of what the owner typed with its matcher. Produces the hold and
+release commands, the merge guard's check of an owner line, and the record
+of how each open step ended. Earns its own review: it is the change to "no
+supervisor merges". What it delivers, plainly: a PR whose steps are all
+ticked merges without the owner, checked for fit first, and so later than
+it does today (Q36); an unticked step that an agent could run goes back to
+the pipeline to run and tick with evidence; and only a step that truly
+needs the owner comes to the owner, in one message and for one reply. The
+orchestrator ticks nothing. A second model reads each gate packet beside
+the Claude call and its verdict is logged; it blocks nothing (section
+3.19, Q35).
 
 ### f5-epic-mode · The orchestrator runs epics: it launches what is ready, notices new work, and takes over epics already under way; the sequencer window is gone
 
 Hides D6. Consumes `f4`'s hold (to hold siblings) and `f2`'s wake loop and
 decision helper (it adds the epic kind, reusing the wave review). Produces
-`flow epic next` and the epic reference. Takes issues #1028 and #1029 with
+`flow epic next`, the epic reference, and the `hold` and `resume` messages
+that stop a running pipeline at its next pause and continue it. Takes issues #1028 and #1029 with
 it.
 
 ### f6-epic-pivots · An epic's plan changes midway through a reviewed PR the orchestrator opens, and merges itself when the review leaves nothing for the owner; `flow epic run` is gone
 
-Hides D7. Consumes `f5`'s epic reference, `flow epic next` and adoption,
-which must exist before the per-epic driver skill is removed. Produces the
-epic change helper.
+Hides D7. Consumes `f5`'s epic reference, `flow epic next`, adoption and
+the `hold` message (to stop siblings a change invalidates), which must
+exist before the per-epic driver skill is removed. Produces the epic change
+helper.
 
 ### f7-followups · Loose ends after a merge land in one ledger per repo; the orchestrator vets, bundles, files, folds or drops each one, and runs the read-only production checks the repo declares
 
@@ -1806,10 +1701,10 @@ epic). Absorbs the capture half of the unfinished `f6-followup-routing`.
 
 ### f9-learning · The owner's corrections are kept in a durable log, guide every decision while they wait, and become a charter line or a drafted flow issue only on the owner's yes
 
-Hides D10 and the recurrence half of D13. Consumes `f2`'s status table,
-record of what the owner typed, decision packet (unhandled entries are one
-more packet section) and the error types in the decision log (a type that
-keeps recurring becomes one entry proposing a change to a flow skill).
+Hides D10 and the review half of D13. Consumes `f2`'s status table, record
+of what the owner typed, decision packet (unhandled entries are one more
+packet section) and the error types in the decision log ("review
+learnings" groups them by type beside the owner's corrections).
 
 ## 5. Dependency DAG
 
@@ -1833,27 +1728,41 @@ graph TD
 
 ## 6. Open Questions
 
-Three groups. First, the questions that still need the owner's word, the
-most consequential first. Then the questions carried from earlier rounds,
-each with a recommended default that stands unless the owner says
-otherwise. Last, the questions the owner closed in this round, kept so
-that references elsewhere still resolve. Numbers are unchanged; Q29 to Q35
-are new in this revision.
+Three groups. First, the questions that need the owner's word, the most
+consequential first. Several of them exist because the cross-model review
+changed something the supervisor had recommended to the owner, or something
+the owner had settled; each says so. Then the questions carried from
+earlier rounds, each with a recommended default that stands unless the
+owner says otherwise. Last, the closed questions, kept so that references
+elsewhere still resolve. Numbers are unchanged; Q36 to Q43 are new in this
+revision.
 
-**Still needs the owner.**
+**Needs the owner.**
 
+- **Q35. A second model on the orchestrator's own judgments.** You asked whether Gemini, through agy, should give a second opinion anywhere here. The supervisor first recommended that Gemini's read be a condition of releasing a merge and of acting on an unsure verdict. Both reviewers objected: a merge that passed the path screen is undone by a revert and would wait 5 to 14 minutes; the check gave way exactly when agy was down; Gemini's agreement would have weakened the confidence bar; and plans and PRs already get a read by another model. You have confirmed neither version. **Recommended:** `manager.secondOpinion` with three values, defaulting to `shadow`, built in `f4`: at the gate Gemini reads the same packet beside the Claude call, agreement and disagreement are logged, and nothing is blocked, delayed or released on it; `off` turns it off; `gate` makes a disagreement stop a release, and you turn that on if the record shows the second read catching something; the unsure and stalled-debate triggers and the `always` value are cut; `review.gemini`, `delegate.models.planReview` and the plan review's 15-minute bound are reused — the record is what would justify a gate, and it costs no waiting to collect. [confidence: medium] [anchor: bin/flow-plan-review.ts:354]
+  - **Stakes:** both — in `shadow` each gate decision uses subscription quota, and the charter, your standing instructions and each thread go to Google, where today only plans and diffs do; nothing else changes. `off` costs nothing and learns nothing. `gate` adds the read's time to every merge and one reply from you for each disagreement.
+- **Q37. What resets the two limits?** Your words in the first redirect were "reset after every manual action/message by me", and the second redirect settled "any message from the owner resets both". Both reviewers pointed at what that does: typing "what's running?" re-arms about $930 of commitments and gives every stalled pipeline five more exchanges. **Recommended:** narrower than your words. A pipeline's exchange count resets when that pipeline moves past the pause, or when your message names that pipeline or answers its escalation. The commitment count resets when you reply after the stop summary was shown, or tell it to continue. A question (a line with a question mark) resets neither. Both counts show in one line with every status report, so you always see where they stand — a limit that a status question clears is not a limit. [confidence: medium] [anchor: bin/lib/manager-owner-words.ts:98]
+  - **Stakes:** both — as you said it, any word from you keeps it going, which is the least friction and also means the limits bind only when you are fully away. As recommended, you may find it stopped at 20 after you have been talking to it all afternoon, and one "continue" clears that.
+- **Q36. Does every merge wait for the orchestrator, or does a clean PR merge first and get checked afterwards?** You chose auto-merge off for driven pipelines, so that it "merges what it approves". Both reviewers named the cost: a PR with every step ticked, green CI and no one-way path merges by itself today, in no time and for nothing; under `f4` it waits for a wake and a decision call, and does not merge at all while the orchestrator is down. The alternative: such a PR merges as today, the fit check runs afterwards, and the remedy for a bad fit is a revert; PRs with an unticked step or a one-way path are still held. **Recommended:** keep your choice as the default, as one key (`manager.gateEveryMerge`, on); let the trial's record of how often the gate's fit check found anything decide whether to turn it off — the supervisor notes that in the consumer repo every merge deploys (not re-read for this revision), so there a merge is live before any after-the-fact check could object. [confidence: medium] [anchor: skills/pipeline/flow-pipeline/references/phases/step-09-gate.md:51]
+  - **Stakes:** both — on, clean PRs merge minutes later than today and wait on the orchestrator being alive; off, a PR that passes its tests but fits the product badly ships before anyone has looked, and in a repo that deploys on merge that means users see it.
+- **Q38. Should the waiter run the routine decisions itself, and wake the window only when something needs you?** One reviewer proposed replacing the window with a process that has no model, plus a chat opened on demand. That is overridden: you asked for one thing to talk to in plain words that also reports and escalates, and the earlier manager with no judgment of its own is what this epic replaces. One part is taken: the routine wake is a single helper command with no reasoning in it. Today the design has the window run that command on every wake, which spends the window's tokens to start a helper and pass on its result. **Recommended:** build it as designed, with the window running the command; after the trial, if the record shows most wakes need nothing from you, let the waiter run the command itself and wake the window only for an escalation, a limit or a failure — nothing has to be rebuilt to make that change, and the trial shows whether it is worth making. [confidence: low] [anchor: weighing: effort — the helper is the same either way, and only who starts it changes]
+  - **Stakes:** both — with the window on every wake you can scroll back and see each decision as it was made, at a token cost per wake that grows with the window; with the waiter doing routine wakes the window stays small and silent, and you learn what it did from the status table and the log.
 - **Q30. What may the gate audit send back, and what may the orchestrator correct without you?** The owner asked that it have "some authority in reviewing and correcting these mistakes" and use "its own judgment to look for them and potentially correct them or raise them to me". How far that authority goes was not put in words. Flow's rules fix two points: a step whose only unmet preconditions are local and reversible is runnable, not manual, and an agent "must never relabel" a functional check and a subjective one to change a merge outcome (`skills/pipeline/flow-pr-review/references/manual-test-rubric.md:74`). **Recommended:** send back only a step whose unmet preconditions are local and reversible; never a step labelled `SUBJECTIVE:` or `DECISION:`, an `After merge:` item, or anything that needs production, an external service or a one-way action; when it thinks a label is wrong, say so to the owner and leave the step alone; correct any other pipeline error by redirect only when the fix can be said in one sentence, changes no scope and is undone by a revert or an edit to the PR's text; raise everything else with a recommendation — this keeps every correction on the side of running more and declaring more, never ticking or dropping. [confidence: medium] [anchor: references/output-style.md:154]
-  - **Stakes:** both — too narrow and steps an agent could have run keep landing on the owner, which is the pain the owner named; too wide and a pipeline told to "run" what is really a judgment of taste can tick it, and the PR merges with nobody having looked.
-- **Q35. A second model on the orchestrator's own judgments.** You asked whether Gemini, through agy, should give a second opinion anywhere here. This is the supervisor's recommendation and you have not confirmed it. Another model already reads every plan, every PR when `review.gemini` is on, and every epic change. What it does not read is the orchestrator's own judgment, which is Claude judging Claude's work, and the fit check that releases a merge has no review by another model in front of it. **Recommended:** `manager.secondOpinion` defaulting to `gate-and-unsure`, built in `f4`: Gemini reads the same packet before a release at the gate, when an approve fails only the confidence bar (medium, never low), and when a debate reaches its limit; both approve and it acts, they differ and you get both positions, Gemini alone approves nothing; when agy cannot be reached the first verdict stands with a logged note; `review.gemini`, `delegate.models.planReview` and the plan review's 15-minute bound are reused — the gate is the one place it acts alone on something hard to undo with no second model in front of it, and the same contract makes the second read one more call. [confidence: medium] [anchor: bin/flow-plan-review.ts:354]
-  - **Stakes:** both — four things are yours to weigh. A released merge waits 5 to 14 minutes longer and uses subscription quota. The charter, your standing instructions and each thread go to Google, where today only plans and diffs do. An approve that Claude gave at medium confidence would act when Gemini agrees, where today it always comes to you. And when agy is down a merge is released on Claude's verdict alone; the stricter choice is to hold it for you.
-- **Q27. How does the owner release a PR that has an unticked step?** The owner's settled decision is that the orchestrator ticks nothing. With the audit (D5), what reaches the owner is a step that truly needs the owner. The review asked that the owner's part be one action on one surface, not a tick on GitHub followed by typing "ticked". The source supports the reply and not the tick: the merge guard already has a recorded override, which today needs a form answered in the pipeline's own window, while "ticking alone releases it" would need the waiter to poll every held PR's description on GitHub, and its only GitHub read today is a 15-minute check for PRs merged elsewhere. **Recommended:** the owner's reply in the orchestrator's window, carried word for word and read by the pipeline, is accepted as that confirmation; ticking the box and saying anything also works, because the release reads the PR again. [confidence: medium] [anchor: bin/flow-merge-guard.ts:36]
+  - **Stakes:** both — too narrow and steps an agent could have run keep landing on the owner, which is the pain the owner named; too wide and a pipeline told to "run" what is really a judgment of taste can tick it, and the PR merges with nobody having looked. The gate now blocks again when a step ticked after a send-back has no evidence attached (D5), which narrows that risk and does not remove it.
+- **Q27. How does the owner release a PR that has an unticked step?** The owner's settled decision is that the orchestrator ticks nothing. With the audit (D5), what reaches the owner is a step that truly needs the owner. The review asked that the owner's part be one action on one surface, not a tick on GitHub followed by typing "ticked". The source supports the reply and not the tick: the merge guard already has a recorded override, which today needs a form answered in the pipeline's own window, while "ticking alone releases it" would need the waiter to poll every held PR's description on GitHub, and its only GitHub read today is a 15-minute check for PRs merged elsewhere. Both reviewers added a condition: whether a line means "merge" must not be left to the pipeline reading it. **Recommended:** the owner's reply in the orchestrator's window is accepted as that confirmation when the merge guard's own check passes: the line is identified by its id, was typed after the escalation was shown, has no question mark and no negation, and names that PR or answers the only open escalation; a conditional reply is a redirect; with two or more escalations open each is shown with its PR number; ticking the box and saying anything also works, because the release reads the PR again. [confidence: medium] [anchor: bin/lib/manager-owner-words.ts:82]
   - **Stakes:** both — it adds a second way to merge past an unticked step, on the path the merge guard was built to narrow; without it the owner ticks on GitHub and then types in a terminal for every such PR.
-- **Q29. The day's limit on decision calls.** Today it is $20 for the whole machine, set when the executive made one call per plan. With a debate expected, one contested pause can take five calls and a re-ask for each, up to $30 at the $3 limit per call. No decision call has reached a verdict in the field, so what one really costs is unknown. **Recommended:** $60 a day per repo as the default, with the cost of every call logged from the first day, and the number set again from the first week's record at about twice the busiest day seen — $60 is one call at the per-call limit for each of the 20 commitments the global limit allows, so the two limits cannot contradict each other on a normal day. [confidence: low] [anchor: bin/lib/manager-config.ts:15]
+- **Q41. The word screen reads commands, not prose.** You agreed that the screens "start strict". Both reviewers showed what strict matching of prose does: a test step that mentions a subscription page stops a plan. **Recommended:** from `f2` the word screen stops a plan only on a match in a command it will run (a command line or a code span in a task contract or a test step) and logs a match in prose without stopping; the path screen stays strict, because a migration applied to production is not undone by a revert — strict on what is executed is still strict. [confidence: medium] [anchor: bin/lib/exec-review-preconditions.ts:291]
+  - **Stakes:** user — a one-way command that a plan describes only in words and never writes as a command is logged, not stopped; and a test step that runs a merge command to check it is refused still comes to you until the repo's ignore list covers it.
+- **Q43. What "nothing summarised" means for the packet.** The second redirect settled that the packet carries documents in full. Both reviewers showed that in a busy epic such a packet reaches the per-call limits, so no verdict comes back. **Recommended:** in full: the document being judged, the thread, your standing instructions and latest typed lines, the charter and the brief. As verbatim extracts chosen by code: each sibling's goal, scope boundary, touched paths and decisions, and the sections of the epic design that bear on the target, each with the full file one read away. No summary written by a model anywhere. On a call that hits a limit, one retry with the lowest-priority documents moved to named files. [confidence: medium] [anchor: bin/lib/exec-review-packet.ts:248]
+  - **Stakes:** both — a conflict between siblings that shows only in a part of a plan the extract leaves out is caught only if the judge opens the file; with everything inline the judge sees it and some decisions never return a verdict.
+- **Q42. One way of deciding is built, and nothing compares it with the other yet.** You accepted the fresh call "as long as the code is implmented in such a way that we can somewhat easily modify it" to the other option. The last draft shipped both readers, a key to switch and a replay of old pauses through both. Both reviewers would cut the second reader and the key; one would cut the replay and the other would keep it. **Recommended:** build one reader behind the packet-in, verdict-out contract, with a test that a stub's verdict takes the same path, so adding the window as a reader later touches nothing else; no mode key; no replay in `f2`; log every decision's size, cost, time and outcome from the first day and let the trial read it; take up a comparison only if the trial shows the fresh call missing conflicts between pipelines. [confidence: medium] [anchor: bin/lib/exec-review-plan.ts:379]
+  - **Stakes:** both — your question about accuracy stays answered by published evidence and the trial's record, not by a measurement on flow; switching later is a small change, not a config edit.
+- **Q40. The window cannot add a note to a packet.** In the second redirect the supervisor told you that a "re-ask" was the one way the window could change a verdict: add a labelled note and call again, once. One reviewer showed it is not needed once every line you type is in the next packet and every file is one read away. **Recommended:** cut it. The window may hold a verdict or escalate, and cannot turn a refusal into an approval. A fact reaches the judge by being on disk, as a standing instruction or a line you type, and the next decision reads it. There is no "need more information" round trip to the window. [confidence: medium] [anchor: bin/lib/manager-owner-words.ts:16]
+  - **Stakes:** user — simpler than what you were told, with one channel fewer to reason about; a fact the window knows only from reading something on a wake does not reach the judge unless the judge reads the same thing.
+- **Q29. The day's limit on decision calls.** Today it is $20 for the whole machine, set when the executive made one call per plan. With a debate expected, one contested pause can take five calls, up to $15 at the $3 limit per call. No decision call has reached a verdict in the field, so what one really costs is unknown. **Recommended:** $60 a day per repo as the default, with the cost of every call logged from the first day, and the number set again from the first week's record at about twice the busiest day seen — $60 is one call at the per-call limit for each of the 20 commitments the global limit allows, so the two limits cannot contradict each other on a normal day. [confidence: low] [anchor: bin/lib/manager-config.ts:15]
   - **Stakes:** user — too low and the orchestrator goes quiet in the afternoon and waits for you; too high and a debate that goes nowhere can spend up to that much a day in each repo before anything stops it.
-- **Q31. What counts as one exchange, and as one pause?** The owner's limit is on "back and forth conversations with any given agent", settled as 5 at each pause. The source forces two details. A redirect at plan approval sends the pipeline back to planning and it re-enters the pause with a new entry time (`bin/lib/state.ts:1246`), so a count tied to that time would start again after every redirect and never bind. And the limit has to say whether an approval counts. **Recommended:** an exchange is any message the orchestrator sends to that pipeline at that pause; the sixth is refused whatever its kind, so even an approval reached after five rounds needs your word; a pause is one decision point (the first questions, the plan interview, plan approval, the gate) and the count carries across the re-entries its own redirects cause; the count returns to zero when that pipeline moves past the pause, and for every pipeline when you type anything in the orchestrator's window — five rounds of debate that end in "approve" is exactly the case the owner asked to see. [confidence: medium] [anchor: bin/lib/exec-review-record.ts:37]
-  - **Stakes:** both — counted per phase entry the limit never binds; and because any message from you resets every pipeline's count, one word about pipeline A also gives pipeline B five more exchanges, which is what "any message from the owner resets both" says and may be more than you meant.
-- **Q32. The replay that compares the two decision modes.** The owner asked what a fresh call costs in accuracy against one context with broad awareness. Nothing on flow measures it. The field record has four catches to test against: three conflicts between sibling plans, and a condition missing at the gate, all found by a driver with a long context. The eval harness supports this as a replay, not as a suite scenario: there is a precedent that runs recorded cases through two arms under a rule written before any run (`docs/eval/applier-replay.md:7`) and keeps another repo's private cases outside this public repo (`docs/eval/applier-replay.ts:435`). One fact makes it urgent: on 2026-12-04 two of that epic's four pipelines were merged and their plan files had gone with their worktrees; the driver's history was still on disk, and session transcripts age out. **Recommended:** a task of `f2`, read at the trial: first snapshot the cases to a folder outside the flow repo, from the driver's history, the PR descriptions and the session transcripts while they exist; when both modes exist, run each recorded pause three times through each; score how many of the four catches each mode reproduces, its false alarms and its cost per decision; write the rule before the run (keep `fresh` as the default unless `window` reproduces more of the four in most runs). [confidence: medium] [anchor: docs/eval/applier-replay.md:7]
-  - **Stakes:** both — it spends money (at most $3 a call in the fresh mode; the window arm is priced by the context it carries) and it reads another repo's private records, so both need your yes; without it the choice of mode rests on published evidence that was never measured on flow. If the cases cannot be rebuilt, the comparison falls back to the trial's live record (Q26).
+- **Q31. What counts as one exchange, and as one pause?** The owner's limit is on "back and forth conversations with any given agent", settled as 5 at each pause. The source forces two details. A redirect at plan approval sends the pipeline back to planning and it re-enters the pause with a new entry time (`bin/lib/state.ts:1246`), so a count tied to that time would start again after every redirect and never bind. And the limit has to say whether an approval counts. **Recommended:** an exchange is any message the orchestrator sends to that pipeline at that pause; the sixth is refused whatever its kind, so even an approval reached after five rounds needs your word; a pause is one decision point (the first questions, the plan interview, plan approval, the gate) and the count carries across the re-entries its own redirects cause; what returns the count to zero is Q37 — five rounds of debate that end in "approve" is exactly the case the owner asked to see. [confidence: medium] [anchor: bin/lib/exec-review-record.ts:37]
+  - **Stakes:** both — counted per phase entry the limit never binds; counted per decision point a pipeline that is redirected five times at plan approval stops there even if each redirect was sound.
 - **Q3. How far do read-only production checks go?** Both reviewers would cut these; the owner asked for them in so many words, so they stay. **Recommended:** only commands the repo lists in a committed file (name, command, what healthy looks like): log tails, alert lists and plain HTTP reads of a health page; run after a merge the orchestrator released and when the owner asks, never on a timer; reading a production database only if the list names it with read-only credentials; anything not listed, and anything that writes, comes to the owner. [confidence: medium] [anchor: user: "i definitely want to allow it to do read-only prod checks"]
   - **Stakes:** both — a list too short makes the checks useless; no list lets a model decide what counts as read-only against production. Which commands go on econ-data's list is the owner's call when `f7` is planned.
 - **Q1. The final command and flag.** The owner asked whether `--drive` is needed at all. **Recommended:** `flow manage "<what to drive>"` drives; there is no `--drive` flag; `--watch` is the one opt-in, and `flow manage --stop` stops it — a flag for the default is a second way to say the same thing, while watching without acting is a state the limits need anyway, so exposing it costs one flag. Inside the window, "just watch" and "start driving" do the same by talking. [confidence: medium] [anchor: user: "is there a reason to even have --drive?"]
@@ -1870,12 +1779,12 @@ are new in this revision.
 - **Q10. When may the orchestrator merge its own epic-change PR?** **Recommended:** only when every changed path is under that epic's directory, the three validators pass, no added or changed line matches the one-way word list or path list (run over the changed lines directly, refusing when nothing was scanned), the cross-model review leaves nothing marked for the owner, and the PR has no unticked owner question; work it invented is always written as such a question. [confidence: medium] [anchor: bin/lib/epic-launch.ts:100]
   - **Stakes:** both — the manifest's descriptions become pipeline prompts, so a wrong self-merge starts wrong work; a rule too strict brings back amend PRs that sit open.
 - **Q11. Hold or cancel?** **Recommended:** hold by default (a driven PR cannot merge until released, so a hold is free); cancel a sibling only when a merged epic change removed its node or the owner said so, because a cancel closes the PR and removes the worktree. [confidence: medium] [anchor: adjacent: skills/pipeline/flow-pipeline/references/redirect-handling.md:130]
-  - **Stakes:** user — a held pipeline keeps running until its gate and spends tokens on work that may be dropped.
+  - **Stakes:** user — a pipeline held only at its gate keeps running and spends a full run on work that may be dropped; from `f5` a hold also tells a running pipeline to stop at its next pause (D6, Q39).
 - **Q12. What does `flow manage --stop` do to PRs it is holding?** **Recommended:** it lists them, each one announces itself as gated with the orchestrator named as stopped, and auto-merge stays off; the owner merges in the pipeline's window or starts the orchestrator again — turning auto-merge back on at stop could merge work nothing has checked. A waiter that dies gets the same announcement from the pipeline's side. [confidence: medium] [anchor: weighing: risk — a silent merge after a stop is the outcome the hold exists to prevent]
   - **Stakes:** user — a stopped orchestrator leaves PRs waiting until the owner acts, but no longer silently.
 - **Q13. Which mechanical checks refuse an approval outright?** The review asked that `checkPlanPreconditions` run before every approval. It checks more than the review listed: besides the cross-model review, the plan lint and an open question marked for the owner, it refuses when any user-facing open question has a recommendation below high confidence, and when the plan's own recommendation is not Proceed. Applied whole, the first of those sends a plan to the owner whenever its author was unsure about something user-facing, which is exactly the kind of question the owner wants judged from the product seat. **Recommended:** refuse outright on the cross-model review, the plan lint, file references, a question marked for the owner, a recommendation other than Proceed, and a one-way action; hand the stakes-and-confidence finding to the decision call as a list it must settle one by one from the charter and brief, as numbered conditions on its approval, or escalate; D13 names the same thing as a pipeline error to look for, an open question answered by a guess. [confidence: medium] [anchor: bin/lib/exec-review-preconditions.ts:232]
   - **Stakes:** both — strict means few approvals reach a pipeline without the owner; loose means the call settles user-facing questions the plan's author was unsure of, which is the delegation the owner asked for and also where a wrong call shows most.
-- **Q14. Which model makes the decisions, and what may one decision cost?** **Recommended:** the same model and effort as the orchestrator's window (`models.manager` and `efforts.manager`, opus and high by default), with optional keys to set the call apart; per-call limits stay at today's $3, 25 turns and 8 minutes, as config keys. [confidence: high] [anchor: bin/lib/epic-manager-model.ts:18]
+- **Q14. Which model makes the decisions, and what may one decision cost?** **Recommended:** the same model and effort as the orchestrator's window (`models.manager` and `efforts.manager`, opus and high by default), with optional keys to set the call apart; per-call limits stay at today's $3, 25 turns and 8 minutes, as constants in code (D12). [confidence: high] [anchor: bin/lib/epic-manager-model.ts:18]
   - **Stakes:** user — a cheaper model would cut the cost of each decision and is the owner's to choose, never a default; what a call really costs is unknown until `f2` logs it.
 - **Q15. Which repo, when the command is run outside one?** **Recommended:** the current repo first; then `--repo <name>`; then a repo name that appears in the words when exactly one known repo matches; otherwise it lists the repos it knows and stops. [confidence: medium] [anchor: adjacent: bin/lib/manage.ts:7]
   - **Stakes:** user — a wrong guess starts an orchestrator on the wrong repo; the first thing it prints is the repo and the pipelines it covers.
@@ -1897,32 +1806,34 @@ are new in this revision.
   - **Stakes:** system — an amendment would rewrite a manifest under a running sequencer.
 - **Q25. One repo per window.** Both reviewers argued for one window across repos. **Recommended:** as the owner agreed, one per repo first; state is keyed by repo and decisions are made per packet, so widening later is a wider scope, and it is listed as a candidate. [confidence: high] [anchor: user: "i'm ok starting with per-repo first"]
   - **Stakes:** user — two repos mean two windows, two status tables and two sets of limits, which is the owner's situation today.
-- **Q26. Is the direction supported by evidence, or only chosen?** Chosen. The field evidence shows the manager's and driver's defects and that pipelines wait on the owner; it cannot show that a product-seat decision call approves well, and two of the four flow plans that waited longest are ones this design recommends dropping. **Recommended:** use `f2` and `f4` together on one repo for a week before launching `f5`, so the trial covers the gate and merging as well as plan approvals; launch this epic's features one at a time until then; read the count of approvals later reversed, `f4`'s record of how each open step ended, and the replay of recorded pauses through both decision modes (Q32). [confidence: medium] [anchor: weighing: reversibility — `f2` and `f4` can be used, judged and stopped with `flow manage --stop` before the epic features are built]
+- **Q26. Is the direction supported by evidence, or only chosen?** Chosen. The field evidence shows the manager's and driver's defects and that pipelines wait on the owner; it cannot show that a product-seat decision call approves well, and two of the four flow plans that waited longest are ones this design recommends dropping. **Recommended:** use `f2` and `f4` together on one repo for a week before launching `f5`, so the trial covers the gate and merging as well as plan approvals; launch this epic's features one at a time until then; read the count of approvals later reversed, `f4`'s record of how each open step ended, the record of every decision's packet size, cost, time and whether a verdict came back, and how often the second model disagreed at the gate. [confidence: medium] [anchor: weighing: reversibility — `f2` and `f4` can be used, judged and stopped with `flow manage --stop` before the epic features are built]
   - **Stakes:** both — if its approvals are poor, or most PRs still come to the owner at the gate, the epic features would be built on a judge the owner does not trust or does not benefit from.
-- **Q28. When is a waiting plan "parked"?** **Recommended:** a pause already older than 7 days when the orchestrator first sees it is listed with a recommendation and needs the owner's word ("drive these"); the age is a config key. [confidence: medium] [anchor: weighing: risk — two of the four flow plans that had waited about 20 days are recommended for dropping in section 3.11]
+- **Q28. When is a waiting plan "parked"?** **Recommended:** a pause already older than 7 days when the orchestrator first sees it is listed with a recommendation and needs the owner's word ("drive these"); the age is a config key. On day one this means the oldest waiting plans, the most visible backlog, still come to the owner. [confidence: medium] [anchor: weighing: risk — two of the four flow plans that had waited about 20 days are recommended for dropping in section 3.11]
   - **Stakes:** user — a shorter age leaves more for the owner to wave through on day one; a longer one risks committing a pipeline run to work the owner parked on purpose.
 - **Q33. Where is the pipeline's side of a debate kept?** A fresh agent keeps no memory, so "the thread so far" has to be on disk, and a pipeline's reply reaches the window today only as a message in the window's own conversation. **Recommended:** the pipeline writes each reply to disk itself through one helper call (suggested `flow-manager-msg reply`), into a thread record keyed by pipeline and pause, and the waiter treats a new reply as a change; the window never retypes a reply — the next agent then reads the pipeline's own words. [confidence: medium] [anchor: weighing: risk — a reply the window shortens or paraphrases is the "heavily truncated output" the owner asked about]
   - **Stakes:** system — one more helper verb and one line in the pipeline's message reference; without it the thread a fresh agent reads is the window's account of what the pipeline said.
-- **Q34. When does a recurring pipeline error become a learning?** **Recommended:** the third time one type is logged in a repo within 30 days, as one entry per type with the examples attached; the number is a config key (`manager.errorRecursAt`). [confidence: low] [anchor: weighing: effort — unhandled learnings are raised when five wait, so one entry per type keeps that signal meaningful]
-  - **Stakes:** user — at two the log fills in its first week; at five a skill that mis-gates steps keeps doing it for a month before anyone proposes fixing it.
+- **Q39. How soon does a running pipeline obey a hold?** A hold sent to a pipeline that is building tells it to stop at its next pause, so that a pivot does not pay for a full run of dropped work (D6). Not verified: how soon a session in the middle of a long turn reads a message sent to it. **Recommended:** promise "at its next pause" and no sooner; have `f5`'s plan measure delivery on a live pipeline and write down what it finds; reuse the existing `needs-human` pause and its resume, with no new phase. [confidence: low] [anchor: bin/lib/state.ts:1203]
+  - **Stakes:** system — if a busy session reads the message only when its turn ends, a hold saves less than hoped and the gate hold is still what stops the merge.
 
-**Closed by the owner in this round.**
+**Closed.**
 
-- **Q2 (closed). May the orchestrator tick a test step it has verified itself?** Settled by the owner: not now. The owner accepted that merging is a check ("i'm ok with this for now") and added the audit instead: at the gate every unticked step is classified, and one an agent could run goes back to the pipeline to run and tick with evidence (D5). That is where gate work moves off the owner. `f4` records how each open step ended; if most of what still reaches the owner turns out to be steps the owner ticks without looking, ticking returns as a candidate (section 3.11). What the audit may send back is Q30.
-- **Q5 (closed). A fresh call or the window's own judgment?** Settled by the owner: the fresh call, built from the headless executive, stays the default "as long as the code is implmented in such a way that we can somewhat easily modify it to go from a fresh call to the other option". That is D3 and requirement 22: one helper, one contract, one config key. Whether the default should change is measured by Q32.
-- **Q7 (closed). The one-way screens.** Settled by the owner after the explanation: start strict (a word check on the plan, a path check on changed files), log every hit with its pattern, narrow per repo after two weeks (section 3.18). Expect, plainly: on econ-data up to 16 in 40 PRs will come to the owner at the gate because they apply a migration or an infrastructure change on merge, and in flow any plan whose test steps quote a merge or eval command will come to the owner at approval, this epic's `f4` among them.
-- **Q8 (closed). The limits.** Settled by the owner: 5 exchanges with one pipeline's agent at one pause, and only that pipeline stops; 20 pipeline runs committed since the owner last spoke, as the limit on money; no limit on messages across pipelines; any message from the owner resets both (D4). What is left is the day's dollar limit (Q29) and the exact meaning of an exchange and a pause (Q31).
-- **Q24 (closed). Epic size, and where to cut.** Settled by the owner: "i'm not concerned about size". Eight features stay. `f3` stays a separate, deletion-only pipeline so the review of `f2` is about the new decider. The options to fold or stop early are withdrawn.
-- **Review cadence (closed).** Settled by the owner: the cross-model review runs "before the final plan is merged or if we make major changes throughout". It runs again on this revision.
+- **Q2 (closed). May the orchestrator tick a test step it has verified itself?** Not now. The owner accepted that merging is a check and added the audit instead (D5). Ticking returns as a candidate if `f4`'s record shows the owner ticking without looking (section 3.11).
+- **Q5 (closed, and narrowed by review). A fresh call or the window's own judgment?** The fresh call, on the owner's condition that the other option stays easy to reach. The review cut the second reader and the key; the condition is met by the file contract (D3, Q42).
+- **Q7 (closed, and narrowed by review). The one-way screens.** The owner agreed to start strict, log every hit and narrow per repo after two weeks. The review narrowed the word screen to commands (section 3.18, Q41). Expect, plainly: on econ-data up to 16 in 40 PRs will come to the owner at the gate because they apply a migration or an infrastructure change on merge.
+- **Q8 (closed, and narrowed by review). The limits.** 5 exchanges with one pipeline's agent at one pause, and only that pipeline stops; 20 pipeline runs committed, as the limit on money; no limit on messages across pipelines (D4). The owner settled "any message from the owner resets both"; the review narrowed that, and it is open again as Q37.
+- **Q24 (closed). Epic size, and where to cut.** "i'm not concerned about size". Eight features stay, and `f3` stays a separate, deletion-only pipeline (override V2).
+- **Q32 (closed by review). The replay that compared two decision modes.** Not built. Two of four cases had lost their inputs and a one-shot replay cannot show what a long-lived context gains or loses. `f2` logs every decision's size, cost, time and outcome instead, and the comparison is a candidate follow-up (section 3.11, Q42).
+- **Q34 (closed by review). When does a recurring pipeline error become a learning?** No counter. Errors are logged by type and grouped at "review learnings" (D13).
+- **Review cadence (closed).** The cross-model review runs "before the final plan is merged or if we make major changes throughout". It ran on `11a1589`; this revision applies it.
 
-- **For the owner's information, no decision needed.** On 2026-12-04 the manager window and the sequencer window for `re-design-epic-manager-agent` were both open, and eleven pipelines were waiting on the owner across flow and econ-data (read for the last revision, not re-read). This revision ran no command against another pipeline and changed nothing outside this epic's design and manifest. It read the phase and worktree path of one epic's four pipelines from their state files, to learn whether their plan files still exist (Q32), and it opened no plan, transcript or history of another repo. The six published sources named under Fork 1, and arXiv 2404.13076 named in section 3.19, were opened and checked against what is said of them here. One value was read from this machine's flow config: `review.gemini` is `true`.
+- **For the owner's information, no decision needed.** This revision ran no command against another pipeline and changed nothing outside this epic's directory. It added one file there, `design-history.md`. It read no other repo. Two published sources were opened for it: arXiv 2404.13076 and arXiv 2502.04313, each checked against what section 3.19 says of it. One statement is repeated from the supervisor and was not re-read: that in the consumer repo every merge deploys (Q36).
 
 ## Request vetting
 
-- **Hypothesis:** A thin window per repo and one decision helper (a fresh model call by default, the window itself by one config key), trusted by the orchestrator's name and bounded by mechanical checks, a pre-send check and two limits, can replace the manager, the per-epic driver and the sequencer, and can take gate work off the owner by sending runnable test steps back to the pipeline; this is false if a fresh agent misses what a driver with full context caught, if it approves plans the owner would have stopped, or if the screens and the audit still send most work to the owner.
-- **Case against:** A fresh agent sees only its packet, and the published case for one shared context is direct: agents that decide without the full trace make conflicting decisions [anchor: https://cognition.com/blog/dont-build-multi-agents]. Every catch in the field record came from a driver with a long context, and today's packet cuts a plan to an excerpt and each logged reason to 300 characters [anchor: bin/lib/exec-review-packet.ts]. The other form is no safer: a long-lived deciding session re-buys its context on any wake that misses the one-hour cache and may decide worse as it grows [anchor: docs/token-spend-analysis.md], and a persistent manager session was tried and replaced after review [anchor: .flow/epics/re-design-epic-manager-agent/design.md]. The gate audit puts a model outside the pipeline in front of test-step text, where the merge guard exists because a supervisor relabelled steps and merged a broken feature [anchor: bin/flow-merge-guard.ts]. Each call is also Claude judging Claude's work, and an LLM evaluator scores its own output higher than others' [anchor: https://arxiv.org/abs/2404.13076]. And the one-way word screen cannot see the migrations and infrastructure changes that 5 and 11 of 40 sampled econ-data PRs applied on merge.
-- **Sources:** https://cognition.com/blog/dont-build-multi-agents, https://cognition.com/blog/multi-agents-working, https://www.anthropic.com/engineering/multi-agent-research-system, https://www.trychroma.com/research/context-rot, https://arxiv.org/abs/2505.06120, https://arxiv.org/abs/2605.23296 and https://arxiv.org/abs/2404.13076, each opened for this revision; https://platform.claude.com/docs/en/build-with-claude/prompt-caching as recorded in `docs/token-spend-analysis.md`; otherwise flow's own source, its design history and this machine's run records
-- **Verdict:** adopt-with-conditions: route every judgment through one helper with a fresh call as the default and the window one config key away; put documents in the packet whole; replay the recorded pauses through both modes and read the result at the trial; run the mechanical checks and the one-way screens before any approval or release; let the audit send steps back and never tick one; have a second model read the packet before a release, once the owner confirms it (Q35); build `f2` first and use `f2` and `f4` on one repo before launching `f5`; keep auto-merge off on every driven pipeline
+- **Hypothesis:** A thin window per repo and one decision helper (a fresh model call per judgment, behind a file contract), trusted by the orchestrator's name and bounded by mechanical checks, a pre-send check and two limits, can replace the manager, the per-epic driver and the sequencer, and can take gate work off the owner by sending runnable test steps back to the pipeline; this is false if a fresh agent misses what a driver with full context caught, if it approves plans the owner would have stopped, if the screens and the audit still send most work to the owner, or if the owner cannot tell what it will do.
+- **Case against:** A fresh agent sees only its packet, and the published case for one shared context is direct: agents that decide without the full trace make conflicting decisions [anchor: https://cognition.com/blog/dont-build-multi-agents]. Every catch in the field record came from a driver with a long context, and the judge that replaces it has reached no verdict in the field; whether a packet fits the per-call limits is unmeasured [anchor: bin/lib/exec-review-packet.ts]. A long-lived deciding session is no safer: it re-buys its context on any wake that misses the one-hour cache [anchor: docs/token-spend-analysis.md]. Relief on day one is small: the parked rule sends the oldest waiting plans, the most visible backlog, back to the owner, and up to 16 of 40 sampled econ-data PRs stop at the path screen. The gate audit puts a model outside the pipeline in front of test-step text, where the merge guard exists because a supervisor relabelled steps and merged a broken feature [anchor: bin/flow-merge-guard.ts]. And flow has already deleted a model-driven loop, in PR #420, because the owner found it confusing and could not steer it [anchor: .flow/epics/re-design-epic-manager-agent/design.md]; two limits with reset rules, two screens, a hold and a second model are many ways to lose track of why it did something.
+- **Sources:** https://cognition.com/blog/dont-build-multi-agents, https://cognition.com/blog/multi-agents-working, https://www.anthropic.com/engineering/multi-agent-research-system, https://www.trychroma.com/research/context-rot, https://arxiv.org/abs/2505.06120, https://arxiv.org/abs/2605.23296, https://arxiv.org/abs/2404.13076 and https://arxiv.org/abs/2502.04313, each opened while this design was written; https://platform.claude.com/docs/en/build-with-claude/prompt-caching as recorded in `docs/token-spend-analysis.md`; otherwise flow's own source, its design history and this machine's run records
+- **Verdict:** adopt-with-conditions: build one way of deciding behind a file contract and log every decision's size, cost and outcome; keep the judged document whole and its neighbours as verbatim extracts; answer "what will it do" with one status line that shows both counts, a decision log that gives each reason, and watch mode; screen commands, not prose, and keep the path screen strict; let the audit send steps back and never tick one, and check an owner's merge reply in the merge guard; let the second model watch and block nothing; deliver `f2` then `f4` and use both on one repo before launching `f5`; keep auto-merge off on driven pipelines unless the owner chooses otherwise (Q36)
 
 ## Decision analysis
 
@@ -1942,12 +1853,12 @@ output from subagents"?
 - **A fresh call with no window (Option 9).** Downstream: `f2` becomes a
   watcher and a packet builder; a separate command surface is needed for
   steering, and `f9` has no window to capture corrections in.
-- **A fresh call behind the window, with the window as a second reader of
-  the same packet (Option 11 as revised).** Downstream: `f2` builds one
-  helper with a packet file in, a verdict file out and two readers; the
-  standing records live in `f2` because the packet reads them; there is no
-  `f8`; `f4`, `f5` and `f7` each add one kind to the same helper and get
-  both modes without building anything.
+- **A fresh call behind the window (Option 11).** Downstream: `f2` builds
+  one helper with a packet file in and a verdict file out, and one reader;
+  the standing records live in `f2` because the packet reads them; there is
+  no `f8`; `f4`, `f5` and `f7` each add one kind to the same helper. The
+  window could be added as a second reader behind the same two files
+  without changing any of them.
 
 What the published evidence says. None of it was measured on flow.
 
@@ -1963,8 +1874,9 @@ What the published evidence says. None of it was measured on flow.
 Read together, the evidence does not favour "fresh" or "one context" as
 such. It is against two specific things: a judge that is handed a summary,
 and a context that grows without limit. This design answers the first by
-putting documents in the packet whole and letting the fresh agent read
-records itself, and the second by not judging in the window by default.
+never handing the judge a model-written summary: the judged document is
+whole, its neighbours are verbatim extracts, and every file is one read
+away. It answers the second by not judging in the window.
 
 The trade-offs, side by side:
 
@@ -1988,14 +1900,14 @@ approval to gate is about 68 minutes of medians, so a window that wakes
 only at those two points misses the hour more often than not, and a window
 in a busy repo that wakes every few minutes mostly hits it.
 
-The first and third branches are complementary: the window is the first
-branch's, the decision call is the second's, and the third is both, with
-the reader of the packet chosen by one config key. For any one decision the
-two readers are exclusive. Ranking: **fresh call behind the window,
-switchable > window alone > call alone**. The owner accepted this on the
-condition that switching is easy. What would change the default is the
-replay of recorded pauses through both modes (Q32) and the first weeks'
-record of reversed approvals.
+The first and third branches share the window, and the second and third
+share the call; as ways to make one judgment they are exclusive. Ranking:
+**fresh call behind the window > window alone > call alone**. The owner
+accepted this on the condition that switching is easy. The review cut the
+second reader and its key: the condition is met by the file contract, and
+a second production path that nothing has yet shown to be needed would
+have to be tested for ever. What would bring the window in as a reader is
+the trial's record: conflicts between pipelines that the fresh call missed.
 
 **Fork 2: delete the old machinery inside the feature that replaces it, or
 in removal features of their own?**
@@ -2058,348 +1970,228 @@ Exclusive. Ranking: **folded > a lean `f8`**.
   that reads the steps already.
 
 The first and third are complementary: the audit catches a mis-gated step
-now (`f4`), and a type that keeps recurring becomes a proposed fix to the
-skill at its source (`f9`, D13). The second excludes the third. Ranking:
+now (`f4`), and when the owner reviews learnings a type that keeps showing
+up is proposed as a fix to the skill at its source (`f9`, D13). The second excludes the third. Ranking:
 **inside `f4`, with the skill fix through `f9` > a feature of its own > the
 skill only**.
 
-**Fork 7: where does the replay of recorded pauses sit?**
+**Fork 7: how is the fresh call checked against the owner's question?**
 
-- **In the trial.** Downstream: no feature carries it. The trial is live
-  use of one repo, which cannot re-create the recorded pauses, and the
-  recorded inputs age out before the trial starts.
-- **A task in `f2`.** Downstream: `f2` carries a snapshot step at its start
-  and a replay script. Both modes first exist in `f2`, so that is the first
-  place the comparison can run, and the trial reads its result.
+- **A replay of recorded pauses, as a task in `f2`.** Downstream: `f2`
+  carries a snapshot step, a second reader to replay through and a replay
+  script; it reads another repo's private records and spends on paid runs
+  before the first version ships. Two of the four recorded cases have lost
+  their inputs, and a one-shot replay cannot show what a context that has
+  run for days gains or loses.
+- **A record of every live decision.** Downstream: the helper logs each
+  decision's packet size, cost, time to a verdict, whether a verdict came
+  back, and later whether it was reversed. The trial reads it. Nothing
+  compares the two readers.
 
-Exclusive. Ranking: **a task in `f2` > in the trial**. The eval harness
-supports it in that form: a replay script over recorded cases, with a rule
-written before any run.
+Complementary in principle, since a replay could be added later. Ranking:
+**the record now > the replay in `f2`**. The record also measures the two
+numbers the replay would not have: whether a packet fits the per-call
+limits, and what a call costs. A comparison is a candidate follow-up.
 
-**Fork 8: where is the second model's read built?**
+**Fork 8: what does the second model's read do, and where is it built?**
 
-- **In `f2`, with the helper.** Downstream: the first version carries a
-  second caller, a second verdict file and the agreement rule before it
-  has made one decision; plan approvals, which are all `f2` decides alone,
-  already have a review by another model in front of them.
-- **A feature of its own, after `f4`.** Downstream: one more pipeline; `f4`
-  ships a gate that releases merges on Claude's verdict alone, and the
-  trial measures that gate.
-- **In `f4`, as one step in the helper's shared finish.** Downstream: `f4`
-  carries the gate kind and the second read together, so the first release
-  the orchestrator ever makes has it; the unsure and stalled-debate cases
-  are covered at every pause from the same day; `f5`, `f6` and `f7` inherit
-  the step with their kinds.
+- **It gates.** A release, or acting on an unsure verdict, needs Gemini to
+  agree. Downstream: every merge the orchestrator releases waits for the
+  read; a disagreement is one more interruption; the rule for an
+  unreachable agy has to choose between giving way and stopping merges.
+- **It watches.** Gemini reads the gate packet beside the Claude call and
+  the result is logged. Downstream: `f4` carries one detached call and one
+  log field; nothing waits; the record says whether a gate would be worth
+  its cost.
+- **Not built.** Downstream: nothing to maintain, and no record either.
 
-Exclusive. Ranking: **in `f4` > a feature of its own > in `f2`**. Separately
-from where it is built, the setting has three values that exclude each
-other for any one run: `off`, `gate-and-unsure` and `always`. The middle
-one is the default because a second read of every exchange would add 5 to
-14 minutes to each round of a debate that commits nothing.
+Exclusive for any one run, and they are the three values of one key:
+`gate`, `shadow`, `off`. Ranking: **watches > not built > gates**. It is
+built in `f4` because the gate is the one judgment with no read by another
+model in front of it, and `f2` is already the largest feature.
 
-**Verdict:** a thin window with one decision helper, a fresh call by
-default and the window one config key away; mixed deletion; two epic
-features; merging, the audit of test steps and the second model's read in
-`f4`; the replay in `f2`; and no `f8`. It feeds the `Proceed` recommendation below.
+**Fork 9: does every merge wait for the orchestrator?**
+
+- **Every driven PR waits at the gate (auto-merge off).** Downstream: `f4`
+  holds every PR until a wake and a call; a dead orchestrator stops every
+  merge, so `f4` also builds the "unavailable" announcement.
+- **A clean PR merges as today and the fit check runs afterwards.**
+  Downstream: `f4` holds only PRs with an unticked step or a one-way path;
+  the fit check becomes a report with a revert as its remedy; a merge no
+  longer depends on the orchestrator being alive.
+
+Exclusive per repo, and one key chooses (`manager.gateEveryMerge`).
+Ranking: **every PR waits > merge first**, because the owner chose it and
+because in a repo that deploys on merge a bad fit is live before a check
+afterwards can object. It is the closest call in this design, and it is
+the owner's (Q36).
+
+**Fork 10: what runs the routine wake?**
+
+- **The window, on every wake.** Downstream: the waiter wakes the window,
+  which runs the helper and sends what it prepared. Every decision is
+  visible in the window; each wake spends the window's tokens.
+- **The waiter itself, with the window woken only when the owner is
+  needed.** Downstream: the waiter gains the right to send prepared
+  messages; the window stays small; the owner reads what happened from the
+  status table and the log.
+- **No window at all** (a process with no model and a chat on demand).
+  Downstream: the owner has nothing to talk to between chats, and nothing
+  that reports and escalates in plain words.
+
+The first two are complementary over time: the helper is the same, and
+only who starts it changes. The third excludes both. Ranking: **the window
+now, the waiter later if the trial supports it > no window** (Q38).
+
+**Verdict:** a thin window with one decision helper and one reader, a
+fresh call; mixed deletion; two epic features; merging, the audit of test
+steps and the second model's shadow read in `f4`; a record of every
+decision in place of a replay; every driven PR waiting at the gate unless
+the owner chooses otherwise; and no `f8`. It feeds the `Proceed`
+recommendation below.
 
 ### Review history
 
-**The first two drafts (superseded).** Two blind judge runs and a
-two-reviewer cross-model review (Gemini 4 Carbon and Claude Opus 5.5) shaped
-a design that kept a per-epic driver. Their points, against this design:
+This is the sixth revision of this design. The first two (`507593d`,
+`b0f8958`) answered the owner's first question (are the manager and the
+driver redundant?) and recommended fixes in place. The owner's first redirect set the direction: one orchestrator
+per repo. A cross-model review of that draft (`892877e`) moved judgment out
+of the window into a fresh call (`7ea595a`). The owner's second redirect
+gave the limits, the audit of test steps and the question about a second
+model (`11a1589`). The record of each of those rounds, point by point, is
+in `design-history.md`. The review of `11a1589` follows.
 
-- Still accepted: an approved plan continues by itself (`f1`); a restored
-  history shows each instruction once (`f1`); a watcher's death must be
-  visible, and reminders must not become noise (`f1`, `f2`); nothing wakes a
-  model on churn (the waiter); measure by how soon the owner acts (`f1`).
-- Accepted then, now moot: the pause-side record of agreed changes
-  (conditions travel inside the approval); the launch-context store (one
-  launcher); the owner wait node (no decision is left to wait for); the
-  driver relay limited to the owner's own words (no relay at all).
-- Their shared finding that the manager's zero rulings were confounded by
-  the missing grant is now read one step further: the grant was the cost
-  (section 3.7).
-- Overridden then and still: interface contracts enforced by the plan lint
-  (a candidate follow-up). Overridden then and reversed now by the owner's
-  choice: a supervisor that acts by default.
+### Cross-model review (AGY)
 
-**A blind design by Gemini 4 Carbon (High), from the owner's goal alone.**
+Two reviewers read the design as committed at `11a1589`: Gemini 4 Carbon
+(Medium) and Claude Opus 5.5 (High), both through agy, at the deep tier.
+Both engaged all seven lenses. "Both" marks a point the two raised
+independently. The supervisor reconciled the review; the owner's words in
+the three redirects still hold, and where an accepted point narrows one of
+them it is raised again as an open question.
 
-- Accepted: one long-lived session woken by the existing waiter; the charter
-  loaded in the session; tiered reading; authority from the owner's words in
-  place of grants; messages bound to a pause; widening only on the owner's
-  own turn; limits on spend and redirects; deleting the sequencer, the
-  driver, grants and the executive; a corrections log reviewed in batches.
-- Overridden: one window across repos (the owner chose one per repo, and the
-  same model cut it in its own red team); committing epic changes straight
-  to the base branch (the owner chose reviewed PRs); never merging (the
-  owner requires merging); unattended rotation by typing `/clear` into the
-  pane (deferred); dropping the one-way word screen (kept, with Q7); bare
-  `flow` as the entry (the owner chose `flow manage`).
+**Accepted, with the revision made.**
 
-**A red-team review by the same model**, of an outline of this design as it
-stood before the owner's last three replies.
+- **B1 (both). The second model does not gate anything yet.** It reads the
+  gate packet beside the Claude call and is logged. The "unsure" and
+  "stalled debate" triggers and the `always` value are cut. Key values:
+  `off`, `shadow` (default), `gate` (D14, section 3.19, Fork 8, Q35).
+- **B2 (both). A status question must not reset the limits.** Exchange
+  counts reset per pipeline, the commitment count on a reply to the stop
+  summary or "continue", and both show in every status report. Narrower
+  than the owner's words, so it is Q37 (D4, requirement 11).
+- **B3 (both). The word screen reads commands, not prose, from `f2`.**
+  Partly overridden by the supervisor: the path screen stays strict
+  (section 3.18, requirement 21, Q41).
+- **B4 (both). One decision mode.** No `window` reader, no mode key and no
+  dual-mode test. Switching means adding one reader behind the same
+  contract (D3, section 3.17, requirement 22, Q42).
+- **B5 (Gemini; Opus would have kept and widened it). The replay leaves
+  `f2`.** Every decision's size, cost, time and outcome is logged instead,
+  and the trial reads it. Q32 is closed; the comparison is a candidate
+  follow-up (D3, Fork 7, requirement 28).
+- **B6 (both). The packet cannot hold every document whole.** The judged
+  document, the thread, the owner's words, the charter and the brief in
+  full; siblings and the epic design as verbatim extracts with the file one
+  read away; no model-written summary; one retry on a limit (D3, Q43).
+- **B7 (both). Merging past an unticked step on the owner's reply is
+  checked in code,** in the merge guard's override path, with the existing
+  matcher, which is kept. An unnamed line counts only when one escalation
+  is open; a conditional reply is a redirect (D2, D5, requirement 6, Q27).
+- **B8 (Gemini). The owner's latest words reach every decision.** Typed
+  lines since the last decision are in every packet, and the helper
+  refuses to decide while an owner turn is unsynced (D3, D9, requirement
+  23).
+- **B9 (Gemini; Opus on the window path). The re-ask note is cut.** No
+  labelled-note channel and no "need more information" round trip (section
+  3.17, Q40).
+- **B10 (Gemini). Sending a step back has to work for browser steps.** `f4`
+  uses the existing re-drive at `gated`, after teardown, and does not audit
+  before it; a `Browser:` step the pipeline already re-drove is not sent
+  back again (D5).
+- **B11 (Opus). A step ticked after a send-back needs evidence,** or the
+  gate blocks again (D5, requirement 6).
+- **B12 (Opus). Only the helper writes the decision log.** The deny rules
+  were found in `bin/lib/secret-deny-rules.ts`; they name the old paths
+  exactly, so `f2` extends them (D2, requirement 26).
+- **B13 (Gemini). A hold stops wasted work.** A typed `hold` stops a
+  running pipeline at its next pause, using the existing `needs-human`
+  pause and no new phase. Built in `f5` (D6, requirement 27, Q39).
+- **B14 (both). Fewer config keys.** Eight keys; the run-cost median, the
+  unavailable age and the per-call limits are constants; the default-mode
+  key is cut (D12, requirement 17).
+- **B15 (both). No recurrence detector.** Errors are logged by type and
+  grouped at "review learnings". Q34 is closed (D13).
+- **B16 (both, kept as the owner's question). Clean PRs get slower.**
+  Auto-merge off stays the default, and the alternative is raised plainly
+  as Q36 (D5, Fork 9).
+- **B17 (both). The first version that delivers the goal is `f2` then
+  `f4`** (sections 1 and 3.16, the recommendation).
+- **B18 (Opus). Two additions to the case against:** day-one relief is
+  small because of the parked rule, and the number of limits and screens
+  risks the failure of PR #420. The answer is named in the verdict: the
+  status line, the decision log with reasons, and watch mode.
+- **B19 (supervisor). The design was too long to hand to every feature.**
+  The review history moved to `design-history.md`, and with it, beyond
+  what was asked, the option evaluation, the size record and the detailed
+  tables of today's three roles. No validator or lint reads the epic
+  directory for other files.
 
-- Accepted: a stale message can land on a new pause (the stamp, checked at
-  both ends); siblings can merge obsolete work during a pivot (auto-merge
-  off, holds); one-way doors need more than prose (the screen stays in the
-  pre-send check); a watch-only or scoped session can act out of bounds (the
-  guard stays); edits in the main checkout collide (a temporary worktree); a
-  model-written checkpoint loses conditions over several rotations (records
-  on disk, no automatic rotation); new pipelines are opaque before they have
-  a PR (read the request and plan early); limits were missing (the leash);
-  cut the diff-summary helper; and its one limit to drop, releasing a hold
-  when no step is unticked and CI is green, is D5.
-- Overridden: reverse self-merged epic changes (answered by reviewed PRs and
-  the conditions in Q10); accept the pipeline's interview defaults (the
-  owner wants the orchestrator to challenge them from the product seat);
-  delete the record of the owner's typed words (kept in a smaller form, for
-  the leash reset and the owner-turn rule, with no part in authority); cut
-  the status-line file (kept, because the owner asked for a context pause
-  and the percentage is exposed only there); no issue filing from learnings
-  (an issue is drafted and posted only on the owner's yes).
+**Overridden, with the reason.**
 
-Three of the outcomes above were changed by the cross-model review of the
-`892877e` draft, recorded next: the long-lived deciding session and the deletion of the
-executive (A1), the status-line file, which is now cut with `f8` (A1, A7),
-and the record of the owner's typed words, which now supplies the line an
-owner-authorised message carries (A8).
+- **V1 (Gemini). Replace the window with a process that has no model and a
+  chat opened on demand.** The owner asked for one thing to talk to in
+  plain words that also reports and escalates, and the earlier manager
+  with no judgment of its own is what this epic replaces. Taken from it:
+  the routine wake is one helper command with no reasoning in it, so what
+  runs it can change later (Fork 10, Q38).
+- **V2 (Gemini). Fold `f3` into `f2`.** `f2` is the feature most likely to
+  need splitting, and a deletion-only change is cheap to review alone.
+- **V3 (Gemini). Skip the product-seat call for low-stakes interview
+  defaults.** The owner: "It should always vett and challenge them." A
+  pipeline's own label of what is low-stakes is the bias the owner wants
+  checked.
+- **V4 (Gemini). Move production checks out of `f7`.** The owner asked for
+  them in so many words (Q3).
+- **V5 (Opus). Approve first and audit afterwards, with mechanical
+  contracts in place of a model at the gate.** The owner chose a gate. Kept
+  as the alternative in Q36 and as a candidate follow-up (section 3.11).
+- **V6 (Opus). Make cancel owner-only.** The owner asked that it can hold
+  or cancel siblings a pivot invalidates, and Q11 already limits cancel to
+  a removed node or the owner's word.
 
-Every file-and-line claim repeated here from the two Gemini files was
-checked at `b0f8958`: the phase lock in `bin/lib/manager-rulings.ts`, the
-manifest description becoming the pipeline prompt in
-`bin/lib/epic-launch.ts`, auto-merge routing in the gate step, the
-single-repo rule in `bin/flow-create-issue.ts`, the pattern list in
-`bin/lib/exec-review-preconditions.ts`, and the note in the checkpoint skill
-that a session cannot clear itself. None was contradicted.
+**Where the source said something different from an accepted point.**
 
-**The cross-model review of the `892877e` draft.** Two reviewers read the
-design as committed at `892877e`: Gemini 4 Carbon (Medium) and Claude Opus
-5.5 (High), both through agy. What follows is the record of that round, as
-it was written then; the owner's second redirect, further down, changes
-some of its outcomes. Both engaged all
-seven lenses. A point both raised independently was accepted unless a named
-reason overrode it; "both" marks those. The owner's settled decisions were
-kept throughout; where an accepted point touches one of them, the owner's
-decision stands and the difference is an open question (Q2, Q8, Q27).
+- B3's own example still stops. A test step that runs a merge command to
+  check that it is refused has the command in a code span, and a check
+  that reads commands cannot tell that the step expects a failure. It
+  comes to the owner until the repo's ignore list covers it (section
+  3.18).
+- B10 offered two routes. Auditing before teardown would leave a browser
+  and a dev server running until the orchestrator wakes, so the re-drive
+  is used. The same file shows the pipeline re-drives its un-run browser
+  checks once before `gated`
+  (`skills/pipeline/flow-pipeline/references/phases/step-09-gate.md:52`), so
+  a second send-back of those would repeat a failed attempt.
+- B12's deny rules exist, at `bin/lib/secret-deny-rules.ts:139` to `:155`,
+  and they match `~/.flow/manager/` paths exactly. They do not cover the
+  per-repo home this design moves to.
+- B13 needs a pipeline to read a message while it is working. How soon it
+  does was not verified (Q39).
+- B16's note that every merge in the consumer repo deploys is repeated
+  from the supervisor and was not re-read.
 
-**Accepted, and what changed.**
-
-- **A1 (both). A thin window, and a fresh model call for every decision.**
-  Options 8 and 9 were ranked as exclusive and are now combined as Option 11
-  (sections 3.6, 3.7, Fork 1). The window stays a Claude Code session; each
-  decision goes through `flow-claude-headless`. The executive's packet
-  builder, mechanical checks and judge are reused instead of deleted (D3,
-  Q5); grants, ruling write and verify, the relay and `yes #N` handles still
-  go. Section 3.15 is recounted: the net is about 500 to 1,200 fewer source
-  lines, not 3,000. The decision call uses the window's model and effort by
-  default, as config keys (Q14). The standing records moved into `f2`; the
-  context pause, the status-line script and the three unverified facts about
-  Claude Code are cut; `f8` is removed (Fork 5). Checked in the source: a
-  headless call started from the orchestrator's window cannot trip the stop
-  guard against a pipeline, because the helper never passes `FLOW_SLUG` or
-  `TMUX_PANE` to its child and the stop guard finds a pipeline from
-  `FLOW_SLUG` alone. Gemini's three-part variant (daemon, worker, custom
-  chat program) was not taken.
-- **A2 (both). The leash bounds money committed to pipelines.** The count of
-  20 now covers pipeline runs committed (a plan approval or a launch, once
-  per pipeline); releases, answers and holds do not count; the summary shows
-  committed dollars; the separate session spend limit is dropped in favour
-  of the existing daily limit on decision calls, which is exact (D4,
-  requirement 11). It reinterprets the owner's "20 roundtrips", so it is Q8.
-- **A3 (both). A one-way path screen, and plain words about its cost.** A
-  changed-path check with no model runs at the gate release and over the
-  paths a plan names at approval, from built-in defaults and a per-repo list
-  (D5, `f2`, `f4`). Every stop logs its pattern or path. Section 3.10 and Q7
-  say that up to 16 in 40 econ-data PRs will come to the owner at the gate
-  for this reason, and that flow's own plans trip the word list.
-- **A4 (both). The existing mechanical checks run before every approval.**
-  `checkPlanPreconditions` runs first (D3, section 3.10); Q20 is reversed to
-  yes. One refinement from reading the source is Q13.
-- **A5 (both). A dead or stopped orchestrator does not strand PRs
-  silently.** Each held PR announces itself as gated, naming the
-  orchestrator as unavailable; auto-merge stays off (requirement 19, `f4`,
-  Q12).
-- **A6 (both). What merging at the gate delivers, said plainly, and one
-  action for the owner.** Section 1, the before and after table and `f4`
-  state that the same PRs merge as today, now after a fit check, and that a
-  PR with an unticked step still comes to the owner. The owner's part is one
-  reply in the orchestrator's window, carried word for word (D5, Q27); the
-  source supports that and not a tick-triggered release. `f4` records open
-  steps and their disposal from its first day. Q2 is first among the open
-  questions, with "not in this epic" still recommended.
-- **A7 (both). No pause that waits for the owner to type `/clear`.** Cut
-  with `f8` (D9). The reasoning is corrected: the no-keystrokes rule is
-  about pipeline panes; flow's hook already types a resume line into the
-  orchestrator's own window.
-- **A8 (Gemini). An owner turn does not unlock an approval by merely
-  existing.** An owner-authorised message carries the owner's line word for
-  word, copied by the helper, and the receiving pipeline reads it (D2,
-  requirement 16). Matching question marks or negation words, and requiring
-  a handle in the reply, were rejected.
-- **A9 (Opus). Parked work is not approved on day one.** A pause older than
-  7 days when first seen is listed and needs the owner's word (requirement
-  18, Q28).
-- **A10 (Gemini). One decider between `f2` and the deletion.** `f2` removes
-  every caller of the grant path (section 3.13). `f3` is re-cut to grants
-  and rulings only, about 1,400 source lines; it was not folded into `f2`,
-  because that would add about 2,800 lines of removals to the first PR
-  (Fork 2, Q24).
-- **A11 (Gemini). "Approve, then clear" cannot work for an orchestrator
-  approval.** Fixed in section 2 "Lost" and Q17.
-- **A12 (Gemini). Undo text comes from the helper,** per kind of message
-  (D2).
-- **A13 (Opus). A quality signal that needs no reading.** The status table
-  counts approvals later redirected or cancelled (requirement 20, `f2`).
-  Releases later reverted cannot be derived from the log and state alone
-  and are a candidate (section 3.11).
-- **A14 (Opus). The receiver checks that the message was logged,** in the
-  same helper call as the stamp check (Q6).
-- **A15 (Gemini). The trial covers merging:** `f2` and `f4` before `f5`
-  (Q26, Recommendation).
-- **A16 (Opus). Old standing instructions are printed and carried over,**
-  with no confirm-each step (section 3.13, `f5`).
-- **A17 (both). Request vetting now cites the evidence that was in the
-  repo:** the cache and context cost, the econ-data PRs that apply
-  migrations or infrastructure on merge, the stale-instruction merge, and
-  that gate merging delegates nothing while Q2 is deferred.
-
-One further point from Gemini's review was applied although the
-reconciliation did not list it, because it is a defect in the last draft and
-cheap to fix: the plan screen reads only a plan's task contracts and test
-steps, so running it over a manifest would pass by scanning nothing. `f6`
-now runs the word list and the path list over the changed lines directly and
-refuses on an empty scan (D7, Q10).
-
-**Overridden, and why.**
-
-- **O1 (both). Cut the learnings log to a notes file or immediate charter
-  edits.** The owner asked for a durable log, for unhandled learnings to be
-  raised so closing the orchestrator cannot lose them, for batch review, and
-  for drafted flow issues with detail obscured. `f9` stays, kept small.
-- **O2 (both). Cut read-only production checks.** The owner: "i definitely
-  want to allow it to do read-only prod checks." Kept, with the
-  declared-list rule as the owner's question (Q3).
-- **O3 (both). One window across repos.** The owner chose one repo per
-  window first, after an earlier adversarial review cut multi-repo itself.
-  State is keyed by repo and A1 makes widening cheaper later; it is a
-  candidate (Q25).
-- **O4 (Gemini). Hold a PR at the gate only when it has deviations or
-  belongs to an epic.** The owner accepted auto-merge off for driven
-  pipelines, and the gate is where a missing agreed condition was caught in
-  the field record. A5 covers the stranding risk.
-- **O5 (Gemini). Merge `f5` and `f6` so epic changes arrive sooner.** Opus
-  found the split sound. The self-merge rule deserves its own review, and
-  `f4`, `f5` and `f6` already run directly after `f2` (Fork 3).
-- **O6 (Opus). Challenge an interview default only where the charter
-  disagrees.** The owner: "It should always vett and challenge them."
-  Weighing a default costs no round trip when it is sound, and requirement 5
-  now says so.
-- **O7. Batched decision rounds, and re-arming the executive with no window
-  (Opus); compiling contracts up front and letting pipelines merge
-  themselves (Gemini).** Each loses the conversation the owner asked for or
-  the ability to follow an epic that changes midway.
-
-**What the source said differently from the review.** Three facts were
-checked and came out narrower than stated; the design uses the checked
-form. The 77 minutes of medians covers planning too; from a plan approval to
-the gate it is about 68. The "16 of 40" econ-data PRs are 5 that applied
-migrations and 11 that applied infrastructure changes, and the record does
-not say whether any PR did both. `checkPlanPreconditions` refuses on more
-than the three conditions named, which is why Q13 exists.
-
-Every file-and-line claim in that revision was checked at `892877e`:
-`docs/token-spend-analysis.md` lines 67, 141, 177 and 189; line 8 and the
-merge-grant paragraph of the prior epic's design; `checkPlanPreconditions`
-and the stakes check in `bin/lib/exec-review-preconditions.ts`; the
-never-passed environment names in `bin/lib/claude-headless.ts`; the
-`FLOW_SLUG`-only lookup in `bin/flow-stop-guard.ts`; the resume line in
-`bin/flow-session-start-hook.ts`; and the incident and the override record
-in `bin/flow-merge-guard.ts`.
-
-**The owner's second redirect, on `7ea595a` (this revision).** The owner
-read the design that came out of that review and replied twice. What was
-settled, and which earlier outcome each point changes:
-
-- **The fresh call (A1) stands, with a condition.** It stays the default
-  provided the other option is easy to reach. Every judgment now goes
-  through one helper with one contract, and a config key chooses the reader
-  (D3, requirement 22, Fork 1). The packet carries documents whole.
-- **The window and the fresh agent** are described in the owner's terms,
-  with the re-ask as the one way the window can change a verdict (section
-  3.17).
-- **Merging at the gate (A6) gains an audit.** The owner accepted "merging
-  is a check" for now and added that the orchestrator should find steps an
-  agent could have run, and look for pipeline errors more widely (D5, D13,
-  Fork 6). Q2 is closed.
-- **The limits (A2) are replaced.** The owner's 20 was per agent, not runs
-  committed. It is now 5 exchanges with one pipeline at one pause. The
-  count of 20 runs committed is kept as the limit on money. The per-pause
-  limit of 3 redirects is gone (D4). Q8 is closed.
-- **The one-way screens (A3) are confirmed:** start strict, log every hit,
-  narrow per repo after two weeks (section 3.18). Q7 is closed.
-- **Size is not a concern.** Section 3.15 is a record only. The size caveat
-  is gone from the recommendation, the ranking and Forks 2 and 5, and the
-  option to fold `f3` into `f2` to save a pipeline (A10, Q24) is withdrawn.
-- **Review.** The cross-model review runs again on this revision, and after
-  any major change.
-- **A second model (added while this revision ran).** The owner asked
-  whether Gemini through agy should be used anywhere here. The supervisor's
-  recommendation is applied as D14 and section 3.19 and built in `f4`; it
-  waits for the owner's word (Q35).
-
-Where the source or a cited paper said something narrower than the settled
-point, the design uses the checked form:
-
-- A count "per pause" cannot be tied to the time a pipeline entered its
-  phase. A redirect at plan approval sends the pipeline back to planning
-  and it comes back with a new entry time (`bin/lib/state.ts:1246`), so
-  such a count would never reach its limit. It is tied to the decision
-  point instead (Q31).
-- "Nothing that is available in full is summarised" is not true of today's
-  packet. Six limits have to go: the 90,000-character total, the plan
-  excerpt, and the cuts on the brief, the cross-model review, the design
-  and each logged reason (`bin/lib/exec-review-packet.ts:21` to `:27`, and
-  line 118).
-- The $20 daily limit is for the whole machine today, not per repo
-  (`bin/lib/manager-config.ts:15`; the log it sums is one file).
-- arXiv 2605.23296 is a paper about making compaction faster. It states
-  that summarising for compaction is "inherently lossy" as its starting
-  point, not as its finding.
-- Cognition's 2026 post supports a clean context for a reviewer and a fork
-  of the full context for an adviser. The decision call is closer to the
-  reviewer; the design does not claim the post settles it.
-- arXiv 2404.13076 measures a model favouring its own output. The earlier
-  epic's design cites it for "a same-family judge favours its own family's
-  output" (`.flow/epics/re-design-epic-manager-agent/design.md`, D6), which
-  is wider than the abstract. Section 3.19 uses the narrow form.
-- `flow-delegate` waits 5 minutes unless told otherwise
-  (`bin/flow-delegate.ts:134`), and the table of per-step agy time limits
-  has no entry that fits (`bin/lib/delegate-timeouts.ts:29`), so the second
-  read passes the plan review's 15 minutes explicitly.
-- The recorded pauses cannot simply be replayed. Two of that epic's four
-  pipelines had merged by 2026-12-04 and their plan files had gone with
-  their worktrees, so the cases have to be rebuilt first (Q32).
-
-Every file-and-line claim added in this revision was checked at `7ea595a`:
-`references/output-style.md:154`; line 74 of the manual-test rubric; line
-109 of the gate step; line 5 of `bin/flow-merge-guard.ts`; lines
-21 to 27, 118 and 229 of `bin/lib/exec-review-packet.ts`; lines 119 and 379
-of `bin/lib/exec-review-plan.ts`; line 37 of `bin/lib/exec-review-record.ts`;
-line 56 of `bin/lib/exec-review-envelope.ts`; lines 40, 61 and 291 of
-`bin/lib/exec-review-preconditions.ts`; line 15 of
-`bin/lib/manager-config.ts`; line 1246 of `bin/lib/state.ts`; line 63 of
-`docs/token-spend-analysis.md`; line 7 of `docs/eval/applier-replay.md` and
-line 435 of `docs/eval/applier-replay.ts`; line 238 of
-`bin/lib/exec-review-envelope.ts`; lines 193 and 354 of
-`bin/flow-plan-review.ts`; line 134 of `bin/flow-delegate.ts`; line 59 of
-`bin/lib/delegate-models.ts`; and line 29 of
-`bin/lib/delegate-timeouts.ts`.
+File-and-line claims added in this revision were checked at `11a1589`:
+lines 45, 82 and 98 of `bin/lib/manager-owner-words.ts`; lines 139 to 155
+of `bin/lib/secret-deny-rules.ts`; line 164 of `bin/lib/manage.ts`; line
+1203 of `bin/lib/state.ts`; line 248 of `bin/lib/exec-review-packet.ts`;
+and lines 51, 52 and 109 of the gate step. Earlier claims were checked at
+`7ea595a` and are listed in `design-history.md`.
 
 ## Recommendation
 
-Proceed — one orchestrator per repo is the direction the owner chose and the only option that decides on the owner's behalf with one mental model; every judgment goes through one helper, a fresh call by default with the window one config key away, the gate audit is what moves test steps off the owner, and a second model reads before a merge is released if the owner confirms it (Q35); build `f2` first and use `f2` and `f4` on one repo before launching `f5` (Q26).
+Proceed — one orchestrator per repo is the direction the owner chose and the only option that decides on the owner's behalf with one thing to talk to; the first version that delivers the goal is `f2` then `f4`, built one after the other and used together on one repo before `f5` is launched (Q26); every judgment goes through one helper and one fresh call, the gate audit is what moves test steps off the owner, and four choices wait for the owner's word first (Q35, Q37, Q36, Q38).
 
 ## Plan risks
 
-The weakest assumption is that `f2` can be reviewed as one change now that it carries the window, the decision helper with its two modes and the re-ask, the two limits, the standing records, the pre-send check, the replay and the removal of every old caller; if its plan cannot hold that, it splits into the decision helper with its checks and the window with its messages, and `f4`, `f9` and the trial wait on the second half. `f4` now carries the audit and the second model's read as well as the hold, and has the same way out: the second read splits off as its own pipeline after the gate.
+The weakest assumption is that a decision call returns a verdict within its limits on a real packet: none has in the field, so `f2` logs every call's size, cost and outcome from its first day and the trial reads that before anything is built on it. The second is that `f2` can be reviewed as one change; if its plan cannot hold that, it splits into the decision helper with its checks and the window with its messages, and `f4`, `f9` and the trial wait on the second half.
