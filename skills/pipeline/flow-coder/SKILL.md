@@ -334,7 +334,7 @@ partial`, or an `Agent stalled` failure, send exactly one `SendMessage`
    `command -v flow-coder-skills-check` (absent ⇒ one named-skip line,
    "skills check unavailable", and continue). Run `flow-coder-skills-check
    --artifact "$ARTIFACT_PATH" --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"`,
-   appending `--plan "$GUIDANCE_PLAN"` when given and the run is not a
+   appending `--plan auto` when `GUIDANCE_PLAN` was given and the run is not a
    stripped safeguards retry (never otherwise: `/flow-verify` fix rounds never
    get `--plan`). After a
    stripped safeguards retry, point `--edit-set-file` at

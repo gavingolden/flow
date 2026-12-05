@@ -15,7 +15,8 @@
  *   flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--plan <path|none|auto>] [--transcript <path>]...
  *
  * `--plan auto` reads `<worktree>/.flow-tmp/plan.md` (worktree derived from
- * `--edit-set-file`) and behaves as `none`, with a stderr note, when absent.
+ * `--edit-set-file`) and behaves as `none`, with a stderr note, when plan.md
+ * is absent, the edit-set is inline, or it is not under `.flow-tmp`.
  *
  * Prints one JSON line (a `SkillsCheck`) on stdout and exits 0. The wrapper
  * sends at most one continuation when `needsContinuation` is true; step 5 of
@@ -429,7 +430,7 @@ function planPathFor(
     reason = "edit-set is not under a .flow-tmp directory";
   }
   note(
-    `flow-coder-skills-check: --plan auto: ${reason}; checking without planned guidance`,
+    `flow-coder-skills-check: --plan auto: ${reason}; checking as --plan none (no plan-gated guidance)`,
   );
   return null;
 }

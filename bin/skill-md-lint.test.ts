@@ -13343,6 +13343,7 @@ describe("coder design-reading enforcement (#981)", () => {
     expect(nf).not.toContain("--design");
     expect(coder).toContain("flow-coder-guidance");
     expect(coder).toContain("GUIDANCE_PLAN");
+    expect(coder).toContain("appending `--plan auto` when `GUIDANCE_PLAN`");
     for (const s of [coder, nf]) {
       expect(s).toContain(".flow-tmp/coder-edit-set.json");
     }

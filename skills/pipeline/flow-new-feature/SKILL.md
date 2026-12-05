@@ -618,7 +618,7 @@ writes the structured artifact at
    plus `--plan auto` unless `coder-edit-set.retry.json` is present
    (a stripped retry's dropped guidance is already named in the PR note); on a
    non-UI edit-set only the metrics, system-design or unreadable-log clauses
-   can fire. A non-zero helper exit is a named skip line in the step-5 summary. When
+   can fire. A non-zero helper exit, or a `--plan auto:` stderr note, is a named skip line in the step-5 summary. When
    `.untrackedTitle` is non-null, run
    `flow-untracked add --source coder --title "<untrackedTitle>" --body "<untrackedBody>"`;
    any other residual `missing`/`late` path is noted in the step-5 summary
