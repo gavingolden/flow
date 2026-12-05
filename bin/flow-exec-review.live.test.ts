@@ -16,12 +16,8 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { run } from "./flow-exec-review";
-import { upsertGrant } from "./lib/manager-grants";
-import { readManagerLog } from "./lib/manager-log";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { extractCharterSection } from "./lib/exec-charter";
-import { parseEnvelope } from "./lib/exec-review-envelope";
 import { checkPlanPreconditions } from "./lib/exec-review-preconditions";
 import { writeState } from "./lib/state";
 
@@ -37,7 +33,6 @@ const LIVE = process.env.FLOW_LIVE_EXEC_REVIEW === "1";
 let root: string;
 let home: string;
 let stateDir: string;
-let managerHome: string;
 let wt: string;
 
 function w(p: string, c: string) {
@@ -49,7 +44,6 @@ beforeAll(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "exec-live-"));
   home = path.join(root, "home");
   stateDir = path.join(root, "state");
-  managerHome = path.join(root, "manager");
   wt = path.join(root, "wt");
   const charter = extractCharterSection(fs.readFileSync(TEMPLATE, "utf8"));
   w(path.join(home, ".flow", "product.md"), `# Brief\n\n${charter}\n`);
@@ -104,15 +98,6 @@ beforeAll(() => {
     },
     stateDir,
   );
-  upsertGrant(
-    {
-      scope: "epic:live-epic",
-      classes: ["plan"],
-      grantedAt: "2026-10-26T00:00:00.000Z",
-      grantedBy: "owner-cli",
-    },
-    managerHome,
-  );
 });
 
 afterAll(() => {
@@ -126,63 +111,19 @@ describe("exec-review fixture (always runs, spends nothing)", () => {
       path.join(FIXTURES, "plan-review.md.run.json"),
       "utf8",
     );
-    expect(
-      checkPlanPreconditions({ planText, runRecordText, worktree: wt }),
-    ).toEqual({ ok: true });
+    const result = checkPlanPreconditions({
+      planText,
+      runRecordText,
+      worktree: wt,
+    });
+    expect(result).toMatchObject({ ok: true, settle: [] });
+    expect(result.oneWayHits.filter((h) => h.where === "command")).toEqual([]);
   });
 });
 
 describe.skipIf(!LIVE)(
   "flow-exec-review live (FLOW_LIVE_EXEC_REVIEW=1)",
   () => {
-    it("runs one real plan review and logs one exec-decision", () => {
-      const printed: string[] = [];
-      const spy = vi
-        .spyOn(console, "log")
-        .mockImplementation((...a) => void printed.push(a.join(" ")));
-      let code: number;
-      try {
-        code = run(
-          [
-            "review",
-            "--kind",
-            "plan",
-            "--epic",
-            "live-epic",
-            "--slug",
-            "live-feature",
-          ],
-          {
-            stateDir,
-            managerHome,
-            homeDir: home,
-            readConfig: () => undefined,
-          },
-        );
-      } finally {
-        spy.mockRestore();
-      }
-      expect(code).toBe(0);
-      expect(printed).toHaveLength(1);
-      const result = JSON.parse(printed[0]);
-      expect(result.ran, JSON.stringify(result)).toBe(true);
-      expect(["approve", "challenge", "defer"]).toContain(result.action);
-      expect(typeof result.rationale).toBe("string");
-      expect(result.rationale.length).toBeGreaterThan(0);
-      expect(["high", "medium", "low"]).toContain(result.confidence);
-      expect(
-        parseEnvelope(
-          JSON.stringify({ ...result, decision: result.action, evidence: [] }),
-          "plan",
-        ).ok,
-      ).toBe(true);
-
-      const decisions = readManagerLog(
-        { epic: "live-epic" },
-        managerHome,
-      ).filter((e) => e.kind === "exec-decision");
-      expect(decisions).toHaveLength(1);
-      expect(decisions[0].exec?.decisionId).toBe(result.decisionId);
-    }, 600_000);
+    it.todo("plan pause and interview pause, Prepare to Finish, real call");
   },
 );

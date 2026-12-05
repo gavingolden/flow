@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_CHALLENGE_ROUNDS,
-  normalizePlan,
+  normalizeDecision,
   normalizeWave,
   parseEnvelope,
-  type Challenge,
+  PIPELINE_ERROR_TYPES,
   type ExecEnvelope,
 } from "./exec-review-envelope";
 
@@ -14,24 +13,24 @@ const env = (over: Partial<ExecEnvelope> = {}): ExecEnvelope => ({
   confidence: "high",
   rationale: "r",
   evidence: ["bin/lib/state.ts:10"],
-  challenges: [],
+  points: [],
   notes: [],
   recommendation: "",
   undo: "u",
   ...over,
 });
 
-const ch = (over: Partial<Challenge> = {}): Challenge => ({
-  id: "c1",
-  text: "press this",
-  decisionItChanges: "d",
-  evidenceToSettle: "e",
-  costOfBeingWrong: "c",
-  ...over,
-});
-
-const plan = (e: ExecEnvelope, round = 1, priorBlockingIds: string[] = []) =>
-  normalizePlan(e, { round, priorBlockingIds });
+const norm = (
+  e: ExecEnvelope,
+  over: Partial<Parameters<typeof normalizeDecision>[1]> = {},
+) =>
+  normalizeDecision(e, {
+    kind: "plan",
+    settle: [],
+    finalExchange: false,
+    anchorResolves: () => true,
+    ...over,
+  });
 
 describe("parseEnvelope", () => {
   const good = {
@@ -41,6 +40,8 @@ describe("parseEnvelope", () => {
     rationale: "because",
     evidence: ["a/b.ts:1"],
   };
+  const parse = (o: object, kind: "plan" | "interview" | "wave" = "plan") =>
+    parseEnvelope(JSON.stringify({ ...good, ...o }), kind);
 
   it("parses a fenced JSON object with defaults filled in", () => {
     const r = parseEnvelope(
@@ -49,155 +50,183 @@ describe("parseEnvelope", () => {
     );
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.envelope.challenges).toEqual([]);
+      expect(r.envelope.points).toEqual([]);
       expect(r.envelope.notes).toEqual([]);
       expect(r.envelope.undo).toBe("");
     }
   });
 
-  it("rejects missing, wrong-typed, or out-of-enum fields with a named reason", () => {
-    const bad = (o: object, kind: "plan" | "wave" = "plan") =>
-      parseEnvelope(JSON.stringify({ ...good, ...o }), kind);
+  it("accepts each legal decision per kind and rejects the others", () => {
+    const legal = {
+      plan: ["approve", "redirect", "ask", "escalate"],
+      interview: ["answer", "ask", "redirect", "escalate"],
+      wave: ["continue", "reorder", "propose", "escalate"],
+    } as const;
+    const all = [
+      "approve",
+      "redirect",
+      "answer",
+      "ask",
+      "escalate",
+      "continue",
+      "reorder",
+      "propose",
+      "challenge",
+      "defer",
+    ];
+    for (const kind of ["plan", "interview", "wave"] as const) {
+      for (const decision of all) {
+        const r = parse(
+          {
+            decision,
+            points: ["p"],
+            answer: "a",
+            question: "q",
+            proposal: { kind: "cut", text: "t" },
+          },
+          kind,
+        );
+        expect(r.ok, `${kind}/${decision}`).toBe(
+          (legal[kind] as readonly string[]).includes(decision),
+        );
+      }
+    }
+  });
+
+  it("rejects missing, wrong-typed, or out-of-enum fields", () => {
     expect(parseEnvelope("no json here", "plan")).toMatchObject({ ok: false });
-    expect(bad({ confidence: "sure" })).toMatchObject({ ok: false });
-    expect(bad({ doorType: undefined })).toMatchObject({ ok: false });
-    expect(bad({ rationale: "" })).toMatchObject({ ok: false });
-    expect(bad({ evidence: "x" })).toMatchObject({ ok: false });
-    expect(bad({ decision: "reorder" })).toMatchObject({ ok: false });
-    expect(bad({ decision: "approve" }, "wave")).toMatchObject({ ok: false });
-    expect(bad({ challenges: [{ id: "x" }] })).toMatchObject({ ok: false });
+    expect(parse({ confidence: "sure" })).toMatchObject({ ok: false });
+    expect(parse({ doorType: undefined })).toMatchObject({ ok: false });
+    expect(parse({ rationale: "" })).toMatchObject({ ok: false });
+    expect(parse({ evidence: "x" })).toMatchObject({ ok: false });
+    expect(parse({ points: "x" })).toMatchObject({ ok: false });
+    expect(parse({ settled: [{ item: "i", how: "maybe" }] })).toMatchObject({
+      ok: false,
+    });
+    expect(parse({ debateReply: "yes" })).toMatchObject({ ok: false });
     expect(
-      bad({ proposal: { kind: "nope", text: "t" } }, "wave"),
+      parse({ proposal: { kind: "nope", text: "t" } }, "wave"),
     ).toMatchObject({ ok: false });
-    expect(bad({ priorChallenges: [{ id: "a" }] })).toMatchObject({
+  });
+
+  it("rejects a redirect with no point and an answer or ask with no text", () => {
+    expect(parse({ decision: "redirect" })).toMatchObject({ ok: false });
+    expect(parse({ decision: "redirect", points: [] })).toMatchObject({
+      ok: false,
+    });
+    expect(parse({ decision: "redirect", points: ["fix it"] }).ok).toBe(true);
+    expect(parse({ decision: "answer" }, "interview")).toMatchObject({
+      ok: false,
+    });
+    expect(parse({ decision: "ask" }, "interview")).toMatchObject({
       ok: false,
     });
   });
 
-  it("keeps recommendation text but drops an invalid recommendationAction", () => {
-    const r = parseEnvelope(
-      JSON.stringify({
-        ...good,
-        decision: "defer",
-        recommendation: "do x",
-        recommendationAction: "maybe",
-      }),
-      "plan",
-    );
-    expect(r.ok && r.envelope.recommendation).toBe("do x");
-    expect(r.ok && r.envelope.recommendationAction).toBeUndefined();
-  });
-
-  it("assigns ids to challenges that lack one", () => {
-    const r = parseEnvelope(
-      JSON.stringify({
-        ...good,
-        decision: "challenge",
-        challenges: [{ text: "t" }],
-      }),
-      "plan",
-    );
-    expect(r.ok && r.envelope.challenges[0].id).toBe("c1");
+  it("rejects an unknown pipeline-error type and keeps a known one", () => {
+    const err = (type: string) => ({
+      pipelineErrors: [{ type, detail: "d", fixClearAndReversible: true }],
+    });
+    expect(parse(err("made-up"))).toMatchObject({ ok: false });
+    for (const t of PIPELINE_ERROR_TYPES) expect(parse(err(t)).ok).toBe(true);
+    const r = parse(err("guessed-answer"));
+    expect(r.ok && r.envelope.pipelineErrors?.[0].type).toBe("guessed-answer");
   });
 });
 
-describe("normalizePlan", () => {
-  it("approves only on high confidence, a two-way door, no one-way action, and a closed-form anchor", () => {
-    expect(plan(env()).action).toBe("approve");
-    expect(plan(env({ confidence: "medium" })).action).toBe("defer");
-    expect(plan(env({ confidence: "low" })).action).toBe("defer");
-    expect(plan(env({ doorType: "one-way" })).action).toBe("defer");
-    expect(plan(env({ oneWayActions: ["db push"] })).action).toBe("defer");
-    expect(plan(env({ evidence: [] })).action).toBe("defer");
-    expect(plan(env({ evidence: ["weighing: gut feel"] })).action).toBe(
-      "defer",
-    );
-  });
+describe("normalizeDecision", () => {
+  const settled = [{ item: "Q1 lacks confidence", how: "condition" as const }];
 
-  it("keeps a well-formed challenge and demotes one missing a required part to a note", () => {
-    const e = env({
-      decision: "challenge",
-      challenges: [ch(), ch({ id: "c2", text: "vague", costOfBeingWrong: "" })],
+  it("lets an approve stand when every condition of the bar holds", () => {
+    const n = norm(env({ points: ["keep it small"] }));
+    expect(n).toMatchObject({
+      action: "approve",
+      conditions: ["keep it small"],
     });
-    const n = plan(e);
-    expect(n.action).toBe("challenge");
-    expect(n.challenges.map((c) => c.id)).toEqual(["c1"]);
-    expect(n.notes).toContain("vague");
-    expect(n.demotions[0]).toContain("c2");
-    expect(n.demotions[0]).toContain("costOfBeingWrong");
+    expect(n.demotedFrom).toBeUndefined();
   });
 
-  it("never starts a round for notes alone: a challenge with no blocking items re-evaluates", () => {
-    const vague = [ch({ decisionItChanges: "" })];
-    expect(plan(env({ decision: "challenge", challenges: vague })).action).toBe(
-      "approve",
-    );
+  it.each([
+    ["confidence", { confidence: "medium" as const }, {}],
+    ["a one-way door", { doorType: "one-way" as const }, {}],
+    ["a named one-way action", { oneWayActions: ["db reset"] }, {}],
+    ["unresolved evidence", {}, { anchorResolves: () => false }],
+    ["an unsettled item", {}, { settle: ["Q1 lacks confidence"] }],
+  ])("demotes an approve for %s, keeping the reason", (_n, over, ctx) => {
+    const n = norm(env({ rationale: "judge reason", ...over }), ctx);
+    expect(n).toMatchObject({
+      action: "escalate",
+      demotedFrom: "approve",
+      reason: "judge reason",
+    });
+  });
+
+  it("lets an approve that settles every item as a condition stand with its conditions", () => {
+    const n = norm(env({ settled, points: ["confirm Q1 before merge"] }), {
+      settle: ["Q1 lacks confidence"],
+    });
+    expect(n).toMatchObject({
+      action: "approve",
+      conditions: ["confirm Q1 before merge"],
+    });
+  });
+
+  it("demotes an approve whose item was settled by escalating, or with no condition text", () => {
+    const ctx = { settle: ["Q1 lacks confidence"] };
     expect(
-      plan(
-        env({ decision: "challenge", challenges: vague, confidence: "medium" }),
+      norm(
+        env({
+          settled: [{ item: "Q1 lacks confidence", how: "escalate" }],
+          points: ["x"],
+        }),
+        ctx,
       ).action,
-    ).toBe("defer");
-    expect(plan(env({ decision: "challenge", challenges: [] })).action).toBe(
-      "approve",
-    );
+    ).toBe("escalate");
+    expect(norm(env({ settled }), ctx).action).toBe("escalate");
   });
 
-  it("defers an approve that still carries a blocking challenge", () => {
-    const n = plan(env({ challenges: [ch()] }));
-    expect(n.action).toBe("defer");
-    expect(n.openPoints).toEqual(["press this"]);
-  });
-
-  it("stops pressing when a round closes none of the prior blocking challenges", () => {
-    const e = env({
-      decision: "challenge",
-      challenges: [ch({ id: "c9", text: "new" })],
-      priorChallenges: [
-        { id: "c1", closed: false, actedOn: true, evidence: "" },
-      ],
-    });
-    const n = plan(e, 2, ["c1"]);
-    expect(n.action).toBe("defer");
-    expect(n.backstop).toBe(false);
-    expect(n.openPoints).toContain("new");
-    expect(n.openPoints).toContain("prior challenge c1 still open");
-  });
-
-  it("keeps pressing in round 2+ while at least one prior challenge closed", () => {
-    const e = env({
-      decision: "challenge",
-      challenges: [ch({ id: "c9" })],
-      priorChallenges: [
-        { id: "c1", closed: true, actedOn: true, evidence: "" },
-        { id: "c2", closed: false, actedOn: false, evidence: "" },
-      ],
-    });
-    expect(plan(e, 2, ["c1", "c2"]).action).toBe("challenge");
-  });
-
-  it("round 1 never applies the no-progress stop", () => {
+  it("passes a redirect through with its points", () => {
     expect(
-      plan(env({ decision: "challenge", challenges: [ch()] }), 1, []).action,
-    ).toBe("challenge");
+      norm(env({ decision: "redirect", points: ["one", "two"] })),
+    ).toMatchObject({ action: "redirect", points: ["one", "two"] });
   });
 
-  it("flags a backstop deferral on the fifth challenging review", () => {
-    expect(MAX_CHALLENGE_ROUNDS).toBe(4);
-    const e = env({
-      decision: "challenge",
-      challenges: [ch()],
-      priorChallenges: [
-        { id: "c0", closed: true, actedOn: true, evidence: "" },
-      ],
+  it("carries the answer and question text for the interview kinds", () => {
+    expect(
+      norm(env({ decision: "answer", answer: "yes" }), { kind: "interview" }),
+    ).toMatchObject({ action: "answer", text: "yes" });
+    expect(
+      norm(env({ decision: "ask", question: "which one?" })),
+    ).toMatchObject({ action: "ask", text: "which one?" });
+  });
+
+  it("escalates a pipeline error whose fix is not clear and reversible, and leaves a redirect otherwise", () => {
+    const error = (fixClearAndReversible: boolean) =>
+      env({
+        decision: "redirect",
+        points: ["p"],
+        pipelineErrors: [
+          { type: "mis-gated-step", detail: "d", fixClearAndReversible },
+        ],
+      });
+    expect(norm(error(false)).action).toBe("escalate");
+    const ok = norm(error(true));
+    expect(ok.action).toBe("redirect");
+    expect(ok.errorTypes).toEqual(["mis-gated-step"]);
+  });
+
+  it("turns an ask on the final exchange into an escalation", () => {
+    const e = env({ decision: "ask", question: "q?" });
+    expect(norm(e).action).toBe("ask");
+    expect(norm(e, { finalExchange: true })).toMatchObject({
+      action: "escalate",
+      demotedFrom: "ask",
     });
-    expect(plan(e, 4, ["c0"]).action).toBe("challenge");
-    const n = plan(e, 5, ["c0"]);
-    expect(n.action).toBe("defer");
-    expect(n.backstop).toBe(true);
   });
 
-  it("passes an explicit defer through", () => {
-    expect(plan(env({ decision: "defer" })).action).toBe("defer");
+  it("carries the debate-reply flag", () => {
+    expect(norm(env({ debateReply: true })).debateReply).toBe(true);
+    expect(norm(env()).debateReply).toBe(false);
   });
 });
 

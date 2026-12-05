@@ -10,7 +10,6 @@ const ALL: PreconditionId[] = [
   "anchor-unresolved",
   "plan-lint",
   "needs-user-input",
-  "stakes-confidence",
   "plan-deviates-from-request",
   "one-way-action",
 ];

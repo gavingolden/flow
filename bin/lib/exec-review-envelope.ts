@@ -2,28 +2,29 @@
  * The executive's decision envelope: parse the child's JSON, then normalize it
  * into the action the pipeline actually takes. Pure — no I/O.
  *
- * The model proposes; these rules dispose. An approval or a reorder applies
- * only with `confidence: high`, a two-way door, no one-way action, and a
- * mechanically re-verifiable evidence anchor; everything else defers (plan) or
- * continues (wave).
+ * The model proposes; these rules dispose. An approval stands only at high
+ * confidence, on a two-way door, with no one-way action named, an evidence
+ * reference that resolves, and every settle item settled as a condition;
+ * anything else becomes an escalation (plan, interview) or continues (wave).
  */
 
 import { isClosedFormAnchor } from "./deliberate-prompt";
 import { parseStructured } from "./structured-response";
 
-export type Challenge = {
-  id: string;
-  text: string;
-  decisionItChanges: string;
-  evidenceToSettle: string;
-  costOfBeingWrong: string;
-};
+export const PIPELINE_ERROR_TYPES = [
+  "mis-gated-step",
+  "undeclared-deviation",
+  "missing-condition",
+  "unevidenced-claim",
+  "guessed-answer",
+] as const;
 
 export type ExecEnvelope = {
   decision:
     | "approve"
-    | "challenge"
-    | "defer"
+    | "redirect"
+    | "answer"
+    | "ask"
     | "continue"
     | "reorder"
     | "propose"
@@ -32,17 +33,19 @@ export type ExecEnvelope = {
   confidence: "high" | "medium" | "low";
   rationale: string;
   evidence: string[];
-  challenges: Challenge[];
+  points: string[];
+  answer?: string;
+  question?: string;
+  settled?: Array<{ item: string; how: "condition" | "escalate" }>;
+  pipelineErrors?: Array<{
+    type: (typeof PIPELINE_ERROR_TYPES)[number];
+    detail: string;
+    fixClearAndReversible: boolean;
+  }>;
+  debateReply?: boolean;
   notes: string[];
   recommendation: string;
-  recommendationAction?: "approve" | "redirect";
   undo: string;
-  priorChallenges?: Array<{
-    id: string;
-    closed: boolean;
-    actedOn: boolean;
-    evidence: string;
-  }>;
   oneWayActions?: string[];
   order?: string[];
   proposal?: {
@@ -52,11 +55,11 @@ export type ExecEnvelope = {
   };
 };
 
-/** Reviews 1..MAX may challenge; the review after that must approve or defer. */
-export const MAX_CHALLENGE_ROUNDS = 4;
-
-const PLAN_DECISIONS = ["approve", "challenge", "defer"];
-const WAVE_DECISIONS = ["continue", "reorder", "propose", "escalate"];
+const DECISIONS = {
+  plan: ["approve", "redirect", "ask", "escalate"],
+  interview: ["answer", "ask", "redirect", "escalate"],
+  wave: ["continue", "reorder", "propose", "escalate"],
+} as const;
 
 type R<T> = { ok: true; value: T } | { ok: false; reason: string };
 
@@ -89,7 +92,7 @@ function isObj(v: unknown): v is Record<string, unknown> {
 
 export function parseEnvelope(
   raw: string,
-  kind: "plan" | "wave",
+  kind: "plan" | "interview" | "wave",
 ): { ok: true; envelope: ExecEnvelope } | { ok: false; reason: string } {
   const parsed = parseStructured(raw, {
     required: ["decision"],
@@ -98,7 +101,7 @@ export function parseEnvelope(
   if (!parsed.ok) return { ok: false, reason: parsed.reason };
   const o = parsed.value as Record<string, unknown>;
 
-  const allowed = kind === "plan" ? PLAN_DECISIONS : WAVE_DECISIONS;
+  const allowed: readonly string[] = DECISIONS[kind];
   if (!allowed.includes(o.decision as string)) {
     return {
       ok: false,
@@ -130,61 +133,61 @@ export function parseEnvelope(
   const order = strList(o.order, "order");
   if (!order.ok) return order;
 
-  const challenges: Challenge[] = [];
-  if (o.challenges !== undefined && o.challenges !== null) {
-    if (!Array.isArray(o.challenges)) {
-      return { ok: false, reason: `"challenges" must be an array` };
-    }
-    for (const [i, c] of o.challenges.entries()) {
-      if (!isObj(c)) {
-        return { ok: false, reason: `challenges[${i}] must be an object` };
-      }
-      const text = str(c.text, `challenges[${i}].text`, true);
-      if (!text.ok) return text;
-      const fields: Record<string, string> = {};
-      for (const k of [
-        "id",
-        "decisionItChanges",
-        "evidenceToSettle",
-        "costOfBeingWrong",
-      ]) {
-        const v = str(c[k], `challenges[${i}].${k}`);
-        if (!v.ok) return v;
-        fields[k] = v.value;
-      }
-      challenges.push({
-        id: fields.id.trim() || `c${i + 1}`,
-        text: text.value,
-        decisionItChanges: fields.decisionItChanges,
-        evidenceToSettle: fields.evidenceToSettle,
-        costOfBeingWrong: fields.costOfBeingWrong,
-      });
-    }
+  const points = strList(o.points, "points");
+  if (!points.ok) return points;
+  if (o.decision === "redirect" && points.value.length === 0) {
+    return { ok: false, reason: `a redirect needs at least one point` };
+  }
+  const answer = str(o.answer, "answer", o.decision === "answer");
+  if (!answer.ok) return answer;
+  const question = str(o.question, "question", o.decision === "ask");
+  if (!question.ok) return question;
+  if (o.debateReply !== undefined && typeof o.debateReply !== "boolean") {
+    return { ok: false, reason: `"debateReply" must be a boolean` };
   }
 
-  let priorChallenges: ExecEnvelope["priorChallenges"];
-  if (o.priorChallenges !== undefined && o.priorChallenges !== null) {
-    if (!Array.isArray(o.priorChallenges)) {
-      return { ok: false, reason: `"priorChallenges" must be an array` };
+  let settled: ExecEnvelope["settled"];
+  if (o.settled !== undefined && o.settled !== null) {
+    if (!Array.isArray(o.settled)) {
+      return { ok: false, reason: `"settled" must be an array` };
     }
-    priorChallenges = [];
-    for (const [i, p] of o.priorChallenges.entries()) {
+    settled = [];
+    for (const [i, x] of o.settled.entries()) {
       if (
-        !isObj(p) ||
-        typeof p.id !== "string" ||
-        typeof p.closed !== "boolean" ||
-        typeof p.actedOn !== "boolean"
+        !isObj(x) ||
+        typeof x.item !== "string" ||
+        (x.how !== "condition" && x.how !== "escalate")
       ) {
         return {
           ok: false,
-          reason: `priorChallenges[${i}] needs string id and boolean closed/actedOn`,
+          reason: `settled[${i}] needs a string item and how condition|escalate`,
         };
       }
-      priorChallenges.push({
-        id: p.id,
-        closed: p.closed,
-        actedOn: p.actedOn,
-        evidence: typeof p.evidence === "string" ? p.evidence : "",
+      settled.push({ item: x.item, how: x.how });
+    }
+  }
+
+  let pipelineErrors: ExecEnvelope["pipelineErrors"];
+  if (o.pipelineErrors !== undefined && o.pipelineErrors !== null) {
+    if (!Array.isArray(o.pipelineErrors)) {
+      return { ok: false, reason: `"pipelineErrors" must be an array` };
+    }
+    pipelineErrors = [];
+    for (const [i, x] of o.pipelineErrors.entries()) {
+      if (
+        !isObj(x) ||
+        !(PIPELINE_ERROR_TYPES as readonly unknown[]).includes(x.type) ||
+        typeof x.fixClearAndReversible !== "boolean"
+      ) {
+        return {
+          ok: false,
+          reason: `pipelineErrors[${i}] needs a type from ${PIPELINE_ERROR_TYPES.join("|")} and a boolean fixClearAndReversible`,
+        };
+      }
+      pipelineErrors.push({
+        type: x.type as (typeof PIPELINE_ERROR_TYPES)[number],
+        detail: typeof x.detail === "string" ? x.detail : "",
+        fixClearAndReversible: x.fixClearAndReversible,
       });
     }
   }
@@ -210,7 +213,6 @@ export function parseEnvelope(
     };
   }
 
-  const action = o.recommendationAction;
   return {
     ok: true,
     envelope: {
@@ -219,15 +221,15 @@ export function parseEnvelope(
       confidence: o.confidence,
       rationale: rationale.value,
       evidence: evidence.value,
-      challenges,
+      points: points.value,
+      ...(answer.value ? { answer: answer.value } : {}),
+      ...(question.value ? { question: question.value } : {}),
+      ...(settled ? { settled } : {}),
+      ...(pipelineErrors ? { pipelineErrors } : {}),
+      ...(o.debateReply === true ? { debateReply: true } : {}),
       notes: notes.value,
       recommendation: recommendation.value,
-      // An unknown action keeps the recommendation text but offers no `accept`.
-      ...(action === "approve" || action === "redirect"
-        ? { recommendationAction: action }
-        : {}),
       undo: undo.value,
-      ...(priorChallenges ? { priorChallenges } : {}),
       ...(oneWay.value.length > 0 ? { oneWayActions: oneWay.value } : {}),
       ...(order.value.length > 0 ? { order: order.value } : {}),
       ...(proposal ? { proposal } : {}),
@@ -244,75 +246,64 @@ function mayAct(env: ExecEnvelope): boolean {
   );
 }
 
-export function normalizePlan(
+export type NormalizedDecision = {
+  action: "approve" | "redirect" | "answer" | "ask" | "escalate";
+  conditions: string[];
+  points: string[];
+  text?: string;
+  reason: string;
+  recommendation: string;
+  demotedFrom?: "approve" | "ask";
+  errorTypes: string[];
+  debateReply: boolean;
+};
+
+export function normalizeDecision(
   env: ExecEnvelope,
-  ctx: { round: number; priorBlockingIds: string[] },
-): {
-  action: "approve" | "challenge" | "defer";
-  challenges: Challenge[];
-  notes: string[];
-  demotions: string[];
-  backstop: boolean;
-  openPoints: string[];
-} {
-  const notes = [...env.notes];
-  const demotions: string[] = [];
-  const blocking: Challenge[] = [];
-  for (const c of env.challenges) {
-    const missing = (
-      [
-        ["decisionItChanges", c.decisionItChanges],
-        ["evidenceToSettle", c.evidenceToSettle],
-        ["costOfBeingWrong", c.costOfBeingWrong],
-      ] as const
-    )
-      .filter(([, v]) => v.trim() === "")
-      .map(([k]) => k);
-    if (missing.length === 0) {
-      blocking.push(c);
-    } else {
-      demotions.push(`${c.id}: missing ${missing.join(", ")}`);
-      notes.push(c.text);
-    }
+  ctx: {
+    kind: "plan" | "interview";
+    settle: string[];
+    finalExchange: boolean;
+    anchorResolves: (evidence: string[]) => boolean;
+  },
+): NormalizedDecision {
+  const errors = env.pipelineErrors ?? [];
+  const out: NormalizedDecision = {
+    action: env.decision as NormalizedDecision["action"],
+    conditions: [],
+    points: env.points,
+    reason: env.rationale,
+    recommendation: env.recommendation,
+    errorTypes: errors.map((e) => e.type),
+    debateReply: env.debateReply === true,
+  };
+  if (env.decision === "answer") out.text = env.answer;
+  if (env.decision === "ask") out.text = env.question;
+
+  if (errors.some((e) => !e.fixClearAndReversible)) {
+    return { ...out, action: "escalate" };
   }
-
-  const done = (
-    action: "approve" | "challenge" | "defer",
-    extra: { backstop?: boolean; openPoints?: string[] } = {},
-  ) => ({
-    action,
-    challenges: action === "challenge" ? blocking : [],
-    notes,
-    demotions,
-    backstop: extra.backstop ?? false,
-    openPoints: extra.openPoints ?? [],
-  });
-  const openFrom = (): string[] => [
-    ...blocking.map((c) => c.text),
-    ...(env.priorChallenges ?? [])
-      .filter((p) => !p.closed && ctx.priorBlockingIds.includes(p.id))
-      .map((p) => `prior challenge ${p.id} still open`),
-  ];
-
-  if (env.decision === "defer") return done("defer");
-
   if (env.decision === "approve") {
-    if (blocking.length > 0) return done("defer", { openPoints: openFrom() });
-    return done(mayAct(env) ? "approve" : "defer");
-  }
-
-  // challenge
-  if (blocking.length === 0) return done(mayAct(env) ? "approve" : "defer");
-  if (ctx.round > MAX_CHALLENGE_ROUNDS) {
-    return done("defer", { backstop: true, openPoints: openFrom() });
-  }
-  if (ctx.round >= 2 && ctx.priorBlockingIds.length > 0) {
-    const closed = (env.priorChallenges ?? []).filter(
-      (p) => p.closed && ctx.priorBlockingIds.includes(p.id),
+    const conditioned = new Set(
+      (env.settled ?? [])
+        .filter((s) => s.how === "condition")
+        .map((s) => s.item.trim()),
     );
-    if (closed.length === 0) return done("defer", { openPoints: openFrom() });
+    const standing =
+      env.confidence === "high" &&
+      env.doorType === "two-way" &&
+      (env.oneWayActions ?? []).length === 0 &&
+      ctx.anchorResolves(env.evidence) &&
+      ctx.settle.every((item) => conditioned.has(item.trim())) &&
+      (ctx.settle.length === 0 || env.points.length > 0);
+    if (!standing)
+      return { ...out, action: "escalate", demotedFrom: "approve" };
+    return { ...out, conditions: env.points, points: [] };
   }
-  return done("challenge");
+  if (env.decision === "ask" && ctx.finalExchange) {
+    return { ...out, action: "escalate", demotedFrom: "ask" };
+  }
+  return out;
 }
 
 export function normalizeWave(

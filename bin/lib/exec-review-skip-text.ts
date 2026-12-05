@@ -14,8 +14,6 @@ export const PRECONDITION_SKIP_TEXT: Record<PreconditionId, string> = {
   "anchor-unresolved": "the plan cites a file or line that is not in the repo",
   "plan-lint": "the plan has structural gaps its own checker flagged",
   "needs-user-input": "the plan still has an open question only you can settle",
-  "stakes-confidence":
-    "the plan is not highly confident on a question that affects you",
   "plan-deviates-from-request":
     "the plan departs from what you originally asked for",
   "one-way-action":

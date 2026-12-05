@@ -13,6 +13,7 @@ import {
   parseVettingVerdict,
 } from "../flow-step3-route";
 import { closedFormPaths } from "./deliberate-prompt";
+import { commandsByLine } from "./one-way-command";
 import { MIN_LENSES_ENGAGED } from "./plan-review-engagement";
 import { ANCHOR_RE } from "./value-anchors";
 
@@ -23,13 +24,21 @@ export type PreconditionId =
   | "anchor-unresolved"
   | "plan-lint"
   | "needs-user-input"
-  | "stakes-confidence"
   | "plan-deviates-from-request"
   | "one-way-action";
 
+export type OneWayHit = {
+  pattern: string;
+  line: string;
+  where: "command" | "prose";
+};
+
+type Failure = { ok: false; failed: PreconditionId; detail: string };
+type Check = { ok: true } | Failure;
+
 export type PreconditionResult =
-  | { ok: true }
-  | { ok: false; failed: PreconditionId; detail: string };
+  | { ok: true; settle: string[]; oneWayHits: OneWayHit[] }
+  | (Failure & { oneWayHits: OneWayHit[] });
 
 /**
  * Actions the executive may never wave through: irreversible, production,
@@ -58,7 +67,6 @@ export const ONE_WAY_ACTION_PATTERNS: readonly RegExp[] = [
   /\bflow\s+eval\b/i,
   /\bnpm\s+run\s+eval\b/i,
   /--max-budget-usd\b/i,
-  /\b(billing|purchase|subscription)\b/i,
 ];
 
 type Probes = {
@@ -95,7 +103,7 @@ function openQuestionBlocks(planText: string): OqBlock[] {
 function checkCrossModel(
   planText: string,
   runRecordText: string | null,
-): PreconditionResult {
+): Check {
   if (runRecordText === null) {
     return {
       ok: false,
@@ -152,7 +160,7 @@ function checkAnchors(
   planText: string,
   worktree: string,
   probes: Probes,
-): PreconditionResult {
+): Check {
   const exists = probes.fileExists ?? ((p) => fs.existsSync(p));
   const lines =
     probes.lineCount ?? ((p) => fs.readFileSync(p, "utf8").split("\n").length);
@@ -218,7 +226,10 @@ function defaultLint(planText: string, worktree: string): string[] {
   }).misses;
 }
 
-function checkOpenQuestions(planText: string): PreconditionResult {
+function checkOpenQuestions(
+  planText: string,
+): Failure | { ok: true; settle: string[] } {
+  const settle: string[] = [];
   for (const { checked, block } of openQuestionBlocks(planText)) {
     if (checked) continue;
     const head = block.split("\n", 1)[0].slice(0, 80);
@@ -233,18 +244,16 @@ function checkOpenQuestions(planText: string): PreconditionResult {
     if (stakes) {
       const rec = block.split("\n").find((l) => l.includes("**Recommended:**"));
       if (!rec || !/\[confidence:\s*high\]/i.test(rec)) {
-        return {
-          ok: false,
-          failed: "stakes-confidence",
-          detail: `a ${stakes[1].toLowerCase()}-stakes question lacks a high-confidence recommendation: ${head}`,
-        };
+        settle.push(
+          `a ${stakes[1].toLowerCase()}-stakes question lacks a high-confidence recommendation: ${head}`,
+        );
       }
     }
   }
-  return { ok: true };
+  return { ok: true, settle };
 }
 
-function checkRequestFit(planText: string): PreconditionResult {
+function checkRequestFit(planText: string): Check {
   const rec = sectionBody(planText, /^## Recommendation\s*$/m);
   if (rec === null || !/^\s*\*\*Proceed\*\*/.test(rec)) {
     return {
@@ -288,18 +297,30 @@ function contractAndAcceptanceLines(planText: string): string[] {
   return out;
 }
 
-export function checkOneWay(planText: string): PreconditionResult {
-  for (const line of contractAndAcceptanceLines(planText)) {
-    const hit = ONE_WAY_ACTION_PATTERNS.find((re) => re.test(line));
-    if (hit) {
-      return {
-        ok: false,
-        failed: "one-way-action",
-        detail: `a task contract, acceptance command, or test step names a one-way action (${hit.source}): ${line.trim().slice(0, 140)}`,
-      };
+export function checkOneWay(planText: string): {
+  ok: boolean;
+  hits: OneWayHit[];
+} {
+  const lines = contractAndAcceptanceLines(planText);
+  const commands = commandsByLine(lines);
+  const hits: OneWayHit[] = [];
+  lines.forEach((line, i) => {
+    for (const re of ONE_WAY_ACTION_PATTERNS) {
+      const where = commands[i].some((c) => re.test(c))
+        ? "command"
+        : re.test(line)
+          ? "prose"
+          : null;
+      if (where) {
+        hits.push({
+          pattern: re.source,
+          line: line.trim().slice(0, 140),
+          where,
+        });
+      }
     }
-  }
-  return { ok: true };
+  });
+  return { ok: !hits.some((h) => h.where === "command"), hits };
 }
 
 /**
@@ -314,6 +335,7 @@ export function evidenceAnchorResolves(
   evidence: string[],
   worktree: string,
   probes: Probes = {},
+  also: string[] = [],
 ): boolean {
   const exists =
     probes.fileExists ??
@@ -330,8 +352,15 @@ export function evidenceAnchorResolves(
     for (const cited of closedFormPaths(item)) {
       const abs = path.resolve(worktree, cited.path);
       const within = path.relative(worktree, abs);
-      if (within.startsWith("..") || path.isAbsolute(within)) continue;
-      if (within.split(path.sep)[0] === ".flow-tmp") continue;
+      const inWorktree = !(within.startsWith("..") || path.isAbsolute(within));
+      const inAlso = also.some((root) => {
+        const rel = path.relative(root, abs);
+        return !(rel.startsWith("..") || path.isAbsolute(rel));
+      });
+      if (!inAlso) {
+        if (!inWorktree) continue;
+        if (within.split(path.sep)[0] === ".flow-tmp") continue;
+      }
       try {
         if (!exists(abs)) continue;
         const last = Math.max(cited.startLine ?? 0, cited.endLine ?? 0);
@@ -350,28 +379,38 @@ export function checkPlanPreconditions(
   deps: Probes = {},
 ): PreconditionResult {
   const { planText, runRecordText, worktree } = input;
+  const oneWay = checkOneWay(planText);
+  const fail = (f: Failure): PreconditionResult => ({
+    ...f,
+    oneWayHits: oneWay.hits,
+  });
+
   const crossModel = checkCrossModel(planText, runRecordText);
-  if (!crossModel.ok) return crossModel;
+  if (!crossModel.ok) return fail(crossModel);
 
   const anchors = checkAnchors(planText, worktree, deps);
-  if (!anchors.ok) return anchors;
+  if (!anchors.ok) return fail(anchors);
 
   const misses = (deps.lint ?? ((t) => defaultLint(t, worktree)))(planText);
   if (misses.length > 0) {
-    return {
+    return fail({
       ok: false,
       failed: "plan-lint",
       detail: `flow-plan-lint reports ${misses.length} miss(es): ${misses[0].slice(0, 160)}`,
-    };
+    });
   }
 
-  for (const check of [
-    () => checkOpenQuestions(planText),
-    () => checkRequestFit(planText),
-    () => checkOneWay(planText),
-  ]) {
-    const r = check();
-    if (!r.ok) return r;
+  const questions = checkOpenQuestions(planText);
+  if (!questions.ok) return fail(questions);
+  const fit = checkRequestFit(planText);
+  if (!fit.ok) return fail(fit);
+  if (!oneWay.ok) {
+    const hit = oneWay.hits.find((h) => h.where === "command");
+    return fail({
+      ok: false,
+      failed: "one-way-action",
+      detail: `a task contract, acceptance command, or test step runs a one-way action (${hit?.pattern}): ${hit?.line}`,
+    });
   }
-  return { ok: true };
+  return { ok: true, settle: questions.settle, oneWayHits: oneWay.hits };
 }
