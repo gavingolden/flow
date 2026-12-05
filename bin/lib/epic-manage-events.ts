@@ -9,6 +9,7 @@
 
 import {
   appendManagerLog,
+  claimManagerLogKey,
   SEQUENCER_LOG_LOCK,
   type ManagerLogKind,
 } from "./manager-log";
@@ -59,13 +60,28 @@ export function emit(ctx: EventCtx, deps: EventDeps, e: Emit): void {
   if (ctx.notified.has(e.key)) return;
   ctx.notified.add(e.key);
   const { notify, ...fields } = e;
-  safely(() =>
-    appendManagerLog(
-      { ts: iso(deps.now()), epic: ctx.epic, repo: ctx.repo, ...fields },
-      { home: deps.managerHome, lock: SEQUENCER_LOG_LOCK },
-    ),
-  );
-  if (notify) {
+  const entry = {
+    ts: iso(deps.now()),
+    epic: ctx.epic,
+    repo: ctx.repo,
+    ...fields,
+  };
+  const lock = { home: deps.managerHome, lock: SEQUENCER_LOG_LOCK };
+  // A pipeline's own phase write may have announced this pause already, so a
+  // slug-bearing owner-needed key is claimed in the log: only the writer that
+  // appends it notifies. A failed claim falls back to notifying, since a
+  // repeated notice beats a missed one. The slug-less `done` key is per epic
+  // and never claimed.
+  let claimed = true;
+  if (e.kind === "owner-needed" && e.slug) {
+    const slug = e.slug;
+    safely(() => {
+      claimed = claimManagerLogKey(slug, entry, lock);
+    });
+  } else {
+    safely(() => appendManagerLog(entry, lock));
+  }
+  if (notify && claimed) {
     safely(() =>
       deps.notify([
         "--status",

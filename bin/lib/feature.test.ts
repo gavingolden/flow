@@ -1231,6 +1231,36 @@ describe("runNew (fresh)", () => {
     expect(raw.waitForCopilot).toBe(true);
   });
 
+  it.each([
+    ["1", ["FLOW_NOTIFY=1"]],
+    ["0", ["FLOW_NOTIFY=0"]],
+    [undefined, []],
+  ])(
+    "forwards FLOW_NOTIFY=%s into the env prefix only when set",
+    (value, extra) => {
+      spawnSync("git", ["init", "-b", "main"], { cwd: repoDir });
+      freshWindowOk();
+      const code = runNew("CSV export", {
+        stateDir,
+        cwd: repoDir,
+        launchSettingsPath: path.join(stateDir, "launch-settings.json"),
+        readConfig: () => ({}),
+        env: value === undefined ? {} : { FLOW_NOTIFY: value },
+      });
+      expect(code).toBe(0);
+      const [, , command] = tmuxMock.createWindowVerified.mock.calls[0]!;
+      expect(command.slice(0, 3 + extra.length)).toEqual([
+        "env",
+        "FLOW_PIPELINE=1",
+        "FLOW_SLUG=csv-export",
+        ...extra,
+      ]);
+      expect(
+        command.filter((a: string) => a.startsWith("FLOW_NOTIFY=")),
+      ).toEqual(extra);
+    },
+  );
+
   it("launches claude with --add-dir <derived-worktree> and --settings, no seed in the built argv", () => {
     // LOAD-BEARING: omit `command` so buildLaunchCommand runs — passing
     // `command: ["true"]` would short-circuit the argv under test (issue #317).

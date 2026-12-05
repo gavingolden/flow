@@ -109,6 +109,7 @@ let originalFlowSlug: string | undefined;
 let originalTmuxPane: string | undefined;
 let originalClaudeEffort: string | undefined;
 let originalKeepAwake: string | undefined;
+let originalFlowNotify: string | undefined;
 
 beforeAll(() => {
   if (process.env.HOME !== sandboxHome) process.env.HOME = sandboxHome;
@@ -128,6 +129,12 @@ beforeAll(() => {
   // otherwise inherit the ambient level (the same leak shape as FLOW_SLUG).
   originalClaudeEffort = process.env.CLAUDE_EFFORT;
   delete process.env.CLAUDE_EFFORT;
+
+  // The owner's shell may export FLOW_NOTIFY=1: unscrubbed, every phase write
+  // in a test would announce a real desktop notice, and launch-argv pins would
+  // differ from CI.
+  originalFlowNotify = process.env.FLOW_NOTIFY;
+  delete process.env.FLOW_NOTIFY;
 
   // Makes the keep-awake holder inert for the whole suite: phase writes call
   // syncKeepAwake, which would otherwise spawn a real `caffeinate` and write
@@ -159,6 +166,8 @@ afterAll(() => {
   else process.env.TMUX_PANE = originalTmuxPane;
   if (originalClaudeEffort === undefined) delete process.env.CLAUDE_EFFORT;
   else process.env.CLAUDE_EFFORT = originalClaudeEffort;
+  if (originalFlowNotify === undefined) delete process.env.FLOW_NOTIFY;
+  else process.env.FLOW_NOTIFY = originalFlowNotify;
   if (originalKeepAwake === undefined) delete process.env.FLOW_KEEP_AWAKE;
   else process.env.FLOW_KEEP_AWAKE = originalKeepAwake;
 });

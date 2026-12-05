@@ -115,6 +115,32 @@ export function appendManagerLog(
   );
 }
 
+/**
+ * Append `entry` only when no entry for the same slug already carries its
+ * `key`, deciding and writing under one hold of the log lock so two writers
+ * racing on one pause cannot both win. True iff this call appended.
+ */
+export function claimManagerLogKey(
+  slug: string,
+  entry: ManagerLogEntry & { key: string },
+  opts: { home?: string; lock?: LockOptions } = {},
+): boolean {
+  const home = opts.home ?? managerHome();
+  fs.mkdirSync(home, { recursive: true });
+  return withFileLockSync(
+    logLockPath(home),
+    () => {
+      const taken = readManagerLog({ slug }, home).some(
+        (e) => e.key === entry.key,
+      );
+      if (taken) return false;
+      fs.appendFileSync(logPath(home), `${JSON.stringify(entry)}\n`);
+      return true;
+    },
+    opts.lock ?? {},
+  );
+}
+
 /** Tolerant: unparseable or shapeless lines are skipped; unknown kinds pass through. */
 export function parseLogLines(raw: string): ManagerLogEntry[] {
   const out: ManagerLogEntry[] = [];
