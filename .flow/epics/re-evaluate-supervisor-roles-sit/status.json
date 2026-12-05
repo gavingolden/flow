@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "epicId": "re-evaluate-supervisor-roles-sit",
+  "features": {
+    "f1-three-fixes": {
+      "status": "not-started"
+    },
+    "f2-orchestrator-drives": {
+      "status": "not-started"
+    },
+    "f3-retire-rulings": {
+      "status": "not-started"
+    },
+    "f4-merge-at-gate": {
+      "status": "not-started"
+    },
+    "f5-epic-mode": {
+      "status": "not-started"
+    },
+    "f6-epic-pivots": {
+      "status": "not-started"
+    },
+    "f7-followups": {
+      "status": "not-started"
+    },
+    "f9-learning": {
+      "status": "not-started"
+    }
+  }
+}
