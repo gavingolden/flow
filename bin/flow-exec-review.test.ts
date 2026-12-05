@@ -6,8 +6,14 @@ import { run } from "./flow-exec-review";
 import { upsertGrant } from "./lib/manager-grants";
 import { writeRuling } from "./lib/manager-rulings";
 import { updateScope } from "./lib/manager-scope";
-import { appendManagerLog, readManagerLog } from "./lib/manager-log";
+import { appendManagerLog } from "./lib/manager-log";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
+import {
+  goodVerdict,
+  makeEnv,
+  planWith,
+  type Env,
+} from "./lib/exec-review-test-deps";
 import { writeState } from "./lib/state";
 
 const CHARTER =
@@ -19,7 +25,6 @@ let stateDir: string;
 let managerHome: string;
 let printed: string[];
 let errors: string[];
-let spawns: number;
 
 function w(p: string, c: string) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -33,10 +38,7 @@ const deps = (): Partial<ExecReviewDeps> => ({
   homeDir: home,
   now: () => new Date(Date.UTC(2026, 9, 26, 3, 0, 0)),
   recordEvent: () => {},
-  spawnHeadless: () => {
-    spawns++;
-    return { ran: false, skipReason: "test" };
-  },
+  spawnHeadless: () => ({ ran: false, skipReason: "test" }),
 });
 
 const call = (args: string[]) => {
@@ -64,7 +66,6 @@ beforeEach(() => {
   home = path.join(root, "home");
   stateDir = path.join(root, "state");
   managerHome = path.join(root, "manager");
-  spawns = 0;
   w(path.join(home, ".flow", "product.md"), CHARTER);
   vi.spyOn(console, "log").mockImplementation(
     (...a) => void printed.push(a.join(" ")),
@@ -93,16 +94,23 @@ describe("usage", () => {
     expect(call([]).code).toBe(2);
     expect(call(["bogus"]).code).toBe(2);
     expect(call(["status"]).code).toBe(2);
-    expect(call(["review", "--kind", "plan", "--epic", "e1"]).code).toBe(2);
-    expect(call(["review", "--kind", "nope"]).code).toBe(2);
     expect(call(["order", "--epic", "e1"]).code).toBe(2);
-    expect(
-      call(["outcome", "--slug", "a", "--decision", "d", "--reply", "maybe"])
-        .code,
-    ).toBe(2);
     expect(call(["charter"]).code).toBe(2);
     expect(call(["stamp-check", "--slug", "a"]).code).toBe(2);
     expect(call(["status", "--slug", "a", "--wat", "x"]).code).toBe(2);
+  });
+
+  it("exits 2 with the usage line for the removed review and outcome subcommands", () => {
+    for (const args of [
+      ["review", "--kind", "plan", "--slug", "solo"],
+      ["review", "--kind", "wave", "--epic", "e1"],
+      ["outcome", "--slug", "a", "--decision", "d", "--reply", "accept"],
+    ]) {
+      errors = [];
+      expect(call(args).code).toBe(2);
+      expect(errors.join("\n")).toContain(`unknown subcommand: ${args[0]}`);
+      expect(errors.join("\n")).toContain("usage: flow-exec-review");
+    }
   });
 
   it("exits 2 for a valued flag given no value instead of silently dropping it", () => {
@@ -169,85 +177,6 @@ describe("status", () => {
   });
 });
 
-describe("review", () => {
-  it("accepts review --kind plan --slug with no --epic (a loose pipeline)", () => {
-    seedFeature("solo");
-    const r = call(["review", "--kind", "plan", "--slug", "solo"]);
-    expect(r.code).toBe(0);
-    expect(r.json).toMatchObject({
-      ran: false,
-      kind: "plan",
-      skipReason: "no-grant",
-    });
-  });
-
-  it("--context-file: a missing file is a usage error, and it is refused for a wave review", () => {
-    seedFeature("solo");
-    const missing = path.join(root, "nope.md");
-    expect(
-      call([
-        "review",
-        "--kind",
-        "plan",
-        "--slug",
-        "solo",
-        "--context-file",
-        missing,
-      ]).code,
-    ).toBe(2);
-    expect(errors.join("\n")).toContain("cannot read --context-file");
-    const f = path.join(root, "ctx.md");
-    w(f, "sibling facts");
-    expect(
-      call(["review", "--kind", "wave", "--epic", "e1", "--context-file", f])
-        .code,
-    ).toBe(2);
-    const ok = call([
-      "review",
-      "--kind",
-      "plan",
-      "--slug",
-      "solo",
-      "--context-file",
-      f,
-    ]);
-    expect(ok.code).toBe(0);
-    expect(ok.json).toMatchObject({ ran: false, skipReason: "no-grant" });
-  });
-
-  it("prints one JSON line, exits 0, and spends nothing without a grant", () => {
-    seedFeature("feat", { slug: "e1", featureId: "f1" });
-    const r = call([
-      "review",
-      "--kind",
-      "plan",
-      "--epic",
-      "e1",
-      "--slug",
-      "feat",
-    ]);
-    expect(r.code).toBe(0);
-    expect(r.json).toMatchObject({
-      ran: false,
-      kind: "plan",
-      skipReason: "no-grant",
-    });
-    expect(printed).toHaveLength(1);
-    expect(spawns).toBe(0);
-    const wave = call([
-      "review",
-      "--kind",
-      "wave",
-      "--epic",
-      "e1",
-      "--repo-root",
-      path.join(root, "feat"),
-    ]);
-    expect(wave.code).toBe(0);
-    expect(wave.json).toEqual({ ran: false, skipReason: "no-grant" });
-  });
-});
-
 describe("order", () => {
   it("returns the frontier in the newest applied order", () => {
     appendManagerLog(
@@ -271,150 +200,6 @@ describe("order", () => {
     expect(call(["order", "--epic", "none", "--frontier", "x,y"]).json).toEqual(
       { order: ["x", "y"] },
     );
-  });
-});
-
-describe("outcome", () => {
-  beforeEach(() => {
-    seedFeature("feat", { slug: "e1", featureId: "f1" });
-    appendManagerLog(
-      {
-        ts: "t",
-        kind: "exec-decision",
-        epic: "e1",
-        repo: "r",
-        slug: "feat",
-        exec: { decisionId: "plan-1", reviewKind: "plan", action: "approve" },
-      },
-      { home: managerHome },
-    );
-    appendManagerLog(
-      {
-        ts: "t",
-        kind: "exec-decision",
-        epic: "e1",
-        repo: "r",
-        slug: "feat",
-        exec: { decisionId: "plan-2", reviewKind: "plan", action: "defer" },
-      },
-      { home: managerHome },
-    );
-  });
-  const reply = (decision: string, r: string) =>
-    call(["outcome", "--slug", "feat", "--decision", decision, "--reply", r]);
-  const lastReply = () =>
-    readManagerLog({ epic: "e1" }, managerHome)
-      .filter((e) => e.kind === "exec-owner-reply")
-      .at(-1);
-
-  it("records accepted:true only for accept", () => {
-    expect(reply("plan-2", "accept").json).toMatchObject({
-      ok: true,
-      accepted: true,
-      wrongApproval: false,
-    });
-    expect(lastReply()?.exec).toMatchObject({
-      decisionId: "plan-2",
-      ownerReply: "accept",
-      accepted: true,
-    });
-    expect(reply("plan-2", "approve").json).toMatchObject({ accepted: false });
-    expect(lastReply()?.exec?.accepted).toBe(false);
-    expect(lastReply()?.exec?.wrongApproval).toBeUndefined();
-  });
-
-  it("flags a redirect or cancel after an approval as a wrong approval and offers the charter line", () => {
-    const r = reply("plan-1", "redirect");
-    expect(r.json).toMatchObject({ ok: true, wrongApproval: true });
-    expect(r.json.offer).toContain(
-      "flow-exec-review charter --add --decision plan-1",
-    );
-    expect(lastReply()?.exec).toMatchObject({
-      ownerReply: "redirect",
-      wrongApproval: true,
-      accepted: false,
-    });
-    expect(reply("plan-1", "cancel").json.wrongApproval).toBe(true);
-    expect(reply("plan-1", "approve").json.wrongApproval).toBe(false);
-  });
-
-  it("does not offer for a redirect at a deferred pause", () => {
-    const r = reply("plan-2", "redirect");
-    expect(r.json.wrongApproval).toBe(false);
-    expect(r.json.offer).toBeUndefined();
-  });
-
-  it("records an owner reply for a loose pipeline's decision, taking repo from state", () => {
-    seedFeature("solo");
-    appendManagerLog(
-      {
-        ts: "t",
-        kind: "exec-decision",
-        repo: "r",
-        slug: "solo",
-        exec: { decisionId: "plan-7", reviewKind: "plan", action: "approve" },
-      },
-      { home: managerHome },
-    );
-    expect(
-      call([
-        "outcome",
-        "--slug",
-        "solo",
-        "--decision",
-        "plan-7",
-        "--reply",
-        "redirect",
-      ]).json,
-    ).toMatchObject({ ok: true, wrongApproval: true });
-    const last = readManagerLog({ slug: "solo" }, managerHome).at(-1);
-    expect(last).toMatchObject({
-      kind: "exec-owner-reply",
-      repo: path.basename(root),
-    });
-    expect(last?.epic).toBeUndefined();
-  });
-
-  it("does not match a sibling feature's decision in the same epic", () => {
-    seedFeature("sib", { slug: "e1", featureId: "f2" });
-    expect(
-      call([
-        "outcome",
-        "--slug",
-        "sib",
-        "--decision",
-        "plan-1",
-        "--reply",
-        "accept",
-      ]).json,
-    ).toEqual({ ok: false, reason: "decision-not-found" });
-  });
-
-  it("reports an unknown decision or a slug with no such decision without writing", () => {
-    expect(reply("nope", "accept").json).toEqual({
-      ok: false,
-      reason: "decision-not-found",
-    });
-    seedFeature("solo");
-    expect(
-      call([
-        "outcome",
-        "--slug",
-        "solo",
-        "--decision",
-        "plan-1",
-        "--reply",
-        "accept",
-      ]).json,
-    ).toEqual({
-      ok: false,
-      reason: "decision-not-found",
-    });
-    expect(
-      readManagerLog({ epic: "e1" }, managerHome).some(
-        (e) => e.kind === "exec-owner-reply",
-      ),
-    ).toBe(false);
   });
 });
 
@@ -756,5 +541,117 @@ describe("ruling", () => {
       decisionId: "plan-1",
     });
     expect(call(args).json).toEqual({ ok: false, reason: "consumed" });
+  });
+});
+
+describe("decide, judge and finish", () => {
+  let env: Env;
+  beforeEach(() => {
+    env = makeEnv();
+  });
+  afterEach(() => env.cleanup());
+
+  const go = (args: string[]) => {
+    printed = [];
+    errors = [];
+    const code = run(args, env.deps());
+    return {
+      code,
+      lines: printed,
+      json: printed.length ? JSON.parse(printed[0]) : null,
+    };
+  };
+  const decide = (...more: string[]) =>
+    go(["decide", "--kind", "plan", "--slug", "feat", ...more]);
+
+  it("prints one JSON line and exits 0 for started, queued, watched, existing and refused", () => {
+    const started = decide();
+    expect(started).toMatchObject({ code: 0, json: { state: "started" } });
+    expect(started.lines).toHaveLength(1);
+
+    expect(decide().json).toMatchObject({
+      state: "existing",
+      decisionId: started.json.decisionId,
+    });
+
+    env.addPipeline("feat", { phase: "plan-pending-interview" });
+    expect(
+      go(["decide", "--kind", "plan", "--slug", "feat"]).json,
+    ).toMatchObject({ state: "refused", failed: "kind-mismatch" });
+
+    env.addPipeline("feat", { updatedAt: "2026-10-26T00:05:00.000Z" });
+    expect(decide("--watch")).toMatchObject({
+      code: 0,
+      json: { state: "watched" },
+    });
+  });
+
+  it("prints queued with the blocker for a decision behind a running one", () => {
+    env.seed({
+      id: "plan-run",
+      slug: "p",
+      state: "running",
+      taskPaths: ["src/feat.ts"],
+    });
+    env.addPipeline("feat", {}, planWith(["src/feat.ts"]));
+    expect(decide()).toMatchObject({
+      code: 0,
+      json: { state: "queued", blockedBy: "plan-run" },
+    });
+  });
+
+  it("accepts no context file and no free text", () => {
+    expect(decide("--context-file", "x").code).toBe(2);
+    expect(errors.join("\n")).toContain("unknown flag: --context-file");
+    expect(
+      go(["decide", "--kind", "plan", "--slug", "feat", "free text"]).code,
+    ).toBe(2);
+  });
+
+  it("exits 2 for a missing or bad kind or a missing slug", () => {
+    expect(go(["decide", "--slug", "feat"]).code).toBe(2);
+    expect(go(["decide", "--kind", "wave", "--slug", "feat"]).code).toBe(2);
+    expect(go(["decide", "--kind", "plan"]).code).toBe(2);
+    expect(errors.join("\n")).toContain("decide|judge|finish|order|charter");
+  });
+
+  it("runs judge and finish on a decision and prints one JSON line each", () => {
+    const id = decide().json.decisionId;
+    env.reply = {
+      env: { ran: true, total_cost_usd: 0.2 },
+      result: goodVerdict(),
+    };
+
+    const judged = go(["judge", "--repo", "myrepo", "--decision", id]);
+    expect(judged).toMatchObject({
+      code: 0,
+      json: { ok: true, decisionId: id },
+    });
+    expect(judged.lines).toHaveLength(1);
+
+    const finished = go(["finish", "--repo", "myrepo", "--decision", id]);
+    expect(finished).toMatchObject({
+      code: 0,
+      json: { decisionId: id, action: "approve", already: true },
+    });
+    expect(finished.lines).toHaveLength(1);
+  });
+
+  it("treats an unknown decision or a bad repo name as a handled outcome", () => {
+    for (const sub of ["judge", "finish"]) {
+      expect(go([sub, "--repo", "myrepo", "--decision", "nope"])).toMatchObject(
+        {
+          code: 0,
+          json: { ok: false, reason: "unknown-decision" },
+        },
+      );
+      expect(
+        go([sub, "--repo", "rulings", "--decision", "nope"]),
+      ).toMatchObject({
+        code: 0,
+        json: { ok: false, reason: "repo-name" },
+      });
+    }
+    expect(go(["finish", "--repo", "myrepo"]).code).toBe(2);
   });
 });

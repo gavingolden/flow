@@ -509,6 +509,33 @@ describe("buildChildArgv", () => {
     expect(argv).not.toContain("--settings");
   });
 
+  it("emits one --add-dir per value, each followed by another flag and never beside the prompt", () => {
+    const base = ["--prompt", "hi", "--model", "haiku", "--effort", "low"];
+    const none = parseArgs(base) as Args;
+    expect(none.addDirs).toEqual([]);
+    expect(buildChildArgv(none, "hi")).not.toContain("--add-dir");
+
+    for (const dirs of [["/a"], ["/a", "/b"]]) {
+      const a = parseArgs([
+        ...base,
+        ...dirs.flatMap((d) => ["--add-dir", d]),
+        "--tools",
+        "Read",
+      ]) as Args;
+      expect(a.addDirs).toEqual(dirs);
+      const argv = buildChildArgv(a, "hi");
+      expect(argv.filter((t) => t === "--add-dir")).toHaveLength(dirs.length);
+      for (const d of dirs) {
+        const idx = argv.indexOf(d);
+        expect(argv[idx - 1]).toBe("--add-dir");
+        expect(argv[idx + 1]?.startsWith("--")).toBe(true);
+      }
+      const promptIdx = argv.indexOf("-p") + 1;
+      expect(argv[promptIdx - 2]).not.toBe("--add-dir");
+      expect(argv[promptIdx + 1]).toBe("--output-format");
+    }
+  });
+
   it("passes --ask-tools as an ask-only inline --settings JSON, never an allow key", () => {
     const a = parseArgs([
       "--prompt",

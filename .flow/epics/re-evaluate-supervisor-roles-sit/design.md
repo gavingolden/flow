@@ -1641,7 +1641,9 @@ detached, by the start, check and wait steps the plan review uses today
 judged in a queue. Two whose plans touch a common file or directory do
 not run side by side: by the overlap already computed for the packet
 they run in turn, so the second packet holds the first verdict and its
-conditions, and neither approves blind to the other.
+conditions, and neither approves blind to the other. Settled by the owner at
+`f2`'s plan approval: only a shared file makes two judgments run in turn; a
+shared directory only chooses what goes into a packet.
 
 **How the window is woken.** Nothing types into its pane. Today's manager
 runs its waiter as a background task of its own session: it polls with
@@ -1806,7 +1808,7 @@ packet goes to Google with each read, as plans and diffs already do under
 
 ## 4. Feature decomposition
 
-Eight features, no wait node. Roots are `f1` and `f2`, which run in
+Nine features, no wait node. Roots are `f1` and `f2`, which run in
 parallel. The first version that delivers the goal is `f2` then `f4`. Each
 feature after `f2` adds its own reference file under
 `skills/pipeline/flow-manage/references/`, its own section of the decision
@@ -1837,6 +1839,24 @@ its references directory.
 Everything else hangs off these. It removes every caller of the old grant
 path, so there is one decider from the day it merges. Takes issues #1096
 and #1007 and the brief's heading fix with it.
+
+Split: its plan could not be reviewed as one change, so `f2` builds the
+decision helper with its checks (the per-repo home, the packet, the
+verdict schema, the limit functions, the prepared-message format, the
+decision log line, the thread and standing-record readers, the path
+matcher and the pipeline deny rules) and `f2b` builds the window.
+
+### f2b-orchestrator-window · The orchestrator's window and its messages: `flow manage` per repo sends what the decision helper prepares — **[MVP]**
+
+Second half of the split of `f2`. Depends on `f2`; `f3`, `f4` and `f9` now
+depend on it. Produces the window and its start per repo, the watch and
+drive modes, the send guard with the stamp check, the limits applied to
+every send, the thread kept by the pipeline's turn-end hook, the records
+the owner's words write, the waiter that wakes the window, the
+pipeline-side handling of a prepared message, the `reverse` command, the
+`cancel` and `note` message kinds, and the median run-cost constant with
+the limit summary that reads it. It replaces the current manager's shadow
+call with the window's own start of the helper.
 
 ### f3-retire-rulings · Grants, rulings and the answer relay are deleted
 
@@ -1906,18 +1926,20 @@ learnings" groups them by type beside the owner's corrections).
 graph TD
   f1[f1-three-fixes]
   f2[f2-orchestrator-drives]
+  f2b[f2b-orchestrator-window]
   f3[f3-retire-rulings]
   f4[f4-merge-at-gate]
   f5[f5-epic-mode]
   f6[f6-epic-pivots]
   f7[f7-followups]
   f9[f9-learning]
-  f2 --> f3
-  f2 --> f4
+  f2 --> f2b
+  f2b --> f3
+  f2b --> f4
   f4 --> f5
   f5 --> f6
   f6 --> f7
-  f2 --> f9
+  f2b --> f9
 ```
 
 ## 6. Open Questions
@@ -2194,4 +2216,4 @@ Proceed — one orchestrator per repo is the direction the owner chose and the o
 
 ## Plan risks
 
-The weakest assumption is that a decision call returns a verdict within its limits on a real packet: none has in the field, so `f2` keeps every call's size, cost and outcome from its first day and the trial reads that before anything is built on it. The second is that `f2` can be reviewed as one change; if its plan cannot hold that, it splits into the decision helper with its checks and the window with its messages, and `f4`, `f9` and the trial wait on the second half. The third is that a fixed list of triggers picks the right merges to take over; the trial's count of PRs merged on auto against PRs that waited, by reason, is what shows whether it does. The fourth is that a send-back and a release travel reliably between sessions across the amended gate contract; if the trial shows them failing, judging at the edge is the named alternative.
+The weakest assumption is that a decision call returns a verdict within its limits on a real packet: none has in the field, so `f2` keeps every call's size, cost and outcome from its first day and the trial reads that before anything is built on it. The second was that `f2` could be reviewed as one change; its plan could not hold that, so it was split into `f2` (the decision helper with its checks) and `f2b-orchestrator-window` (the window with its messages), and `f4`, `f9` and the trial wait on the second half. The third is that a fixed list of triggers picks the right merges to take over; the trial's count of PRs merged on auto against PRs that waited, by reason, is what shows whether it does. The fourth is that a send-back and a release travel reliably between sessions across the amended gate contract; if the trial shows them failing, judging at the edge is the named alternative.

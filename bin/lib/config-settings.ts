@@ -28,6 +28,9 @@ import {
 import { readEpicMaxParallel, DEFAULT_MAX_PARALLEL } from "./epic-config";
 import {
   DEFAULT_DAILY_BUDGET_USD,
+  DEFAULT_MAX_COMMITMENTS,
+  DEFAULT_MAX_EXCHANGES_PER_PAUSE,
+  DEFAULT_PARKED_AFTER_DAYS,
   DEFAULT_HEARTBEAT_SEC,
   validDailyBudgetUsd,
   validHeartbeatSec,
@@ -556,7 +559,7 @@ const DESCRIPTORS: Descriptor[] = [
   {
     key: "manager.dailyBudgetUsd",
     meaning:
-      "the most the global manager's executive reviews may spend per local day (USD)",
+      "per repo, a backstop on the day's decision-call spend (USD, default 300)",
     resolve: (read) => {
       const raw = getPath(safeRead(read), ["manager", "dailyBudgetUsd"]);
       return {
@@ -564,6 +567,54 @@ const DESCRIPTORS: Descriptor[] = [
         source: validDailyBudgetUsd(raw)
           ? "config (manager.dailyBudgetUsd)"
           : `built-in (${DEFAULT_DAILY_BUDGET_USD})`,
+      };
+    },
+  },
+  {
+    key: "manager.maxExchangesPerPause",
+    meaning:
+      "the most messages the manager sends, plus decision calls made, at one pause before it stops and escalates (positive integer)",
+    resolve: (read) => {
+      const raw = getPath(safeRead(read), ["manager", "maxExchangesPerPause"]);
+      const configured =
+        typeof raw === "number" && Number.isInteger(raw) && raw > 0;
+      return {
+        value: String(readManagerConfig(read).maxExchangesPerPause),
+        source: configured
+          ? "config (manager.maxExchangesPerPause)"
+          : `built-in (${DEFAULT_MAX_EXCHANGES_PER_PAUSE})`,
+      };
+    },
+  },
+  {
+    key: "manager.maxCommitments",
+    meaning:
+      "the most pipelines the manager commits (approves or launches) between the owner's resetting prompts (positive integer)",
+    resolve: (read) => {
+      const raw = getPath(safeRead(read), ["manager", "maxCommitments"]);
+      const configured =
+        typeof raw === "number" && Number.isInteger(raw) && raw > 0;
+      return {
+        value: String(readManagerConfig(read).maxCommitments),
+        source: configured
+          ? "config (manager.maxCommitments)"
+          : `built-in (${DEFAULT_MAX_COMMITMENTS})`,
+      };
+    },
+  },
+  {
+    key: "manager.parkedAfterDays",
+    meaning:
+      "a pause already older than this many days when the manager first sees it is left to the owner until a prompt names the pipeline (positive integer)",
+    resolve: (read) => {
+      const raw = getPath(safeRead(read), ["manager", "parkedAfterDays"]);
+      const configured =
+        typeof raw === "number" && Number.isInteger(raw) && raw > 0;
+      return {
+        value: String(readManagerConfig(read).parkedAfterDays),
+        source: configured
+          ? "config (manager.parkedAfterDays)"
+          : `built-in (${DEFAULT_PARKED_AFTER_DAYS})`,
       };
     },
   },

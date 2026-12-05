@@ -1,0 +1,331 @@
+import { describe, expect, it } from "vitest";
+import type { PauseKey } from "./decision-store";
+import {
+  callCount,
+  commitmentCount,
+  exchangeCount,
+  isQuestion,
+  movedPast,
+  QUESTION_FIRST_WORDS,
+  reservedSpendUsd,
+  shouldReset,
+} from "./manager-limits";
+import type { DecisionLogPayload, ManagerLogEntry } from "./manager-log";
+import type { OwnerWords } from "./manager-owner-words";
+import type { PipelineState } from "./state";
+
+const T = (n: number) => new Date(Date.UTC(2026, 11, 1, 0, n)).toISOString();
+
+const send = (
+  slug: string,
+  pauseKey: PauseKey,
+  n: number,
+): ManagerLogEntry => ({
+  ts: T(n),
+  kind: "manager-send",
+  repo: "flow",
+  slug,
+  pauseKey,
+});
+
+const decision = (
+  slug: string,
+  pauseKey: PauseKey,
+  action: DecisionLogPayload["action"],
+  n: number,
+): ManagerLogEntry => ({
+  ts: T(n),
+  kind: "decision",
+  repo: "flow",
+  slug,
+  decision: {
+    decisionId: `d${n}`,
+    kind: "plan",
+    pauseKey,
+    stamp: "s",
+    action,
+    reason: "r",
+    verdictReturned: true,
+    debateReply: false,
+    conditions: 0,
+    errorTypes: [],
+    oneWay: { words: [], paths: [] },
+    overlap: { siblings: 0, files: 0, dirs: 0 },
+    newestOwnerPromptId: null,
+  },
+});
+
+const prompt = (id: string, text: string, n: number): OwnerWords => ({
+  id,
+  ts: T(n),
+  text,
+});
+
+const state = (over: Partial<PipelineState> = {}): PipelineState => ({
+  slug: "alpha",
+  phase: "plan-pending-review",
+  repo: "/work/flow",
+  updatedAt: T(0),
+  phaseLog: [{ phase: "plan-pending-review", at: T(1) }],
+  ...over,
+});
+
+describe("isQuestion", () => {
+  it("should treat a question mark as a question", () => {
+    expect(isQuestion("ship it?")).toBe(true);
+  });
+
+  it("should treat each first word on the list as a question, any case", () => {
+    for (const w of QUESTION_FIRST_WORDS) {
+      expect(isQuestion(`${w} the plan`)).toBe(true);
+      expect(isQuestion(`${w.toUpperCase()} the plan`)).toBe(true);
+    }
+  });
+
+  it("should not treat an instruction as a question", () => {
+    expect(isQuestion("continue")).toBe(false);
+    expect(isQuestion("go ahead with alpha")).toBe(false);
+  });
+});
+
+describe("shouldReset", () => {
+  const owner = (
+    text: string,
+    namesTarget = false,
+    answersEscalation = false,
+  ) => ({
+    kind: "owner-prompt" as const,
+    text,
+    namesTarget,
+    answersEscalation,
+  });
+
+  it("should not reset the commitment count on a question", () => {
+    expect(shouldReset("commitment", owner("what is going on?"))).toBe(false);
+  });
+
+  it("should reset the commitment count on `continue`", () => {
+    expect(shouldReset("commitment", owner("continue"))).toBe(true);
+  });
+
+  it("should not reset the commitment count on moved-past", () => {
+    expect(shouldReset("commitment", { kind: "moved-past" })).toBe(false);
+  });
+
+  it("should reset the exchange count when the prompt names the pipeline, question or not", () => {
+    expect(shouldReset("exchange", owner("why is alpha stuck?", true))).toBe(
+      true,
+    );
+  });
+
+  it("should reset the exchange count when the prompt answers an escalation", () => {
+    expect(shouldReset("exchange", owner("do it", false, true))).toBe(true);
+  });
+
+  it("should not reset the exchange count for an unrelated prompt", () => {
+    expect(shouldReset("exchange", owner("continue"))).toBe(false);
+  });
+
+  it("should reset the exchange count on moved-past", () => {
+    expect(shouldReset("exchange", { kind: "moved-past" })).toBe(true);
+  });
+});
+
+describe("movedPast", () => {
+  it("should be false across a redirect's re-entry at the same pause", () => {
+    const s = state({
+      phaseLog: [
+        { phase: "plan-pending-review", at: T(1) },
+        { phase: "planning", at: T(5) },
+        { phase: "plan-pending-review", at: T(8) },
+      ],
+    });
+    expect(movedPast(s, "plan-approval", T(2))).toBe(false);
+  });
+
+  it("should be true once the pipeline enters a later phase after the stamp", () => {
+    const s = state({
+      phase: "implementing",
+      phaseLog: [
+        { phase: "plan-pending-review", at: T(1) },
+        { phase: "implementing", at: T(5) },
+      ],
+    });
+    expect(movedPast(s, "plan-approval", T(2))).toBe(true);
+    expect(movedPast(s, "plan-approval", T(6))).toBe(false);
+  });
+});
+
+describe("exchangeCount", () => {
+  const base = { state: state(), pauseKey: "plan-approval" as PauseKey };
+
+  it("should count messages sent to the pipeline at that pause key", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 3),
+      send("alpha", "gate", 4),
+      send("beta", "plan-approval", 5),
+    ];
+    expect(exchangeCount({ ...base, log, ownerPrompts: [] })).toBe(2);
+  });
+
+  it("should carry across a redirect's re-entry with a new phaseEnteredAt", () => {
+    const s = state({
+      phaseLog: [
+        { phase: "plan-pending-review", at: T(1) },
+        { phase: "planning", at: T(3) },
+        { phase: "plan-pending-review", at: T(6) },
+      ],
+    });
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 4),
+    ];
+    expect(
+      exchangeCount({
+        log,
+        ownerPrompts: [],
+        state: s,
+        pauseKey: "plan-approval",
+      }),
+    ).toBe(2);
+  });
+
+  it("should reset on a prompt naming the pipeline even when it is a question", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 5),
+    ];
+    const ownerPrompts = [prompt("p1", "why is alpha waiting?", 4)];
+    expect(exchangeCount({ ...base, log, ownerPrompts })).toBe(1);
+  });
+
+  it("should reset nothing for another pipeline when the prompt names alpha", () => {
+    const log = [
+      send("beta", "plan-approval", 2),
+      send("beta", "plan-approval", 3),
+    ];
+    const ownerPrompts = [prompt("p1", "why is alpha waiting?", 4)];
+    expect(
+      exchangeCount({
+        log,
+        ownerPrompts,
+        state: state({ slug: "beta" }),
+        pauseKey: "plan-approval",
+      }),
+    ).toBe(2);
+  });
+
+  it("should reset when the pipeline has moved past the pause", () => {
+    const s = state({
+      phase: "implementing",
+      phaseLog: [
+        { phase: "plan-pending-review", at: T(1) },
+        { phase: "implementing", at: T(6) },
+      ],
+    });
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 3),
+    ];
+    expect(
+      exchangeCount({
+        log,
+        ownerPrompts: [],
+        state: s,
+        pauseKey: "plan-approval",
+      }),
+    ).toBe(0);
+  });
+
+  it("should reset on the first non-question prompt after an escalation", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      decision("alpha", "plan-approval", "escalate", 3),
+      send("alpha", "plan-approval", 6),
+    ];
+    const ownerPrompts = [prompt("p1", "go with option b", 4)];
+    expect(exchangeCount({ ...base, log, ownerPrompts })).toBe(1);
+  });
+});
+
+describe("callCount", () => {
+  it("should ignore refused and watched lines", () => {
+    const log = [
+      decision("alpha", "plan-approval", "redirect", 2),
+      decision("alpha", "plan-approval", "refused", 3),
+      decision("alpha", "plan-approval", "watched", 4),
+      decision("alpha", "plan-approval", "escalate", 5),
+      decision("alpha", "gate", "approve", 6),
+      decision("beta", "plan-approval", "approve", 7),
+    ];
+    expect(
+      callCount({
+        log,
+        ownerPrompts: [],
+        state: state(),
+        pauseKey: "plan-approval",
+      }),
+    ).toBe(2);
+  });
+
+  it("should restart after a prompt naming the pipeline", () => {
+    const log = [
+      decision("alpha", "plan-approval", "redirect", 2),
+      decision("alpha", "plan-approval", "redirect", 5),
+    ];
+    expect(
+      callCount({
+        log,
+        ownerPrompts: [prompt("p1", "alpha: carry on", 4)],
+        state: state(),
+        pauseKey: "plan-approval",
+      }),
+    ).toBe(1);
+  });
+});
+
+describe("commitmentCount", () => {
+  const launch = (slug: string, n: number): ManagerLogEntry => ({
+    ts: T(n),
+    kind: "launch",
+    repo: "flow",
+    slug,
+  });
+
+  it("should count a pipeline once for a launch and a sent approve", () => {
+    const log = [
+      launch("alpha", 1),
+      decision("alpha", "plan-approval", "approve", 2),
+      send("alpha", "plan-approval", 3),
+      launch("beta", 4),
+    ];
+    expect(commitmentCount({ log, ownerPrompts: [] })).toBe(2);
+  });
+
+  it("should not count an approve that was never sent or a redirect that was", () => {
+    const log = [
+      decision("alpha", "plan-approval", "approve", 2),
+      decision("beta", "plan-approval", "redirect", 3),
+      send("beta", "plan-approval", 4),
+    ];
+    expect(commitmentCount({ log, ownerPrompts: [] })).toBe(0);
+  });
+
+  it("should reset on `continue` and not on a question", () => {
+    const log = [launch("alpha", 1), launch("beta", 3)];
+    expect(
+      commitmentCount({ log, ownerPrompts: [prompt("p1", "status?", 2)] }),
+    ).toBe(2);
+    expect(
+      commitmentCount({ log, ownerPrompts: [prompt("p1", "continue", 2)] }),
+    ).toBe(1);
+  });
+});
+
+describe("reservedSpendUsd", () => {
+  it("should reserve one full call per running decision", () => {
+    expect(reservedSpendUsd(0)).toBe(0);
+    expect(reservedSpendUsd(2)).toBe(6);
+  });
+});

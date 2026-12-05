@@ -7,7 +7,7 @@
  *   flow feature create <description>  create a tmux window + initial state
  *   flow feature resume <name> [...]   re-launch crashed pipeline(s)
  *   flow grant <scope> --autonomy high|off | --list
- *                                      let the executive approve plans for you
+ *                                      force a cross-model plan review; --relay passes on your answers
  *   flow manage ["<what to cover>"]    open the one manager window that watches
  *                                      your pipelines and speaks only when you are needed
  *   flow ls [--cost [--detail]]        list active pipelines

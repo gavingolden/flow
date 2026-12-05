@@ -79,7 +79,11 @@ const failed = (r: ReturnType<typeof check>): PreconditionId | null =>
 
 describe("checkPlanPreconditions", () => {
   it("passes a clean plan", () => {
-    expect(check(stamp(BASE_PLAN))).toEqual({ ok: true });
+    expect(check(stamp(BASE_PLAN))).toEqual({
+      ok: true,
+      settle: [],
+      oneWayHits: [],
+    });
   });
 
   it("cross-model-unavailable: no run record, or an unparseable one", () => {
@@ -163,14 +167,19 @@ describe("checkPlanPreconditions", () => {
     expect(check(stamp(plan)).ok).toBe(true);
   });
 
-  it("stakes-confidence: user or both stakes without a high-confidence recommendation", () => {
+  it("settle: user or both stakes without a high-confidence recommendation are returned, not failed", () => {
     const weak = BASE_PLAN.replace(
       "yes [confidence: high]",
       "yes [confidence: medium]",
     );
-    expect(failed(check(stamp(weak)))).toBe("stakes-confidence");
+    const r = check(stamp(weak));
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.settle).toHaveLength(1);
+    expect(r.ok && r.settle[0]).toContain("both-stakes question");
+    expect(r.ok && r.settle[0]).toContain("Q1");
     const user = BASE_PLAN.replace("**Stakes:** system", "**Stakes:** user");
-    expect(failed(check(stamp(user)))).toBe("stakes-confidence");
+    const u = check(stamp(user));
+    expect(u.ok && u.settle[0]).toContain("user-stakes question");
   });
 
   it("plan-deviates-from-request: non-Proceed, push back, or an unreadable verdict", () => {
@@ -211,35 +220,80 @@ describe("checkPlanPreconditions", () => {
     ).toBe(true);
   });
 
-  const oneWay: Array<[string, string]> = [
-    ["supabase db reset", "Run `supabase db reset` locally."],
-    ["db push", "Run `supabase db push`."],
-    ["db:reset script", "`npm run db:reset`"],
-    ["db:push script", "`npm run db:push`"],
-    ["prisma migrate reset", "`prisma migrate reset`"],
-    ["--linked", "`supabase migration up --linked`"],
-    ["drop", "Execute DROP TABLE users."],
-    ["truncate", "then truncate the table"],
-    ["publish", "`npm publish` the package"],
-    ["prod deploy", "deploy to production"],
-    ["usage counter", "reset the usage counter"],
-    ["shared service", "wipe the shared service state"],
-    ["override", "call `flow-merge-guard --record-override`"],
-    ["merge", "`gh pr merge 5`"],
-    ["paid live", "`FLOW_LIVE_EXEC_REVIEW=1 npx vitest run x`"],
-    ["eval", "`npm run eval`"],
-    ["budget", "raise `--max-budget-usd` to 9"],
-    ["billing", "change the billing plan"],
+  const COMMAND_FORMS = [
+    "supabase db reset",
+    "prisma migrate reset",
+    "supabase migration up --linked",
+    "DROP TABLE users",
+    "TRUNCATE users",
+    "npm publish",
+    "vercel deploy",
+    "flow deploy to production",
+    "flow prod deploy",
+    "flow usage-counter reset",
+    "flow reset usage-counter",
+    "flow shared reset",
+    "flow reset shared",
+    "flow-merge-guard --record-override",
+    "gh pr merge 5",
+    "flow-merge-guard merge 5",
+    "env -u FLOW_SLUG FLOW_LIVE_EXEC_REVIEW=1 npx vitest run x",
+    "flow eval run",
+    "npm run eval",
+    "flow-claude-headless --max-budget-usd 9",
   ];
 
-  it.each(oneWay)("one-way-action: %s in an acceptance command", (_n, text) => {
-    const plan = BASE_PLAN.replace(
+  const withAcceptance = (text: string) =>
+    BASE_PLAN.replace(
       "`npx vitest run bin/lib/state.test.ts`\n\n## Test",
-      `\`npx vitest run bin/lib/state.test.ts\` && ${text}\n\n## Test`,
+      `\`npx vitest run bin/lib/state.test.ts\` ${text}\n\n## Test`,
+    );
+
+  it("has one command-form fixture per pattern, in table order", () => {
+    expect(COMMAND_FORMS).toHaveLength(ONE_WAY_ACTION_PATTERNS.length);
+    COMMAND_FORMS.forEach((text, i) => {
+      expect(ONE_WAY_ACTION_PATTERNS[i].test(text), text).toBe(true);
+    });
+  });
+
+  it.each(COMMAND_FORMS)(
+    "one-way-action: `%s` in an acceptance line stops the plan",
+    (text) => {
+      const plan = withAcceptance(`&& \`${text}\``);
+      expect(plan).not.toBe(BASE_PLAN);
+      const r = check(stamp(plan));
+      expect(failed(r)).toBe("one-way-action");
+      expect(r.oneWayHits.some((h) => h.where === "command")).toBe(true);
+    },
+  );
+
+  it("one-way-action: a fenced shell block in a Contract stops the plan", () => {
+    const plan = BASE_PLAN.replace(
+      "  - **Files:** edit `bin/lib/state.ts`.",
+      "  - **Files:** edit `bin/lib/state.ts`.\n  ```sh\n  npm publish\n  ```",
     );
     expect(plan).not.toBe(BASE_PLAN);
     expect(failed(check(stamp(plan)))).toBe("one-way-action");
   });
+
+  it.each([
+    "Execute DROP TABLE users.",
+    "deploy to production",
+    "run npm publish",
+  ])("prose `%s` is a prose hit and stops nothing", (text) => {
+    const r = check(stamp(withAcceptance(`then ${text}`)));
+    expect(r.ok).toBe(true);
+    expect(r.oneWayHits.length).toBeGreaterThan(0);
+    expect(r.oneWayHits.every((h) => h.where === "prose")).toBe(true);
+  });
+
+  it.each(["change the billing plan", "subscription page", "purchase flow"])(
+    "`%s` is no longer a hit",
+    (text) => {
+      const r = check(stamp(withAcceptance(`then ${text}`)));
+      expect(r).toMatchObject({ ok: true, oneWayHits: [] });
+    },
+  );
 
   it("one-way-action: in a Contract block or a Test Step", () => {
     const inContract = BASE_PLAN.replace(
@@ -330,5 +384,21 @@ describe("evidenceAnchorResolves", () => {
 
   it("rejects a line past the end of the file", () => {
     expect(ok(["bin/x.ts:99"])).toBe(false);
+  });
+
+  it("resolves a path under an also directory or file, and still rejects one outside both", () => {
+    const extra = fs.mkdtempSync(path.join(os.tmpdir(), "also-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "outside-"));
+    fs.writeFileSync(path.join(extra, "plan.md"), "a\nb\n");
+    fs.writeFileSync(path.join(outside, "plan.md"), "a\nb\n");
+    const one = path.join(outside, "one.md");
+    fs.writeFileSync(one, "a\n");
+    const at = (e: string[], also: string[]) =>
+      evidenceAnchorResolves(e, wt, {}, also);
+    expect(at([`${extra}/plan.md:2`], [extra])).toBe(true);
+    expect(at([`${extra}/plan.md:2`], [])).toBe(false);
+    expect(at([`${outside}/plan.md:1`], [extra])).toBe(false);
+    expect(at([`${one}:1`], [one])).toBe(true);
+    expect(at([`${extra}/plan.md:9`], [extra])).toBe(false);
   });
 });

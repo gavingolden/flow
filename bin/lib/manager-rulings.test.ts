@@ -162,16 +162,25 @@ describe("a manager approve ruling", () => {
     execDecision("approve");
     fs.writeFileSync(
       path.join(wt, ".flow-tmp", "plan.md"),
-      "# Task breakdown\n\n- **Contract:**\n  - run npm publish\n",
+      "# Task breakdown\n\n- **Contract:**\n  - run `npm publish`\n",
     );
     expect(managerApprove()).toEqual({ ok: false, reason: "one-way-door" });
     fs.rmSync(path.join(wt, ".flow-tmp", "plan.md"));
     expect(managerApprove()).toEqual({ ok: false, reason: "one-way-door" });
   });
 
+  it("is not refused for a one-way word in prose", () => {
+    execDecision("approve");
+    fs.writeFileSync(
+      path.join(wt, ".flow-tmp", "plan.md"),
+      "# Task breakdown\n\n- **Contract:**\n  - run npm publish\n",
+    );
+    expect(managerApprove().ok).toBe(true);
+  });
+
   it("is refused once the daily executive budget is reached", () => {
     execDecision("approve", "plan-1", "2026-11-01T10:30:00.000Z", {
-      costUsd: 25,
+      costUsd: 325,
     });
     expect(managerApprove()).toEqual({ ok: false, reason: "budget-reached" });
   });

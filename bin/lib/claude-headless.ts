@@ -107,6 +107,8 @@ export type Args = {
   out?: string;
   task: string;
   tools?: string;
+  /** Extra directories the child may read, one `--add-dir` each. */
+  addDirs: string[];
   /**
    * Comma-separated `permissions.ask` rules, passed to the child as inline
    * `--settings` JSON. Tightening only: the rules can add prompts, never
@@ -124,7 +126,10 @@ const DEFAULT_TASK = "headless";
 const MAX_INLINE_PROMPT_LEN = 200;
 
 export function parseArgs(argv: string[]): Args | { error: string } {
-  const out: Partial<Args> & { env: string[] } = { env: [] };
+  const out: Partial<Args> & { env: string[]; addDirs: string[] } = {
+    env: [],
+    addDirs: [],
+  };
   let i = 0;
   while (i < argv.length) {
     const flag = argv[i];
@@ -205,6 +210,9 @@ export function parseArgs(argv: string[]): Args | { error: string } {
       case "--ask-tools":
         out.askTools = value;
         break;
+      case "--add-dir":
+        out.addDirs.push(value);
+        break;
       case "--permission-mode":
         if (!(PERMISSION_MODES as readonly string[]).includes(value)) {
           return {
@@ -243,6 +251,7 @@ export function parseArgs(argv: string[]): Args | { error: string } {
     out: out.out,
     task: out.task ?? DEFAULT_TASK,
     tools: out.tools,
+    addDirs: out.addDirs,
     askTools: out.askTools,
     permissionMode: out.permissionMode ?? "dontAsk",
   };
@@ -296,6 +305,7 @@ export function buildChildArgv(a: Args, prompt: string): string[] {
     disallowedTools,
     "--setting-sources",
     "project",
+    ...a.addDirs.flatMap((dir) => ["--add-dir", dir]),
     "--no-session-persistence",
     ...(a.bare ? ["--bare"] : []),
     ...(a.tools !== undefined ? ["--tools", a.tools] : []),

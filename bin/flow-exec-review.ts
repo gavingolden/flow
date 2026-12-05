@@ -2,11 +2,13 @@
 /**
  * flow-exec-review — the epic executive's PATH helper.
  *
+ *   flow-exec-review decide|judge|finish|order|charter|stamp-check|ruling|status
+ *
+ *   decide      --kind plan|interview --slug <s> [--watch]
+ *   judge       --repo <name> --decision <id>
+ *   finish      --repo <name> --decision <id>
  *   status      --slug <s> [--epic <e>]
- *   review      --kind plan --slug <s> [--epic <e>] [--context-file <path>]
- *   review      --kind wave --epic <e> [--repo-root <dir>]
  *   order       --epic <e> --frontier <id,id,...>
- *   outcome     --slug <s> --decision <id> --reply accept|approve|redirect|cancel
  *   charter     --add "<line>" [--decision <id>]
  *   stamp-check --slug <s> --body-file <path>
  *   ruling      --slug <s> --id <id>
@@ -17,28 +19,22 @@
 
 import * as fs from "node:fs";
 import { grantForSlug } from "./lib/manager-grants";
-import { appendManagerLog, readManagerLog } from "./lib/manager-log";
-import { repoNameForPath } from "./lib/manager-scope";
+import { readManagerLog } from "./lib/manager-log";
 import { addCorrection } from "./lib/exec-charter";
-import { runPlanReview } from "./lib/exec-review-plan";
+import { runDecisionCommand } from "./lib/exec-review-commands";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
-import { orderFrontier, runWaveReview } from "./lib/exec-review-wave";
-import { resolveRepoRoot } from "./lib/repo-root";
+import { orderFrontier } from "./lib/exec-review-wave";
 import { verifyRuling } from "./lib/manager-rulings";
-import { readState } from "./lib/state";
 
-const USAGE = `usage: flow-exec-review <subcommand> [flags]
+const USAGE = `usage: flow-exec-review decide|judge|finish|order|charter|stamp-check|ruling|status [flags]
+  decide      --kind plan|interview --slug <s> [--watch]
+  judge       --repo <name> --decision <id>
+  finish      --repo <name> --decision <id>
   status      --slug <s> [--epic <e>]
-  review      --kind plan --slug <s> [--epic <e>] [--context-file <path>]
-  review      --kind wave --epic <e> [--repo-root <dir>]
   order       --epic <e> --frontier <id,id,...>
-  outcome     --slug <s> --decision <id> --reply accept|approve|redirect|cancel
   charter     --add "<line>" [--decision <id>]
   stamp-check --slug <s> --body-file <path>
   ruling      --slug <s> --id <id>`;
-
-const REPLIES = ["accept", "approve", "redirect", "cancel"] as const;
-type Reply = (typeof REPLIES)[number];
 
 type Parsed = {
   flags: Record<string, string>;
@@ -145,6 +141,15 @@ export function run(
   const [sub, ...rest] = argv;
 
   switch (sub) {
+    case "decide":
+    case "judge":
+    case "finish": {
+      const r = runDecisionCommand(sub, rest, deps);
+      if ("usage" in r) return usage(r.usage);
+      out(r.json);
+      return 0;
+    }
+
     case "status": {
       const p = parse(rest, ["slug", "epic"]);
       if ("error" in p) return usage(p.error);
@@ -159,54 +164,6 @@ export function run(
       return 0;
     }
 
-    case "review": {
-      const p = parse(rest, [
-        "kind",
-        "epic",
-        "slug",
-        "repo-root",
-        "context-file",
-      ]);
-      if ("error" in p) return usage(p.error);
-      const { kind, epic, slug } = p.flags;
-      if (kind === "plan") {
-        if (!slug) return usage("review --kind plan requires --slug");
-        let contextText: string | undefined;
-        if (p.flags["context-file"] !== undefined) {
-          try {
-            contextText = deps.readFile(p.flags["context-file"]);
-          } catch {
-            return usage(
-              `cannot read --context-file ${p.flags["context-file"]}`,
-            );
-          }
-        }
-        out(
-          runPlanReview(
-            {
-              slug,
-              ...(epic ? { epic } : {}),
-              ...(contextText !== undefined ? { contextText } : {}),
-            },
-            deps,
-          ),
-        );
-        return 0;
-      }
-      if (kind === "wave") {
-        if (!epic) return usage("review --kind wave requires --epic");
-        if (p.flags["context-file"] !== undefined) {
-          return usage("--context-file only applies to --kind plan");
-        }
-        const repoRoot = p.flags["repo-root"] ?? resolveRepoRoot(process.cwd());
-        if (!repoRoot)
-          return usage("review --kind wave must run inside a git repository");
-        out(runWaveReview({ epic, repoRoot }, deps));
-        return 0;
-      }
-      return usage("review requires --kind plan|wave");
-    }
-
     case "order": {
       const p = parse(rest, ["epic", "frontier"]);
       if ("error" in p) return usage(p.error);
@@ -218,60 +175,6 @@ export function run(
         .map((s) => s.trim())
         .filter(Boolean);
       out({ order: orderFrontier(p.flags.epic, frontier, deps.managerHome) });
-      return 0;
-    }
-
-    case "outcome": {
-      const p = parse(rest, ["slug", "decision", "reply"]);
-      if ("error" in p) return usage(p.error);
-      const { slug, decision, reply } = p.flags;
-      if (!slug || !decision || !reply) {
-        return usage("outcome requires --slug, --decision and --reply");
-      }
-      if (!(REPLIES as readonly string[]).includes(reply)) {
-        return usage(`--reply must be one of ${REPLIES.join("|")}`);
-      }
-      const state = readState(slug, deps.stateDir);
-      const prior = readManagerLog({ slug }, deps.managerHome).find(
-        (e) => e.kind === "exec-decision" && e.exec?.decisionId === decision,
-      );
-      if (!prior?.exec) {
-        out({ ok: false, reason: "decision-not-found" });
-        return 0;
-      }
-      const epic = state?.epic?.slug ?? prior.epic;
-      const wrongApproval =
-        prior.exec.reviewKind === "plan" &&
-        prior.exec.action === "approve" &&
-        (reply === "redirect" || reply === "cancel");
-      appendManagerLog(
-        {
-          ts: deps.now().toISOString(),
-          kind: "exec-owner-reply",
-          ...(epic ? { epic } : {}),
-          repo: state ? repoNameForPath(state.repo) : prior.repo,
-          slug,
-          exec: {
-            decisionId: decision,
-            reviewKind: prior.exec.reviewKind,
-            ownerReply: reply as Reply,
-            accepted: reply === "accept",
-            ...(wrongApproval ? { wrongApproval: true } : {}),
-          },
-        },
-        { home: deps.managerHome },
-      );
-      out({
-        ok: true,
-        decisionId: decision,
-        accepted: reply === "accept",
-        wrongApproval,
-        ...(wrongApproval
-          ? {
-              offer: `flow-exec-review charter --add --decision ${decision} "<what the executive should have weighed>"`,
-            }
-          : {}),
-      });
       return 0;
     }
 

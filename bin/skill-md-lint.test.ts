@@ -26,6 +26,7 @@ import {
 } from "./lib/phase-advance";
 import { SURVEY_VERDICTS, VETTING_VERDICTS } from "./flow-step3-route";
 import { UI_EXTENSIONS } from "./flow-ui-validate";
+import { PIPELINE_ERROR_TYPES } from "./lib/exec-review-envelope";
 import {
   PIPELINE_SKILL_DIR,
   parseDispatchTable,
@@ -13172,10 +13173,11 @@ describe("flow-pr-review run list has one reader", () => {
 });
 
 describe("executive review anchors", () => {
-  // The epic executive's binding surfaces: the review prompt's hard rules, the
-  // step 3/4 wiring, the playbook's wave step, and the governance line. Losing
-  // any of these silently weakens a rule the owner relies on when delegating
-  // plan approval.
+  // The decision helper's binding surfaces: the prompt's hard rules and
+  // sections, the plan step's cross-model gate, the manager's shadow rule, and
+  // the governance line. No pipeline step or playbook calls the removed
+  // `review` subcommand. Losing any of these silently weakens a rule the owner
+  // relies on.
   const ROOT = path.resolve(HERE, "..");
   const read = (...p: string[]) =>
     fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -13186,10 +13188,10 @@ describe("executive review anchors", () => {
   const step04 = read(
     "skills/pipeline/flow-pipeline/references/phases/step-04-approval.md",
   );
-  const revision = read(
-    "skills/pipeline/flow-product-planning/references/discovery-revision.md",
-  );
   const playbook = read("skills/pipeline/flow-epic-run/SKILL.md");
+  const decisionRules = read(
+    "skills/pipeline/flow-manage/references/decision-rules.md",
+  );
 
   const HARD_RULES = [
     "never merge",
@@ -13211,54 +13213,59 @@ describe("executive review anchors", () => {
     },
   );
 
-  it("the review prompt carries the re-judge-the-overridden instruction and the materiality bar", () => {
-    expect(prompt).toContain(
-      "Re-judge every point the planner marked overridden",
-    );
-    for (const field of [
-      "decisionItChanges",
-      "evidenceToSettle",
-      "costOfBeingWrong",
-    ]) {
-      expect(prompt).toContain(field);
+  it.each([
+    "## Plan decision",
+    "## Interview decision",
+    "## Pipeline errors",
+    "## The settle list",
+    "## The last exchange",
+    "## Wave review",
+  ])("the prompt carries the %j section", (heading) => {
+    expect(prompt).toContain(heading);
+  });
+
+  it("the prompt names all five pipeline-error types", () => {
+    for (const type of PIPELINE_ERROR_TYPES) {
+      expect(prompt, type).toContain(`\`${type}\``);
     }
   });
 
-  it("step 4 carries the executive section with the plan-review call, the 10-minute Bash timeout, and every branch", () => {
-    expect(step04).toContain("### Executive review (granted pipelines)");
-    expect(step04).toContain("flow-exec-review review --kind plan");
-    expect(step04).toContain("timeout: 600000");
-    for (const branch of [
-      "**`approve`**",
-      "**`challenge`**",
-      "**`defer`**",
-      "**`ran: false`**",
-    ]) {
-      expect(step04, branch).toContain(branch);
-    }
-    expect(step04).toContain("EXECUTIVE CHALLENGE (round <r>, decision <id>):");
-    expect(step04).toContain("flow-exec-review outcome");
-    expect(step04).toContain("executive skipped: <skipText>");
+  it("the prompt tells the judge what a redirect costs and keeps no challenge round", () => {
+    expect(prompt).toContain("Goal line, Decision analysis, Cut list");
+    expect(prompt).toContain("fresh cross-model review");
+    expect(prompt).not.toContain("challenge round");
   });
 
-  it("step 4 never arms the checkpoint marker on an executive approval", () => {
-    const section = step04.slice(step04.indexOf("### Executive review"));
-    expect(section).toMatch(/do NOT arm the pending marker/i);
-    expect(section).toMatch(/NOT write `checkpoint-pending-clear`/);
-  });
-
-  it("step 3 runs the executive BEFORE writing plan-pending-review and forces the cross-model review for granted features", () => {
+  it("the plan step keeps the cross-model gate's grant lookup and forced review", () => {
     expect(step03).toContain("--require-review");
     expect(step03).toContain("flow-exec-review status");
     expect(step03).toContain(
       'EXEC_SCOPE=$(flow-exec-review status --slug "$FLOW_SLUG")',
     );
-    const pointer = step03.indexOf("granted pipeline\n  first");
-    const write = step03.indexOf(
-      "Otherwise write `phase: plan-pending-review`",
+  });
+
+  it("the plan, approval and epic-run skills name no flow-exec-review review call", () => {
+    for (const [name, text] of [
+      ["step-03-plan.md", step03],
+      ["step-04-approval.md", step04],
+      ["flow-epic-run/SKILL.md", playbook],
+    ] as const) {
+      expect(text, name).not.toContain("flow-exec-review review");
+    }
+  });
+
+  it("step 4 no longer has an executive section or an accept reply", () => {
+    expect(step04).not.toContain("### Executive review");
+    expect(step04).not.toContain("- **`accept`**");
+  });
+
+  it("the manager's decision rules start one shadow decision and send nothing from it", () => {
+    expect(decisionRules).toContain("## Shadow decision");
+    expect(decisionRules).toContain(
+      "flow-exec-review decide --kind plan --slug <s>",
     );
-    expect(pointer).toBeGreaterThan(-1);
-    expect(write).toBeGreaterThan(pointer);
+    expect(decisionRules).toMatch(/Never read out, relay or send/);
+    expect(decisionRules).not.toContain("flow-exec-review review");
   });
 
   it("step 5 runs stamp-check before the first flow-open-pr", () => {
@@ -13272,26 +13279,9 @@ describe("executive review anchors", () => {
     expect(open).toBeGreaterThan(stamp);
   });
 
-  it("redirect handling logs the wrong-approval outcome and shows the charter offer", () => {
-    const redirectHandling = read(
-      "skills/pipeline/flow-pipeline/references/redirect-handling.md",
-    );
-    expect(redirectHandling).toContain("## After an executive approval");
-    expect(redirectHandling).toContain("flow-exec-review outcome");
-    expect(redirectHandling).toContain("charter --add --decision");
-  });
-
-  it("discovery's revision pass treats an EXECUTIVE CHALLENGE as evidence, not an owner instruction", () => {
-    expect(revision).toContain("EXECUTIVE CHALLENGE");
-    expect(revision).toMatch(/never an owner instruction/);
-    expect(revision).toContain("### Executive challenges");
-  });
-
-  it("the /flow-epic-run playbook has the wave step and the proposal rule, as a Bash call not a Task", () => {
-    expect(playbook).toContain("flow-exec-review review --kind wave");
-    expect(playbook).toContain("Executive wave review");
-    expect(playbook).toMatch(/does \*\*not apply an executive proposal\*\*/);
-    expect(playbook).toMatch(/Bash call that runs `flow-claude-headless`/);
+  it("the /flow-epic-run playbook still orders the frontier and spawns no sub-agent", () => {
+    expect(playbook).toContain("flow-exec-review order --epic <slug>");
+    expect(playbook).not.toContain("Executive wave review");
     expect(playbook).toMatch(/spawn\s+\*\*no Task\/Agent sub-agent\*\*/);
   });
 
