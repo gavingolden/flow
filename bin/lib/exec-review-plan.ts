@@ -12,6 +12,7 @@ import {
   listDecisions,
   pauseKeyForPhase,
   pauseStamp,
+  readDecisionMeta,
   updateDecisionMeta,
   type DecisionMeta,
   type PauseKey,
@@ -23,6 +24,7 @@ import { gateRefusal } from "./exec-review-gates";
 import { taskPaths } from "./exec-review-overlap";
 import { checkPlanPreconditions } from "./exec-review-preconditions";
 import { canStart } from "./exec-review-queue";
+import { dropIfPauseChanged } from "./exec-review-recheck";
 import { refuse, type RefusalContext } from "./exec-review-refuse";
 import { makeDecisionId, type ExecReviewDeps } from "./exec-review-shared";
 import { snapshot, watchOnly } from "./exec-review-snapshot";
@@ -96,12 +98,19 @@ export function prepareDecision(
     threadLength: readThread(home, input.slug, pauseKey).length,
     newestOwnerPromptId: newest?.id ?? null,
   });
-  const existing = listDecisions(home).find(
+  let existing = listDecisions(home).find(
     (d) =>
       d.evidenceKey === key &&
       d.state !== "refused" &&
       !(d.state === "watched" && !input.watch),
   );
+  if (
+    existing?.state === "queued" &&
+    dropIfPauseChanged(home, existing, deps) &&
+    readDecisionMeta(home, existing.id)?.state === "refused"
+  ) {
+    existing = undefined;
+  }
   if (existing) {
     return { state: "existing", decisionId: existing.id, repo: ctx.repo };
   }

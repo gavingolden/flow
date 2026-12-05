@@ -12,7 +12,19 @@ import {
 import { judgedDigest } from "./exec-review-docs";
 import { refuse } from "./exec-review-refuse";
 import type { ExecReviewDeps } from "./exec-review-shared";
-import { readState } from "./state";
+import { readState, type PipelineState } from "./state";
+
+/** True when the judged documents are exactly those Prepare screened. */
+export function screenedDocsUnchanged(
+  meta: DecisionMeta,
+  state: PipelineState | null,
+  deps: ExecReviewDeps,
+): boolean {
+  return (
+    !!state?.worktree &&
+    judgedDigest(meta.kind, state, deps) === meta.screenedSha
+  );
+}
 
 /** True when the queued decision no longer matches what was screened (it is then refused, not started). */
 export function dropIfPauseChanged(
@@ -22,9 +34,9 @@ export function dropIfPauseChanged(
 ): boolean {
   const state = readState(meta.slug, deps.stateDir);
   if (
-    state?.worktree &&
+    state !== null &&
     pauseStamp(state) === meta.stamp &&
-    judgedDigest(meta.kind, state, deps) === meta.screenedSha
+    screenedDocsUnchanged(meta, state, deps)
   ) {
     return false;
   }

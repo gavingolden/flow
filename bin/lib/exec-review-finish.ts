@@ -14,6 +14,7 @@ import {
   readDecisionMeta,
   transitionDecision,
   updateDecisionMeta,
+  type DecisionState,
 } from "./decision-store";
 import { writePacket } from "./exec-review-assemble";
 import { writeOutcome } from "./exec-review-conclude";
@@ -62,21 +63,27 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
     const meta = readDecisionMeta(home, queued.id);
     if (meta === null || meta.state !== "queued") continue;
     if (meta.snapshotAt === undefined) continue;
+    if (dropIfPauseChanged(home, meta, deps)) continue;
     if (!canStart(meta, listDecisions(home)).ok) continue;
     if (budgetReached(home, deps, meta.id)) continue;
-    if (dropIfPauseChanged(home, meta, deps)) continue;
-    startPrepared(home, meta.id, deps);
-    started.push(meta.id);
+    if (startPrepared(home, meta.id, deps).state === "started") {
+      started.push(meta.id);
+    }
   }
   return started;
 }
 
+/** Ends a decision that has no verdict; false, with nothing written, when another process already moved it out of `from`. */
 function noVerdict(
   home: string,
   id: string,
   deps: ExecReviewDeps,
   note: string,
-): void {
+  from: DecisionState[],
+): boolean {
+  if (transitionDecision(home, id, from, { state: "landed" }) === null) {
+    return false;
+  }
   const file = path.join(decisionDir(home, id), DECISION_FILES.judge);
   if (readOptional(deps, file) === null) {
     deps.writeFile(
@@ -91,26 +98,33 @@ function noVerdict(
       }),
     );
   }
-  transitionDecision(home, id, ["queued", "running"], { state: "landed" });
   conclude(home, id, deps);
+  return true;
 }
 
 function reapOnly(home: string, deps: ExecReviewDeps): string[] {
   const reaped: string[] = [];
   for (const meta of listDecisions(home)) {
-    if (!isStale(meta, deps.now().getTime(), deps.pidAlive)) continue;
-    noVerdict(
-      home,
-      meta.id,
-      deps,
-      "the judge process ended without returning a verdict",
-    );
-    reaped.push(meta.id);
+    if (meta.state === "landed") {
+      conclude(home, meta.id, deps);
+      reaped.push(meta.id);
+    } else if (
+      isStale(meta, deps.now().getTime(), deps.pidAlive) &&
+      noVerdict(
+        home,
+        meta.id,
+        deps,
+        "the judge process ended without returning a verdict",
+        ["running"],
+      )
+    ) {
+      reaped.push(meta.id);
+    }
   }
   return reaped;
 }
 
-/** Finishes each running decision whose process is gone or past its time limit, as one with no verdict. */
+/** Concludes each landed decision nobody is finishing, and each running one whose process is gone (or, with no recorded process, past its time limit), as one with no verdict. */
 export function reapStale(home: string, deps: ExecReviewDeps): string[] {
   const reaped = reapOnly(home, deps);
   if (reaped.length > 0) startQueued(home, deps);
@@ -122,18 +136,19 @@ function escalated(
   id: string,
   deps: ExecReviewDeps,
   note: string,
+  from: DecisionState[],
 ): PrepareResult {
-  noVerdict(home, id, deps, note);
+  const ended = noVerdict(home, id, deps, note, from);
   const meta = readDecisionMeta(home, id);
   return {
-    state: "escalated",
+    state: ended ? "escalated" : "existing",
     decisionId: id,
     repo: meta?.repo ?? "",
-    escalationPath: meta?.result?.escalationPath,
+    ...(ended ? { escalationPath: meta?.result?.escalationPath } : {}),
   };
 }
 
-/** Builds the packet from the records as they stand now, then starts the judge; a failed spawn ends as an escalation. */
+/** Builds the packet from the records as they stand now, then starts the judge. A lost claim is the other starter's running decision, left alone; a failed spawn ends as an escalation. */
 export function startPrepared(
   home: string,
   id: string,
@@ -144,7 +159,7 @@ export function startPrepared(
   const base = { decisionId: id, repo: meta.repo };
   if (meta.state !== "queued") return { state: "existing", ...base };
   const built = writePacket(home, meta, deps);
-  if (!built.ok) return escalated(home, id, deps, built.reason);
+  if (!built.ok) return escalated(home, id, deps, built.reason, ["queued"]);
   updateDecisionMeta(home, id, {
     prep: {
       settle: [],
@@ -154,8 +169,16 @@ export function startPrepared(
       ...built.prep,
     },
   });
-  if (startJudge(home, id, deps) === null) {
-    return escalated(home, id, deps, "the judge process could not be started");
+  const s = startJudge(home, id, deps);
+  if (s.kind === "lost") return { state: "existing", ...base };
+  if (s.kind === "blocked") {
+    return { state: "queued", ...base, blockedBy: s.blockedBy };
+  }
+  if (s.kind === "spawn-failed") {
+    return escalated(home, id, deps, "the judge process could not be started", [
+      "queued",
+      "running",
+    ]);
   }
   return {
     state: "started",

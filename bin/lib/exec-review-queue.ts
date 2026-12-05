@@ -4,14 +4,18 @@
  * decision folders are the queue: no daemon, no queue service.
  */
 
+import * as path from "node:path";
 import {
   decisionDir,
+  listDecisions,
   readDecisionMeta,
   transitionDecision,
   updateDecisionMeta,
   type DecisionMeta,
 } from "./decision-store";
+import { budgetReached } from "./exec-review-gates";
 import { overlap, sharesFile } from "./exec-review-overlap";
+import { withFileLockSync } from "./lock";
 import { EXEC_TIMEOUT_SEC, type ExecReviewDeps } from "./exec-review-shared";
 import { readState } from "./state";
 
@@ -48,7 +52,7 @@ export function isStale(
   alive: (pid: number) => boolean,
 ): boolean {
   if (meta.state !== "running") return false;
-  if (meta.pid !== undefined && !alive(meta.pid)) return true;
+  if (meta.pid !== undefined) return !alive(meta.pid);
   const started = Date.parse(meta.startedAt ?? "");
   return (
     !Number.isNaN(started) &&
@@ -56,43 +60,77 @@ export function isStale(
   );
 }
 
-/** Claims queued -> running, then spawns the registered detached judge; null when the claim was lost or the spawn failed. */
+export type StartResult =
+  | { kind: "started"; pid: number }
+  | { kind: "lost" }
+  | { kind: "blocked"; blockedBy: string }
+  | { kind: "spawn-failed" };
+
+const START_LOCK = { timeoutMs: 5000, pollMs: 25 };
+
+type Claim = { kind: "claimed"; meta: DecisionMeta; worktree: string };
+
+/** The start rule, the daily budget and the claim, as one step under one lock per repo home. */
+function claim(
+  home: string,
+  id: string,
+  deps: ExecReviewDeps,
+): Claim | Exclude<StartResult, { kind: "started" }> {
+  return withFileLockSync(
+    path.join(home, "start.lock"),
+    () => {
+      const meta = readDecisionMeta(home, id);
+      if (meta === null || meta.state !== "queued") return { kind: "lost" };
+      const worktree = readState(meta.slug, deps.stateDir)?.worktree;
+      if (!worktree) return { kind: "spawn-failed" };
+      const start = canStart(meta, listDecisions(home));
+      if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
+      if (budgetReached(home, deps, id)) {
+        return { kind: "blocked", blockedBy: "budget" };
+      }
+      const claimed = transitionDecision(home, id, ["queued"], {
+        state: "running",
+        startedAt: deps.now().toISOString(),
+      });
+      return claimed === null
+        ? { kind: "lost" }
+        : { kind: "claimed", meta, worktree };
+    },
+    START_LOCK,
+  );
+}
+
+/** Claims queued -> running under the start lock, then spawns the registered detached judge outside it. */
 export function startJudge(
   home: string,
   id: string,
   deps: ExecReviewDeps,
-): { pid: number } | null {
-  const meta = readDecisionMeta(home, id);
-  if (meta === null || meta.state !== "queued") return null;
-  const worktree = readState(meta.slug, deps.stateDir)?.worktree;
-  if (!worktree) return null;
+): StartResult {
+  const c = claim(home, id, deps);
+  if (c.kind !== "claimed") return c;
   const dir = decisionDir(home, id);
-  const claimed = transitionDecision(home, id, ["queued"], {
-    state: "running",
-    startedAt: deps.now().toISOString(),
-  });
-  if (claimed === null) return null;
   const spawned = deps.spawnDetached([
     "flow-spawn",
     "--detach",
     "--class",
     "default",
     "--slug",
-    meta.slug,
+    c.meta.slug,
     "--stdout",
     `${dir}/judge.out`,
     "--stderr",
     `${dir}/judge.err`,
     "--cwd",
-    worktree,
+    c.worktree,
     "--",
     "flow-exec-review",
     "judge",
     "--repo",
-    meta.repo,
+    c.meta.repo,
     "--decision",
     id,
   ]);
-  if (spawned !== null) updateDecisionMeta(home, id, { pid: spawned.pid });
-  return spawned;
+  if (spawned === null) return { kind: "spawn-failed" };
+  updateDecisionMeta(home, id, { pid: spawned.pid });
+  return { kind: "started", pid: spawned.pid };
 }

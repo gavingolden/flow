@@ -20,7 +20,9 @@ import {
   interpretVerdict,
   logPayload,
   readJudgeRecord,
+  type Interpretation,
 } from "./exec-review-outcome";
+import { screenedDocsUnchanged } from "./exec-review-recheck";
 import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult } from "./exec-review-types";
 import { appendManagerLog } from "./manager-log";
@@ -31,6 +33,14 @@ import { readState } from "./state";
 type Core = Omit<FinishResult, "decisionId" | "started" | "already">;
 
 const MESSAGE_ACTIONS = ["approve", "redirect", "answer", "ask"];
+
+const CHANGED_WHILE_JUDGING: Interpretation = {
+  action: "escalate",
+  normalized: null,
+  reason:
+    "the plan or the questions changed while the judge was working, so its verdict was not acted on",
+  recommendation: "read the current version and decide yourself",
+};
 
 export function writeOutcome(
   home: string,
@@ -49,12 +59,18 @@ export function writeOutcome(
     readCharter({ homeDir: deps.homeDir, readFile: deps.readFile }).path,
     path.join(worktree, ".flow", "product.md"),
   ];
-  const i = interpretVerdict(
+  const verdict = interpretVerdict(
     meta,
     raw,
     judge,
     anchorCheck(worktree, also, deps),
   );
+  const i =
+    verdict.normalized !== null &&
+    MESSAGE_ACTIONS.includes(verdict.action) &&
+    !screenedDocsUnchanged(meta, state, deps)
+      ? CHANGED_WHILE_JUDGING
+      : verdict;
   const { model, effort } = resolveExecModel(state?.epic?.slug, deps);
   const ts = deps.now().toISOString();
   let message: { kind: MessageKind; sha256: string } | undefined;

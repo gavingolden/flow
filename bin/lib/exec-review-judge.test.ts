@@ -87,7 +87,7 @@ describe("startJudge", () => {
     const m = e.seed({ id: "plan-1" });
     const pid = startJudge(e.repoHome, m.id, e.deps());
     const dir = path.join(e.repoHome, "decisions", m.id);
-    expect(pid).toEqual({ pid: 4242 });
+    expect(pid).toEqual({ kind: "started", pid: 4242 });
     expect(e.spawns[0]).toEqual([
       "flow-spawn",
       "--detach",
@@ -117,7 +117,7 @@ describe("startJudge", () => {
 
   it("never starts a finished decision again", () => {
     const m = e.seed({ id: "plan-1", state: "finished" });
-    expect(startJudge(e.repoHome, m.id, e.deps())).toBeNull();
+    expect(startJudge(e.repoHome, m.id, e.deps())).toEqual({ kind: "lost" });
     expect(e.spawns).toHaveLength(0);
   });
 });
@@ -217,9 +217,15 @@ describe("isStale", () => {
     expect(isStale(run, t0 + 1000, alive([7]))).toBe(false);
   });
 
-  it("is stale past the call's time limit plus a minute even when the process lives", () => {
-    expect(isStale(run, t0 + 540_000, alive([7]))).toBe(false);
-    expect(isStale(run, t0 + 541_000, alive([7]))).toBe(true);
+  it("is not stale while its process lives, however long the wall clock says it ran", () => {
+    expect(isStale(run, t0 + 541_000, alive([7]))).toBe(false);
+    expect(isStale(run, t0 + 9e9, alive([7]))).toBe(false);
+  });
+
+  it("is stale past the call's time limit plus a minute when no process was recorded", () => {
+    const noPid = { ...run, pid: undefined };
+    expect(isStale(noPid, t0 + 540_000, alive([]))).toBe(false);
+    expect(isStale(noPid, t0 + 541_000, alive([]))).toBe(true);
   });
 
   it("is never stale unless running", () => {

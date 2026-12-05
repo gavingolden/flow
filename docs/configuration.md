@@ -555,11 +555,14 @@ the orchestrator's window ships (feature `f2b-orchestrator-window`).
 1. **Prepare** (`decide`) refuses before any spend when a check below fails;
    otherwise it writes the decision's folder and packet, starts the judge in the
    background and returns at once. It never waits for the judge or for you. At
-   most four judgments run at the same time; the rest wait in a queue. A
+   most four judgments run at the same time; the rest wait in a queue. The
+   start rule, the daily limit and the start itself are checked together under
+   one lock per repo, so two starters at once cannot pass either limit. A
    queued judgment is dropped without a call, and logged as refused with
    `pause-changed`, when its turn comes and the pipeline has left that pause or
    its plan or questions changed while it waited; the next `decide` judges the
-   current version.
+   current version, including a `decide` that finds a waiting judgment of the
+   old version, which it drops itself.
    `--watch` builds the packet and logs it as `watched` without any model call.
 2. **Judge** (`flow-exec-review judge`, started by Prepare, never typed by hand)
    is one `flow-claude-headless` call with read-only tools (Read, Grep, Glob),
@@ -571,7 +574,12 @@ the orchestrator's window ships (feature `f2b-orchestrator-window`).
    high confidence, on a door you can undo, with no one-way action named, with
    evidence that points at a file that exists and every settle item settled;
    otherwise it becomes an escalation. A judge that names an error it cannot
-   fix clearly and reversibly is also escalated.
+   fix clearly and reversibly is also escalated, and so is any verdict whose
+   plan or questions changed during the call: no message is prepared for a
+   version the judge did not see. A judgment whose process is gone ends with no
+   verdict; one whose process is still alive is never ended for running long,
+   because the call has its own time limit; one left half-finished after its
+   verdict landed is concluded by the next Prepare or Finish.
 
 **Where a decision is kept.** `~/.flow/manager/<repo>/decisions/<decision id>/`
 holds `packet.md` (what the judge read), `verdict.json` (its raw answer),

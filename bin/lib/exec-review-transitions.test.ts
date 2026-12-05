@@ -2,11 +2,16 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  listDecisions,
   readDecisionMeta,
   transitionDecision,
   updateDecisionMeta,
 } from "./decision-store";
-import { finishDecision, startQueued } from "./exec-review-finish";
+import {
+  finishDecision,
+  startPrepared,
+  startQueued,
+} from "./exec-review-finish";
 import { runJudge, startJudge } from "./exec-review-judge";
 import { prepareDecision } from "./exec-review-plan";
 import {
@@ -51,13 +56,84 @@ describe("two starters racing for one queued decision", () => {
         return new Date(Date.UTC(2026, 9, 26, 1, 2, 3));
       },
     });
-    expect(startJudge(e.repoHome, m.id, deps)).toBeNull();
+    expect(startJudge(e.repoHome, m.id, deps)).toEqual({ kind: "lost" });
     expect(e.spawns).toHaveLength(0);
   });
 
   it("never starts a decision that is already running", () => {
     const m = e.seed({ id: "plan-1", state: "running" });
-    expect(startJudge(e.repoHome, m.id, e.deps())).toBeNull();
+    expect(startJudge(e.repoHome, m.id, e.deps())).toEqual({ kind: "lost" });
+    expect(e.spawns).toHaveLength(0);
+  });
+
+  it("leaves the winner's running decision alone when the loser reaches the claim second", () => {
+    const m = e.seed({ id: "plan-1" });
+    let other: string | null = null;
+    const base = e.deps();
+    const deps = e.deps({
+      writeFile: (p, c) => {
+        if (p.endsWith("packet.md") && other === null) {
+          other = startPrepared(e.repoHome, m.id, base).state;
+        }
+        base.writeFile(p, c);
+      },
+    });
+    expect(startPrepared(e.repoHome, m.id, deps)).toMatchObject({
+      state: "existing",
+    });
+    expect(other).toBe("started");
+    expect(state(m.id)).toBe("running");
+    expect(e.spawns).toHaveLength(1);
+    const dir = path.join(e.repoHome, "decisions", m.id);
+    expect(fs.existsSync(path.join(dir, "judge.json"))).toBe(false);
+  });
+
+  it("still escalates a decision whose spawn fails", () => {
+    const m = e.seed({ id: "plan-1" });
+    e.spawn.result = null;
+    expect(startPrepared(e.repoHome, m.id, e.deps())).toMatchObject({
+      state: "escalated",
+    });
+    expect(state(m.id)).toBe("finished");
+  });
+});
+
+describe("starters that read the same running count", () => {
+  const seedRunning = (n: number) => {
+    for (let k = 0; k < n; k++) {
+      e.seed({ id: `plan-r${k}`, state: "running", pid: 100 + k });
+    }
+  };
+  const running = () =>
+    listDecisions(e.repoHome).filter((d) => d.state === "running").length;
+
+  it("end with at most four running whichever calls the start step directly", () => {
+    seedRunning(3);
+    e.seed({ id: "plan-q1" });
+    e.seed({ id: "plan-q2" });
+    expect(startPrepared(e.repoHome, "plan-q1", e.deps()).state).toBe(
+      "started",
+    );
+    expect(startPrepared(e.repoHome, "plan-q2", e.deps())).toMatchObject({
+      state: "queued",
+      blockedBy: "slots",
+    });
+    expect(running()).toBe(4);
+    expect(e.spawns).toHaveLength(1);
+    expect(state("plan-q2")).toBe("queued");
+  });
+
+  it("do not start a decision once the day's budget is used up by the other", () => {
+    seedRunning(1);
+    e.seed({ id: "plan-q1" });
+    const deps = e.deps({
+      readConfig: () => ({ manager: { dailyBudgetUsd: 3 } }),
+    });
+    expect(startJudge(e.repoHome, "plan-q1", deps)).toEqual({
+      kind: "blocked",
+      blockedBy: "budget",
+    });
+    expect(state("plan-q1")).toBe("queued");
     expect(e.spawns).toHaveLength(0);
   });
 });
