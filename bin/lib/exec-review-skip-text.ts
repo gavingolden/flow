@@ -43,6 +43,8 @@ export const NEW_REFUSAL_TEXT: Record<
     "the decision packet could not be built (the review prompt or the pipeline's worktree is missing), so nothing was started",
   "pause-changed":
     "the plan or the questions changed, or the pipeline moved on, while this judgment waited its turn, so it was dropped without a call and the next decision judges the current version",
+  "prepare-interrupted":
+    "the preparation of this judgment was interrupted before it finished, so it was dropped; nothing was judged or spent, and the next decision starts a fresh one",
   "repo-name":
     "the pipeline's repository name cannot be used as a manager folder name, so nothing was started",
 };

@@ -6,7 +6,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { listDecisions, type PauseKey } from "./decision-store";
+import { decisionOrder, listDecisions, type PauseKey } from "./decision-store";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
 import { readManagerConfig } from "./manager-config";
@@ -61,16 +61,30 @@ export function firstSight(
   return entry;
 }
 
-/** True when today's spend plus the reservation for every other running or queued judgment reaches the daily budget. */
+/**
+ * True when today's spend plus the reservation reaches the daily budget. With
+ * no `forId` (a decision that does not exist yet) every running and queued
+ * judgment is reserved. For an existing decision only the other running ones
+ * and the queued ones ahead of it in line are, so the one first in line can
+ * always start when there is room for one call.
+ */
 export function budgetReached(
   home: string,
   deps: ExecReviewDeps,
-  exceptId?: string,
+  forId?: string,
 ): boolean {
   const cfg = readManagerConfig(deps.readConfig);
-  const reserved = listDecisions(home).filter(
-    (d) => d.id !== exceptId && (d.state === "running" || d.state === "queued"),
-  ).length;
+  const all = listDecisions(home);
+  const me = forId === undefined ? undefined : all.find((d) => d.id === forId);
+  const reserved = all.filter((d) => {
+    if (forId === undefined)
+      return d.state === "running" || d.state === "queued";
+    if (d.id === forId) return false;
+    if (d.state === "running") return true;
+    return (
+      d.state === "queued" && (me === undefined || decisionOrder(d, me) < 0)
+    );
+  }).length;
   return (
     dailySpendUsd(deps.now(), home) + reservedSpendUsd(reserved) >=
     cfg.dailyBudgetUsd

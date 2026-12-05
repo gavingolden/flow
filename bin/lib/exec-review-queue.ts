@@ -7,6 +7,7 @@
 import * as path from "node:path";
 import {
   decisionDir,
+  decisionOrder,
   listDecisions,
   readDecisionMeta,
   transitionDecision,
@@ -25,9 +26,6 @@ const STALE_GRACE_SEC = 60;
 // A live pid past this many limits is not our judge (the pid was reused, as after a reboot) or a hung one.
 const LIVE_PID_LIMITS = 3;
 
-const before = (a: DecisionMeta, b: DecisionMeta) =>
-  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
-
 export function canStart(
   meta: DecisionMeta,
   all: DecisionMeta[],
@@ -37,7 +35,7 @@ export function canStart(
     const ahead =
       d.state === "running" ||
       d.state === "landed" ||
-      (d.state === "queued" && before(d, meta) < 0);
+      (d.state === "queued" && decisionOrder(d, meta) < 0);
     return ahead && sharesFile(overlap(meta.taskPaths, d.taskPaths));
   });
   if (blocker) return { ok: false, blockedBy: blocker.id };

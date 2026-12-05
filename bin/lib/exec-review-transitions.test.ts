@@ -13,6 +13,7 @@ import {
   startQueued,
 } from "./exec-review-finish";
 import { runJudge, startJudge } from "./exec-review-judge";
+import { taskPaths } from "./exec-review-overlap";
 import { prepareDecision } from "./exec-review-plan";
 import {
   goodVerdict,
@@ -259,12 +260,56 @@ describe("the daily budget and the queue", () => {
   });
 
   it("counts queued decisions as reserved when a new one asks", () => {
-    e.seed({ id: "plan-q", slug: "other", state: "queued" });
+    e.addPipeline("other", {}, planWith(["src/shared.ts"]));
+    const files = taskPaths(planWith(["src/shared.ts"]));
+    e.seed({
+      id: "plan-r",
+      slug: "other",
+      state: "running",
+      pid: 100,
+      taskPaths: files,
+    });
+    e.alive.add(100);
+    e.seed({ id: "plan-q", slug: "other", state: "queued", taskPaths: files });
     const r = prepareDecision(
       { slug: "feat", kind: "plan", watch: false },
-      e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 3 } }) }),
+      e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 5 } }) }),
     );
+    expect(state("plan-q")).toBe("queued");
     expect(r).toMatchObject({ state: "refused", failed: "budget-reached" });
+  });
+
+  describe("with room for exactly one more call", () => {
+    const room = { manager: { dailyBudgetUsd: 3 } };
+    const seedTwo = () => {
+      e.addPipeline("other", {}, planWith(["src/other.ts"]));
+      e.seed({ id: "plan-a" });
+      e.seed({ id: "plan-b", slug: "other" });
+    };
+
+    it("starts the earlier queued decision and holds the later one for it", () => {
+      seedTwo();
+      const deps = e.deps({ readConfig: () => room });
+      expect(startJudge(e.repoHome, "plan-a", deps).kind).toBe("started");
+      expect(startJudge(e.repoHome, "plan-b", deps)).toEqual({
+        kind: "blocked",
+        blockedBy: "budget",
+      });
+      expect(state("plan-b")).toBe("queued");
+      expect(e.spawns).toHaveLength(1);
+    });
+
+    it("still starts exactly one when the later one asks first", () => {
+      seedTwo();
+      const deps = e.deps({ readConfig: () => room });
+      expect(startJudge(e.repoHome, "plan-b", deps)).toEqual({
+        kind: "blocked",
+        blockedBy: "budget",
+      });
+      expect(startJudge(e.repoHome, "plan-a", deps).kind).toBe("started");
+      expect(e.spawns).toHaveLength(1);
+      expect(state("plan-a")).toBe("running");
+    });
   });
 
   it("starts a queued decision when the budget has room", () => {

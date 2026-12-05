@@ -195,6 +195,11 @@ export function updateDecisionMeta(
   return transitionDecision(home, id, null, patch);
 }
 
+/** The one line-up order for decisions: oldest first, ties by id. */
+export function decisionOrder(a: DecisionMeta, b: DecisionMeta): number {
+  return a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+}
+
 export function listDecisions(home: string): DecisionMeta[] {
   let names: string[];
   try {
@@ -208,8 +213,5 @@ export function listDecisions(home: string): DecisionMeta[] {
     const meta = readDecisionMeta(home, name);
     if (meta !== null) out.push(meta);
   }
-  return out.sort(
-    (a, b) =>
-      a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-  );
+  return out.sort(decisionOrder);
 }

@@ -14,7 +14,8 @@ export type RefusalId =
   | "charter"
   | "repo-name"
   | "packet-unavailable"
-  | "pause-changed";
+  | "pause-changed"
+  | "prepare-interrupted";
 
 export type FinishResult = {
   decisionId: string;

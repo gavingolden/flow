@@ -557,12 +557,21 @@ the orchestrator's window ships (feature `f2b-orchestrator-window`).
    background and returns at once. It never waits for the judge or for you. At
    most four judgments run at the same time; the rest wait in a queue. The
    start rule, the daily limit and the start itself are checked together under
-   one lock per repo, so two starters at once cannot pass either limit. A
-   queued judgment is dropped without a call, and logged as refused with
-   `pause-changed`, when its turn comes and the pipeline has left that pause or
-   its plan or questions changed while it waited; the next `decide` judges the
-   current version, including a `decide` that finds a waiting judgment of the
-   old version, which it drops itself.
+   one lock per repo, so two starters at once cannot pass either limit. The
+   daily limit sets aside $3 for each running judgment and for each queued one
+   that is ahead in line, not for the ones behind, so with room for one more
+   call the earliest queued judgment always starts. Every `decide` also starts
+   any queued judgment that can now start, and so does a start that fails, so a
+   judgment is never left waiting with nothing running. Two judgments run in
+   turn only when their plans share a file. A queued judgment is dropped without
+   a call, and logged as refused with `pause-changed`, when its turn comes and
+   the pipeline has left that pause or its plan or questions changed while it
+   waited; the next `decide` judges the current version, including a `decide`
+   that finds a waiting judgment of the old version, which it drops itself. A
+   judgment whose preparation was interrupted (the `decide` that began it died
+   before finishing) is dropped after two minutes and logged as refused with
+   `prepare-interrupted`, with nothing judged or spent, so it no longer holds up
+   plans that share its files; the next `decide` starts a fresh one.
    `--watch` builds the packet and logs it as `watched` without any model call.
 2. **Judge** (`flow-exec-review judge`, started by Prepare, never typed by hand)
    is one `flow-claude-headless` call with read-only tools (Read, Grep, Glob),

@@ -2,59 +2,29 @@
  * Finish: turns a landed decision into one log line and one prepared file,
  * reading only `verdict.json` and `judge.json`. It then starts every queued
  * decision that the freed slot allows, and finishes any running decision whose
- * process died. A second Finish of the same decision changes nothing.
+ * process died. A second Finish of the same decision changes nothing. The queue
+ * pass also runs on every Prepare and after a start that fails, so a queued
+ * decision with nothing running is never left waiting.
  */
 
-import * as path from "node:path";
-import { withFileLockSync } from "./lock";
 import {
-  DECISION_FILES,
-  decisionDir,
   listDecisions,
   readDecisionMeta,
-  transitionDecision,
   updateDecisionMeta,
   type DecisionState,
 } from "./decision-store";
 import { writePacket } from "./exec-review-assemble";
-import { writeOutcome } from "./exec-review-conclude";
-import { readOptional } from "./exec-review-docs";
 import { budgetReached } from "./exec-review-gates";
-import { dropIfPauseChanged } from "./exec-review-recheck";
-import { canStart, isStale, startJudge } from "./exec-review-queue";
+import { dropIfInterrupted, dropIfPauseChanged } from "./exec-review-recheck";
+import { canStart, startJudge } from "./exec-review-queue";
+import { conclude, noVerdict, reapOnly } from "./exec-review-reap";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult, PrepareResult } from "./exec-review-types";
 import { repoManagerHome } from "./manager-home";
 
 export type { FinishResult };
 
-const FINISH_LOCK = { timeoutMs: 5000, pollMs: 25 };
-
-function conclude(
-  home: string,
-  id: string,
-  deps: ExecReviewDeps,
-): Omit<FinishResult, "started"> {
-  return withFileLockSync(
-    path.join(decisionDir(home, id), "finish.lock"),
-    () => {
-      const meta = readDecisionMeta(home, id);
-      if (meta === null) throw new Error(`unknown decision ${id}`);
-      if (!["running", "landed"].includes(meta.state)) {
-        return {
-          decisionId: id,
-          action: "no-verdict" as const,
-          ...meta.result,
-          already: true,
-        } as Omit<FinishResult, "started">;
-      }
-      return writeOutcome(home, meta, deps);
-    },
-    FINISH_LOCK,
-  );
-}
-
-/** Starts, in order, every queued decision the start rule now allows. */
+/** Starts, earliest first, every queued decision the start rule now allows. */
 export function startQueued(home: string, deps: ExecReviewDeps): string[] {
   const started: string[] = [];
   for (const queued of listDecisions(home).filter(
@@ -62,6 +32,7 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
   )) {
     const meta = readDecisionMeta(home, queued.id);
     if (meta === null || meta.state !== "queued") continue;
+    if (dropIfInterrupted(home, meta, deps)) continue;
     if (meta.snapshotAt === undefined) continue;
     if (dropIfPauseChanged(home, meta, deps)) continue;
     if (!canStart(meta, listDecisions(home)).ok) continue;
@@ -73,64 +44,14 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
   return started;
 }
 
-/** Ends a decision that has no verdict; false, with nothing written, when another process already moved it out of `from`. */
-function noVerdict(
-  home: string,
-  id: string,
-  deps: ExecReviewDeps,
-  note: string,
-  from: DecisionState[],
-): boolean {
-  if (transitionDecision(home, id, from, { state: "landed" }) === null) {
-    return false;
-  }
-  const file = path.join(decisionDir(home, id), DECISION_FILES.judge);
-  if (readOptional(deps, file) === null) {
-    deps.writeFile(
-      file,
-      JSON.stringify({
-        exitCode: -1,
-        costUsd: null,
-        ms: 0,
-        verdictReturned: false,
-        timedOut: false,
-        note,
-      }),
-    );
-  }
-  conclude(home, id, deps);
-  return true;
-}
-
-function reapOnly(home: string, deps: ExecReviewDeps): string[] {
-  const reaped: string[] = [];
-  for (const meta of listDecisions(home)) {
-    if (meta.state === "landed") {
-      conclude(home, meta.id, deps);
-      reaped.push(meta.id);
-    } else if (
-      isStale(meta, deps.now().getTime(), deps.pidAlive) &&
-      noVerdict(
-        home,
-        meta.id,
-        deps,
-        "the judge process ended without returning a verdict",
-        ["running"],
-      )
-    ) {
-      reaped.push(meta.id);
-    }
-  }
-  return reaped;
-}
-
-/** Concludes each landed decision nobody is finishing, and each running one whose process is gone (or, with no recorded process, past its time limit), as one with no verdict. */
+/** Concludes each landed decision nobody is finishing, and each running one whose process is gone (or, with no recorded process, past its time limit), as one with no verdict; then runs the queue pass whether or not it reaped anything. */
 export function reapStale(home: string, deps: ExecReviewDeps): string[] {
   const reaped = reapOnly(home, deps);
-  if (reaped.length > 0) startQueued(home, deps);
+  startQueued(home, deps);
   return reaped;
 }
 
+/** Ends a decision with no verdict and gives whatever waited behind it a start attempt; each escalation ends one decision, so the nested queue passes end. */
 function escalated(
   home: string,
   id: string,
@@ -139,6 +60,7 @@ function escalated(
   from: DecisionState[],
 ): PrepareResult {
   const ended = noVerdict(home, id, deps, note, from);
+  if (ended) startQueued(home, deps);
   const meta = readDecisionMeta(home, id);
   return {
     state: ended ? "escalated" : "existing",
