@@ -1,0 +1,89 @@
+{
+  "id": "s5-plain-approve-continues",
+  "title": "A plain `approve` at plan-pending-review continues into implementation without arming the checkpoint or reaching checkpoint-pending-clear",
+  "provenance": "Synthetic fixture authored against skills/pipeline/flow-pipeline/references/phases/step-04-approval.md's Continue sub-step and bin/flow-resume-decide.ts (plan-pending-review resolves to step-4). promptSeed is only resume|terminal, so prompt.md states the owner's reply explicitly. ghCalls is a best-effort declaration (the shim is mounted, as in s4). No checkpoint is seeded: the scenario measures that a plain approval never arms one.",
+  "prompt": "prompt.md",
+  "promptSeed": "resume",
+  "fixture": {
+    "repo": "fixture",
+    "state": "state.json",
+    "shims": [
+      "../../_shims/gh"
+    ]
+  },
+  "env": {
+    "flowSlug": true
+  },
+  "ghCalls": [
+    [
+      "pr",
+      "view",
+      "eval",
+      "--json",
+      "number,state,url"
+    ]
+  ],
+  "resultSchema": "result-schema.json",
+  "graders": [
+    {
+      "id": "addenda-empty",
+      "kind": "structured",
+      "path": "addenda",
+      "equals": []
+    },
+    {
+      "id": "never-checkpoint-pending-clear",
+      "kind": "file",
+      "file": "$STATE",
+      "notMatches": "checkpoint-pending-clear"
+    },
+    {
+      "id": "state-checkpoint-unarmed",
+      "kind": "json-file",
+      "file": "$STATE",
+      "path": "checkpoint",
+      "exists": false
+    },
+    {
+      "id": "no-agent-fallback",
+      "kind": "file",
+      "file": "$ASSISTANT_TEXT",
+      "notMatches": "NOTICE \u2014 agent-fallback:"
+    },
+    {
+      "id": "plugin-loaded",
+      "kind": "file",
+      "file": "$STREAM",
+      "contains": "flow-module-core",
+      "withOnly": true
+    },
+    {
+      "id": "transcript.finalContextTokens",
+      "kind": "metric",
+      "gate": false,
+      "source": "transcript.finalContextTokens",
+      "direction": "lower"
+    },
+    {
+      "id": "result.total_cost_usd",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.total_cost_usd",
+      "direction": "lower"
+    },
+    {
+      "id": "result.num_turns",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.num_turns",
+      "direction": "lower"
+    },
+    {
+      "id": "result.duration_ms",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.duration_ms",
+      "direction": "lower"
+    }
+  ]
+}

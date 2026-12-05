@@ -6859,6 +6859,37 @@ describe("gate-hardening structural anchors (gated verdict is terminal)", () => 
     ).toBe(true);
   });
 
+  it("flow-pipeline SKILL.md step 4 continues into step 5 on a plain approval and keeps the opt-in clear path", () => {
+    const start = content.indexOf("### Continue sub-step");
+    const end = content.indexOf("### Auto-checkpoint sub-step");
+    expect(
+      start !== -1 && end > start,
+      "step 4 must carry a `### Continue sub-step` BEFORE `### Auto-checkpoint " +
+        "sub-step` (and before the executive section, whose own lint slices to EOF).",
+    ).toBe(true);
+    // Scoped to the continue sub-step: the same phrases already live in the
+    // executive-review section, so a whole-file match would pass vacuously.
+    const section = content.slice(start, end);
+    expect(section).toMatch(/do NOT arm the pending marker/i);
+    expect(section).toMatch(/NOT write `checkpoint-pending-clear`/);
+    expect(section).toContain("step 5 in this same turn");
+    const affirmative = content.slice(
+      content.indexOf("- **Affirmative** ("),
+      content.indexOf("- **Affirmative, asking for a fresh context**"),
+    );
+    expect(
+      affirmative,
+      "the plain Affirmative bullet must point at the continue sub-step.",
+    ).toContain("continue sub-step below");
+    const fresh = content.slice(
+      content.indexOf("- **Affirmative, asking for a fresh context**"),
+      content.indexOf("- **`accept`**"),
+    );
+    expect(fresh).toContain("auto-checkpoint sub-step below");
+    expect(fresh).toContain("`continue`");
+    expect(fresh).toContain("`/clear`");
+  });
+
   it("flow-pipeline SKILL.md step 3 arms the plan-review clear point (auto-checkpoint at plan-pending-review)", () => {
     expect(
       content.includes("**Plan-review clear point (auto-checkpoint arm).**"),
