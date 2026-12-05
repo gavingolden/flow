@@ -24,6 +24,13 @@ import {
   verdictLines,
 } from "./checkpoint-history-markdown";
 import type { HistoryEvent } from "./checkpoint-history";
+import {
+  activeSection,
+  activeSectionWithin,
+  boundNotes,
+  omittedNotesLine,
+  type ActiveItem,
+} from "./checkpoint-history-bound";
 import type { EpicStatusFile } from "./epic-status-schema";
 import type { EpicRunState } from "./epic-run-state";
 import {
@@ -78,12 +85,16 @@ export type HistoryInputs = {
     cache: EpicRunState | null;
   } | null;
   historyPath: string;
+  /** Print every note body in full (default: only the newest few). */
+  allNotes?: boolean;
 };
 
 export type HistoryDoc = {
   text: string;
   /** The `## Active instructions` section, heading included. */
   active: string;
+  /** The same list item by item, standing first, so the brief cuts whole one-time items. */
+  activeItems: ActiveItem[];
   /** Header facts: kind, phase, PR, goal, and the resume line. */
   status: string;
   activeLine: number;
@@ -269,24 +280,34 @@ function notesBody(
     return s === "revoked" ? `revoked by note at ${r.revokedBy}` : s;
   };
   const bodyOf = (note: DecisionNote): string => noteBody(i, note.sha) ?? "";
-  return [...notes]
-    .reverse()
-    .map((note) => {
-      const head = `#### ${note.at} — site ${note.site}, phase ${note.phase}${note === unloggedLive ? " (live, not yet logged)" : ""}`;
-      const items = note.items.map((item, idx) => {
-        const c: ClassifiedItem = { note, item };
-        const id =
-          [...active, ...record].find((x) => x.note === note && x.item === item)
-            ?.id ?? "";
-        return `- [${itemLabel({ ...c, id })}] ${statusOf(note, idx)}`;
-      });
-      const body = bodyOf(note);
-      const fence = "`".repeat(
-        Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1)),
-      );
-      return [head, fence, body, fence, ...items].join("\n");
-    })
-    .join("\n\n");
+  const headOf = (note: DecisionNote): string =>
+    `#### ${note.at} — site ${note.site}, phase ${note.phase}${note === unloggedLive ? " (live, not yet logged)" : ""}`;
+  const itemLines = (note: DecisionNote): string[] =>
+    note.items.map((item, idx) => {
+      const c: ClassifiedItem = { note, item };
+      const id =
+        [...active, ...record].find((x) => x.note === note && x.item === item)
+          ?.id ?? "";
+      return `- [${itemLabel({ ...c, id })}] ${statusOf(note, idx)}`;
+    });
+  const { full, headed } = boundNotes(
+    [...notes].reverse(),
+    i.allNotes ?? false,
+  );
+  const blocks = full.map((note) => {
+    const body = bodyOf(note);
+    const fence = "`".repeat(
+      Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1)),
+    );
+    return [headOf(note), fence, body, fence, ...itemLines(note)].join("\n");
+  });
+  for (const note of headed) {
+    blocks.push([headOf(note), ...itemLines(note)].join("\n"));
+  }
+  if (headed.length > 0) {
+    blocks.push(omittedNotesLine(i.state.slug, headed.length));
+  }
+  return blocks.join("\n\n");
 }
 
 export function renderHistory(i: HistoryInputs): HistoryDoc {
@@ -324,16 +345,20 @@ export function renderHistory(i: HistoryInputs): HistoryDoc {
   }
   const status = statusLines.join("\n");
 
+  const activeItems: ActiveItem[] = [...active]
+    .sort(
+      (a, b) =>
+        Number(b.item.tag === "standing") - Number(a.item.tag === "standing"),
+    )
+    .map((c) => ({
+      standing: c.item.tag === "standing",
+      text: `- [${itemLabel(c)}] ${indentText(c.item.text)} (phase ${c.note.phase}, ${c.note.at})`,
+    }));
   const activeBody =
-    active.length === 0
+    activeItems.length === 0
       ? "none"
-      : active
-          .map(
-            (c) =>
-              `- [${itemLabel(c)}] ${indentText(c.item.text)} (phase ${c.note.phase}, ${c.note.at})`,
-          )
-          .join("\n");
-  const activeText = `## Active instructions\n\n${activeBody}`;
+      : activeItems.map((c) => c.text).join("\n");
+  const activeText = activeSection(activeItems);
 
   const decidedLines = [
     labelled("Key decisions", sectionLines(i.prDoc, "Key decisions")),
@@ -450,22 +475,11 @@ export function renderHistory(i: HistoryInputs): HistoryDoc {
   return {
     text: `${lines.join("\n").trimEnd()}\n`,
     active: activeText,
+    activeItems,
     status,
     activeLine,
     sections,
   };
-}
-
-function cutLines(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const kept: string[] = [];
-  let used = 0;
-  for (const line of text.split("\n")) {
-    if (used + line.length + 1 > max) break;
-    kept.push(line);
-    used += line.length + 1;
-  }
-  return kept.join("\n");
 }
 
 export function renderBrief(
@@ -500,7 +514,7 @@ export function renderBrief(
       0,
       maxChars - fixed([...head, ""], "").length - reserve,
     );
-    active = cutLines(active, room);
+    active = activeSectionWithin(doc.activeItems, room);
     marker = `[continued: Active instructions cut — Read ${historyPath} offset ${doc.activeLine}]`;
   }
   const parts = [...head, active];
@@ -527,7 +541,8 @@ export function renderBrief(
     }
   }
   let out = fixed(parts, marker);
-  while (out.length > maxChars && parts.length > 2) {
+  // parts[2] is the active section: never pop it, the hard slice below trims it instead.
+  while (out.length > maxChars && parts.length > 3) {
     parts.pop();
     out = fixed(parts, marker);
   }

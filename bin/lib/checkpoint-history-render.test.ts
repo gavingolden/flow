@@ -7,6 +7,7 @@ import {
   type HistoryInputs,
 } from "./checkpoint-history-render";
 import type { HistoryEvent } from "./checkpoint-history";
+import { restatedRecord } from "./__fixtures__/standing-restated-record";
 import type { PipelineState } from "./state";
 
 const HIST = "/home/u/.flow/state/checkpoints/demo/history.md";
@@ -113,6 +114,7 @@ describe("renderHistory", () => {
         state: state({ phaseLog: log }),
         events,
         requestText: request,
+        allNotes: true,
       }),
     );
     // Assert
@@ -121,6 +123,59 @@ describe("renderHistory", () => {
     for (let i = 0; i < 30; i++) expect(doc.text).toContain(`note body ${i}`);
     for (let i = 0; i < 20; i++)
       expect(doc.text).toContain(`journal body ${i}`);
+  });
+
+  it("should print the three newest note bodies in full and only headings for older ones", () => {
+    // Arrange
+    const events = Array.from({ length: 6 }, (_, i) =>
+      noteEvent(i + 1, `- [one-time] note body ${i + 1}`),
+    );
+    // Act
+    const doc = renderHistory(inputs({ events }));
+    const notes = doc.sections.find((s) => s.key === "notes")!.body;
+    // Assert
+    for (const n of [4, 5, 6]) expect(notes).toContain(`note body ${n}`);
+    for (const n of [1, 2, 3]) expect(notes).not.toContain(`note body ${n}`);
+    expect(notes.match(/^#### /gm)).toHaveLength(6);
+    expect(notes).toContain(
+      "3 older note bodies omitted — run `flow-checkpoint demo --history --all` to include them",
+    );
+    expect(notes).toMatch(/\[one-time\] (retired|superseded)/);
+  });
+
+  it("should print every note body and no pointer when allNotes is set", () => {
+    const events = Array.from({ length: 6 }, (_, i) =>
+      noteEvent(i + 1, `- [one-time] note body ${i + 1}`),
+    );
+    const doc = renderHistory(inputs({ events, allNotes: true }));
+    const notes = doc.sections.find((s) => s.key === "notes")!.body;
+    for (let n = 1; n <= 6; n++) expect(notes).toContain(`note body ${n}`);
+    expect(notes).not.toContain("older note bodies omitted");
+  });
+
+  it("should list standing instructions before one-time ones and leave the set unchanged by the bound", () => {
+    // Arrange
+    const body =
+      "- [one-time] approve\n- [standing] rule a\n- [standing] rule b";
+    const live = { sha: "sha1", body };
+    const events = [noteEvent(1, body)];
+    // Act
+    const doc = renderHistory(
+      inputs({ events, liveNote: live, liveNoteUsable: true }),
+    );
+    const bounded = renderHistory(
+      inputs({ events: restatedRecord(), allNotes: false }),
+    );
+    const everything = renderHistory(
+      inputs({ events: restatedRecord(), allNotes: true }),
+    );
+    // Assert
+    expect(doc.activeItems.map((c) => c.standing)).toEqual([true, true, false]);
+    expect(doc.active.indexOf("rule a")).toBeLessThan(
+      doc.active.indexOf("approve"),
+    );
+    expect(bounded.active).toBe(everything.active);
+    expect(bounded.activeItems.filter((c) => c.standing)).toHaveLength(8);
   });
 
   it("should cover shipped, decided and deferred from the sources", () => {
@@ -329,6 +384,37 @@ describe("renderBrief", () => {
     const doc = renderHistory(inputs({ events: [noteEvent(1, body)] }));
     const brief = renderBrief(doc, HIST);
     expect(brief.length).toBeLessThanOrEqual(HOOK_CONTEXT_MAX_CHARS);
+    expect(brief).toContain("rule number 0 ");
+  });
+
+  it("should keep every standing item and cut only whole one-time items from an oversized brief", () => {
+    // Arrange
+    const standing = Array.from(
+      { length: 20 },
+      (_, i) => `- [standing] keep rule ${i} ${"y".repeat(40)}`,
+    );
+    const oneTime = Array.from(
+      { length: 40 },
+      (_, i) => `- [one-time] once ${i}\n  continued ${"z".repeat(300)}`,
+    );
+    const body = [...oneTime, ...standing].join("\n");
+    const events = [noteEvent(1, body)];
+    const doc = renderHistory(
+      inputs({
+        events,
+        liveNote: { sha: "sha1", body },
+        liveNoteUsable: true,
+      }),
+    );
+    // Act
+    const brief = renderBrief(doc, HIST);
+    // Assert
+    expect(brief.length).toBeLessThanOrEqual(HOOK_CONTEXT_MAX_CHARS);
+    for (let i = 0; i < 20; i++) expect(brief).toContain(`keep rule ${i} `);
+    const keptOnce = [...brief.matchAll(/\[one-time\] once (\d+)/g)];
+    expect(keptOnce.length).toBeGreaterThan(0);
+    expect(keptOnce.length).toBeLessThan(40);
+    expect(brief.match(/continued z{300}/g)).toHaveLength(keptOnce.length);
     expect(brief).toContain(`offset ${doc.activeLine}]`);
   });
 
