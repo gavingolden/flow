@@ -10,7 +10,10 @@
  * and temp worktrees — nothing under the real ~/.flow is read or written
  * except the optional model config.
  *
- *   FLOW_LIVE_EXEC_REVIEW=1 npx vitest run bin/flow-exec-review.live.test.ts
+ *   FLOW_LIVE_EXEC_REVIEW=1 npx vitest run --silent=false bin/flow-exec-review.live.test.ts
+ *
+ * `--silent=false` prints each call's packet size, cost and time; without it
+ * vitest hides a passing test's output.
  *
  * Runs under Node, not `bunx --bun`: Bun's os.homedir() ignores the suite's
  * sandboxed HOME, which trips the HOME-sandbox guard in vitest.setup.ts. So
