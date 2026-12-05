@@ -42,6 +42,8 @@ export type LoadOpts = {
   epicsDir?: string;
   kind?: PipelineKind;
   resolveKind?: () => PipelineKind | null;
+  /** Render every note body in full instead of only the newest few. */
+  allNotes?: boolean;
 };
 
 function readText(file: string): string | null {
@@ -151,6 +153,7 @@ function loadInputs(
     prDoc,
     epic,
     historyPath,
+    allNotes: opts.allNotes ?? false,
   };
 }
 

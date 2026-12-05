@@ -93,9 +93,10 @@ Usage:
                                         show the resolved launch-time behaviour defaults
                                         (effort/autoMerge/waitForCopilot/forceResearch/interviewMode)
                                         and where each resolved from
-  flow ls [--cost [--detail]] [--all-repos] [--all|-a]
+  flow ls [--cost [--detail]] [--all-repos] [--all|-a] [--waits [--since <YYYY-MM-DD>]]
                                         list this repo's pipelines (--all-repos/--all/-a for
-                                        every repo; cost adds $ column)
+                                        every repo; cost adds $ column; --waits reports time
+                                        spent waiting in each pause)
   flow attach [<name>]                  attach to a pipeline window — single window only  (alias: a)
   flow done <name> [<name> ...]         close one or more pipeline windows
   flow done --merged                    close every merged or cancelled window
@@ -353,14 +354,22 @@ git repo, the default listing fails OPEN — this differs from
 'flow epic ls', which fails closed (empty) outside a repo — and shows
 every pipeline with a printed note.
 
+After the table, 'Waiting on you' lists the pipelines paused for your answer
+(longest first) and 'Watchers' lists the manager waiter and epic sequencers
+you started, saying 'stopped' when a watcher's process is gone.
+
 Usage:
-  flow ls [--cost [--detail]] [--all-repos] [--all|-a]
+  flow ls [--cost [--detail]] [--all-repos] [--all|-a] [--waits [--since <YYYY-MM-DD>]]
 
 Options:
   --cost                add a $ column summing supervisor-session cost
   --detail              break the cost down by model (requires --cost)
   --all-repos           include every repository's pipelines, not just this one
   --all, -a             drop every default filter (today that is the repo filter)
+  --waits               print the median time pipelines spent waiting on you, by pause
+                        (e.g. plan approval, interviews, clarifications, gated PRs, a
+                        requested checkpoint clear) instead of the table; a pause that ended in a cancel counts too
+  --since <YYYY-MM-DD>  only pauses that ended on or after this date (requires --waits)
 
 Annotations (shown after the pipeline name):
   (done)          finished — close it with 'flow done <name>'

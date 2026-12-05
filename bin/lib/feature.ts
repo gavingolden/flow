@@ -404,6 +404,8 @@ export type FeatureOptions = {
   overlaysDir?: string;
   /** Canonical flow checkout for the flow-self predicate (test seam). */
   flowCanonicalRoot?: string;
+  /** Environment whose `FLOW_NOTIFY` is forwarded into the tmux window (test seam). Defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv;
 };
 
 export function runNew(
@@ -1220,6 +1222,7 @@ function runFresh(
       sessionModel,
       overlay ? () => overlay.roots : options.pluginRootsScan,
       overlay?.addDir,
+      options.env,
     );
 
   // Persist-then-verify-then-delete-on-failure: write state(phase=starting)
@@ -1596,6 +1599,7 @@ function runResume(
       state.model,
       overlay ? () => overlay.roots : options.pluginRootsScan,
       overlay?.addDir,
+      options.env,
     );
   // Verify the relaunched process stays up AND consumes the resume seed, same as
   // the fresh path — a bare respawn/create exit code only proves tmux forked the
@@ -1890,6 +1894,7 @@ function launchArgv(
   model?: ModelAlias,
   pluginRootsScan: () => string[] = scanPluginRoots,
   overlayDir?: string,
+  env: NodeJS.ProcessEnv = process.env,
 ): string[] {
   // Extracted once so the --plugin-dir entries below (via claudeArgv) and
   // the PATH= env-prefix entry cannot disagree about which roots are live.
@@ -1917,11 +1922,17 @@ function launchArgv(
   //
   // `--model` precedes `--effort` (both before `--settings`) in a deterministic
   // order so the argv assertions stay stable. Each is omitted when unset.
+  // `FLOW_NOTIFY` is forwarded because a tmux window inherits the tmux
+  // server's environment, not the launching shell's; without it the pipeline's
+  // own phase writes could never see the owner's opt-in.
   const nextPath = withPluginPath(pluginPath, process.env.PATH ?? "");
   return [
     "env",
     "FLOW_PIPELINE=1",
     `FLOW_SLUG=${slug}`,
+    ...(env.FLOW_NOTIFY !== undefined
+      ? [`FLOW_NOTIFY=${env.FLOW_NOTIFY}`]
+      : []),
     ...(nextPath !== undefined ? [`PATH=${nextPath}`] : []),
     ...claudeArgv(
       slug,
@@ -2294,6 +2305,7 @@ function buildLaunchCommand(
   model?: ModelAlias,
   pluginRootsScan?: () => string[],
   overlayDir?: string,
+  env?: NodeJS.ProcessEnv,
 ): string[] {
   warnOnPersonalAskEntry(process.env, os.homedir());
   try {
@@ -2314,6 +2326,7 @@ function buildLaunchCommand(
     model,
     pluginRootsScan,
     overlayDir,
+    env,
   );
 }
 

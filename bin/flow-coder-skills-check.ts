@@ -12,7 +12,11 @@
  * `skills_read_late` and names why in `evidenceSkip`.
  *
  * Usage:
- *   flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--plan <path|none>] [--transcript <path>]...
+ *   flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--plan <path|none|auto>] [--transcript <path>]...
+ *
+ * `--plan auto` reads `<worktree>/.flow-tmp/plan.md` (worktree derived from
+ * `--edit-set-file`) and behaves as `none`, with a stderr note, when plan.md
+ * is absent, the edit-set is inline, or it is not under `.flow-tmp`.
  *
  * Prints one JSON line (a `SkillsCheck`) on stdout and exits 0. The wrapper
  * sends at most one continuation when `needsContinuation` is true; step 5 of
@@ -141,7 +145,7 @@ export type SkillsCheck = {
 };
 
 const USAGE =
-  "usage: flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--plan <path|none>] [--transcript <path>]...";
+  "usage: flow-coder-skills-check --artifact <path> (--edit-set-file <path> | --edit-set <json>) [--plan <path|none|auto>] [--transcript <path>]...";
 
 function strings(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -370,6 +374,10 @@ function parseArgs(argv: string[]): Args | string {
       return `unknown argument '${flag}'`;
     }
     if (value === undefined) return `${flag} needs a value`;
+    if (value.trim() === "")
+      return flag === "--plan"
+        ? "--plan needs a non-empty value: a path, none, or auto"
+        : `${flag} needs a non-empty value`;
     i++;
     if (flag === "--plan") args.plan = value;
     else if (flag === "--transcript") args.transcripts.push(value);
@@ -392,12 +400,41 @@ function parseJson(text: string, label: string): unknown {
   }
 }
 
-function metricsDocFor(editSetFile: string | undefined): string | null {
+function worktreeOf(editSetFile: string | undefined): string | null {
   if (!editSetFile) return null;
   const dir = path.dirname(path.resolve(editSetFile));
-  if (path.basename(dir) !== ".flow-tmp") return null;
-  const doc = path.join(path.dirname(dir), ".flow", "metrics.md");
+  return path.basename(dir) === ".flow-tmp" ? path.dirname(dir) : null;
+}
+
+function metricsDocFor(editSetFile: string | undefined): string | null {
+  const wt = worktreeOf(editSetFile);
+  if (!wt) return null;
+  const doc = path.join(wt, ".flow", "metrics.md");
   return fs.existsSync(doc) ? doc : null;
+}
+
+function planPathFor(
+  plan: string,
+  editSetFile: string | undefined,
+  note: (s: string) => void,
+): string | null {
+  if (plan === "none") return null;
+  if (plan !== "auto") return plan;
+  const wt = worktreeOf(editSetFile);
+  let reason: string;
+  if (wt) {
+    const planPath = path.join(wt, ".flow-tmp", "plan.md");
+    if (fs.existsSync(planPath)) return planPath;
+    reason = `no plan at ${planPath}`;
+  } else if (!editSetFile) {
+    reason = "no --edit-set-file to locate the worktree";
+  } else {
+    reason = "edit-set is not under a .flow-tmp directory";
+  }
+  note(
+    `flow-coder-skills-check: --plan auto: ${reason}; checking as --plan none (no plan-gated guidance)`,
+  );
+  return null;
 }
 
 export function run(
@@ -437,8 +474,8 @@ export function run(
     });
     let planned: Record<string, string[]> | null = null;
     if (args.plan !== undefined) {
-      const planText =
-        args.plan === "none" ? null : fs.readFileSync(args.plan, "utf8");
+      const planPath = planPathFor(args.plan, args.editSetFile, io.stderr);
+      const planText = planPath ? fs.readFileSync(planPath, "utf8") : null;
       planned = computeGuidance({
         planText,
         files: editSet.flatMap((e) =>

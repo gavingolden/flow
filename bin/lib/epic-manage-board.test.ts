@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GuardResult } from "./epic-manage-guard";
+import { NOTIFY_PHASES, OWNER_NEEDED_PHASES } from "./owner-needed-phases";
 import {
-  NOTIFY_PHASES,
-  OWNER_NEEDED_PHASES,
   ownerNeededFor,
   renderManageBoard,
   type BoardModel,

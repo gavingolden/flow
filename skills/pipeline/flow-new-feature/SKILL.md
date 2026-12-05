@@ -615,10 +615,10 @@ writes the structured artifact at
    already ran the skills check and its one continuation), on every `/flow-coder` run — UI edit-set or not — when
    `command -v flow-coder-skills-check` succeeds, run
    `flow-coder-skills-check --artifact "$WORKTREE/.flow-tmp/coder-result.json" --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"` (`coder-edit-set.retry.json` instead when present: a stripped retry's guidance is named in the PR note, not re-read)
-   plus `--plan "$GUIDANCE_PLAN"` unless `coder-edit-set.retry.json` is present
+   plus `--plan auto` unless `coder-edit-set.retry.json` is present
    (a stripped retry's dropped guidance is already named in the PR note); on a
    non-UI edit-set only the metrics, system-design or unreadable-log clauses
-   can fire. A non-zero helper exit is a named skip line in the step-5 summary. When
+   can fire. A non-zero helper exit, or a `--plan auto:` stderr note, is a named skip line in the step-5 summary. When
    `.untrackedTitle` is non-null, run
    `flow-untracked add --source coder --title "<untrackedTitle>" --body "<untrackedBody>"`;
    any other residual `missing`/`late` path is noted in the step-5 summary

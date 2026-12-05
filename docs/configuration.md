@@ -673,6 +673,10 @@ next to its `decisions/` folders. `flow-manager-prune` does not touch that log
 or those folders yet: it rolls up only the shared `~/.flow/manager/log.jsonl`
 the sequencer writes to, and rewrites `~/.flow/manager/status.md`.
 
+## Desktop notices
+
+With `FLOW_NOTIFY=1`, a pipeline's own phase write announces each pause that waits on you once (plan approval, interview, clarification, a requested checkpoint clear, a no-change triage), with a desktop notice, even when no manager or epic sequencer is watching. It reads `FLOW_NOTIFY` from the pipeline's own environment (the same opt-in its end-of-run notices read), and `flow feature create` forwards it into the pipeline window, so a value set only for `flow manage` does not turn it on. Export it in the shell that runs `flow feature create`; `flow ls` prints a reminder when pipelines are waiting and it is off. `flow ls --waits` reports the time spent waiting in each pause.
+
 ## Global manager
 
 `flow manage ["<what to cover>"] [--scope <scope>]... [--notices|--no-notices] [--model <alias>] [--effort <level>] [--heartbeat <dur>] [--stop-when-idle]` opens one tmux window named `manager` (tmux only) running a long-lived Claude session over your pipelines; `flow manage --stop` closes it, and `flow attach manager` goes to it. It is launched from `~/.flow/manager` with `FLOW_MANAGER=1`, its model and effort resolve like the epic manager's (flag, then `models.manager` / `efforts.manager`, then opus/high), and the `/flow-manage` skill runs it. It spawns no sub-agents, never merges, never ticks a Test Step, and reaches a pipeline only through a peer message that a scope-checking hook gates.

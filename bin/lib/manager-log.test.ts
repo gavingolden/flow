@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   appendManagerLog,
+  claimManagerLogKey,
   logPath,
   readManagerLog,
   SEQUENCER_LOG_LOCK,
@@ -103,6 +104,43 @@ describe("manager-log", () => {
   it("releases the lock after each append", () => {
     appendManagerLog(entry(), { home: dir });
     expect(fs.existsSync(path.join(dir, "log.lock"))).toBe(false);
+  });
+
+  it("claims a key once per slug and reports whether it appended", () => {
+    // Arrange
+    const owner = (slug: string) => ({
+      ...entry({ kind: "owner-needed", slug }),
+      key: `${slug}:plan:1`,
+    });
+    // Act
+    const first = claimManagerLogKey("a", owner("a"), { home: dir });
+    const again = claimManagerLogKey("a", owner("a"), { home: dir });
+    const other = claimManagerLogKey("b", owner("b"), { home: dir });
+    // Assert
+    expect([first, again, other]).toEqual([true, false, true]);
+    expect(readManagerLog({ slug: "a" }, dir)).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, "log.lock"))).toBe(false);
+  });
+
+  it("treats the same key under a different slug as unclaimed", () => {
+    appendManagerLog(entry({ slug: "a", key: "k" }), { home: dir });
+    const claimed = claimManagerLogKey(
+      "b",
+      { ...entry({ slug: "b" }), key: "k" },
+      { home: dir },
+    );
+    expect(claimed).toBe(true);
+  });
+
+  it("fails fast on a live foreign lock holder when given a short lock", () => {
+    fs.writeFileSync(path.join(dir, "log.lock"), "1");
+    expect(() =>
+      claimManagerLogKey(
+        "a",
+        { ...entry({ slug: "a" }), key: "k" },
+        { home: dir, lock: SEQUENCER_LOG_LOCK },
+      ),
+    ).toThrow(/lock/);
   });
 
   it("passes unknown kinds through and skips garbage lines", () => {

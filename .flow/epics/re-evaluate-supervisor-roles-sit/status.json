@@ -3,7 +3,8 @@
   "epicId": "re-evaluate-supervisor-roles-sit",
   "features": {
     "f1-three-fixes": {
-      "status": "not-started"
+      "status": "merged",
+      "pr": 1112
     },
     "f2-orchestrator-drives": {
       "status": "merged",

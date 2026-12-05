@@ -67,6 +67,10 @@ import { resolveSlugAmbient } from "./lib/session-identity";
 import { recordEvent } from "./lib/telemetry";
 import { syncKeepAwake } from "./lib/keep-awake";
 import {
+  announceOwnerNeededEntry,
+  defaultNotify,
+} from "./lib/owner-needed-announce";
+import {
   BRANCH_MARKER_FILENAME,
   checkWorktreeBranch,
 } from "./lib/worktree-marker";
@@ -296,6 +300,13 @@ export type RunUpdateDeps = {
    * stub.
    */
   syncKeepAwake?: (state: PipelineState) => void;
+  /**
+   * Announces an owner-needed pause the pipeline just entered. Defaults to
+   * `announceOwnerNeededEntry` reading the process environment (inert unless
+   * `FLOW_NOTIFY=1`). Fires on `--phase` writes only; best-effort, a throw
+   * never alters the exit code. Tests inject a stub.
+   */
+  announce?: (prev: PipelineState, next: PipelineState) => void;
 };
 
 export function runUpdate(
@@ -458,6 +469,22 @@ export function runUpdate(
       });
     } catch {
       // swallowed — see comment above.
+    }
+  }
+
+  if (parsed.phase !== undefined) {
+    try {
+      (
+        deps.announce ??
+        ((prev, now) =>
+          void announceOwnerNeededEntry(prev, now, {
+            env: process.env,
+            notify: defaultNotify,
+            now: new Date(),
+          }))
+      )(existing, next);
+    } catch {
+      // swallowed — a missed notice never fails the phase write.
     }
   }
   return 0;

@@ -330,7 +330,12 @@ export function childArgvDigest(argv: readonly string[]): string {
     .slice(0, 16);
 }
 
-const ENV_STRIP = ["FLOW_SLUG", "TMUX_PANE", "CLAUDECODE"] as const;
+const ENV_STRIP = [
+  "FLOW_SLUG",
+  "TMUX_PANE",
+  "CLAUDECODE",
+  "FLOW_NOTIFY",
+] as const;
 
 export function buildChildEnv(
   scenario: ResolvedScenario,

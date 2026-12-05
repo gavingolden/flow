@@ -171,12 +171,12 @@ Stay in-process for skills; shell out for scripts; never delegate.
 > fires and a fresh `flow-ci-check` call reaches `decided`, the
 > supervisor writes `phase: ci-wait-pending` and ends the turn cleanly
 > rather than hand-rolling a discouraged manual poll loop (see step 7
-> for the yield-and-resume contract); and (6) step 4's auto-checkpoint
-> at the approval →
-> implement hand-off (state writes `phase: checkpoint-pending-clear`),
-> where the supervisor flushes conversational state to the state-dir
-> checkpoint, nudges "safe to `/clear`", and yields so the user can reset
-> context before the token-heavy phases (see step 4 for the
+> for the yield-and-resume contract); and (6) step 4's opt-in
+> auto-checkpoint when an approval asks for a fresh context (state writes
+> `phase: checkpoint-pending-clear`), where the supervisor flushes
+> conversational state to the state-dir checkpoint, nudges "safe to
+> `/clear`", and yields (a plain approval continues into step 5; see step
+> 4 for the
 > auto-checkpoint sub-step); (7) the intent interview (adaptive)'s
 > two chat pauses — step 1 (state writes `phase:
 > triage-pending-interview`) and step 3's post-discovery question gate

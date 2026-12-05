@@ -896,6 +896,29 @@ describe("runUpdate", () => {
     expect(synced.map((s) => s.phase)).toEqual(["implementing"]);
   });
 
+  it("announces the entered phase on --phase only, with the prior and written state", () => {
+    seed("csv-export");
+    const seen: Array<[string, string]> = [];
+    const announce = (prev: PipelineState, next: PipelineState) =>
+      void seen.push([prev.phase, next.phase]);
+    runUpdate(["csv-export", "--phase", "implementing"], dir, { announce });
+    runUpdate(["csv-export", "--pr", "142"], dir, { announce });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]![1]).toBe("implementing");
+    expect(seen[0]![0]).not.toBe("implementing");
+  });
+
+  it("still exits 0 when the announcer throws", () => {
+    seed("csv-export");
+    const code = runUpdate(["csv-export", "--phase", "implementing"], dir, {
+      announce: () => {
+        throw new Error("notify boom");
+      },
+    });
+    expect(code).toBe(0);
+    expect(readState("csv-export", dir)?.phase).toBe("implementing");
+  });
+
   it("still exits 0 when the keep-awake sync throws", () => {
     seed("csv-export");
     const code = runUpdate(["csv-export", "--phase", "implementing"], dir, {
