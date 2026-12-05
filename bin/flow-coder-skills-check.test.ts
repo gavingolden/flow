@@ -633,6 +633,63 @@ describe("flow-coder-skills-check CLI", () => {
     expect(cli([...base, "--design", DESIGN[0]]).status).toBe(2);
   });
 
+  describe("--plan auto", () => {
+    const planText =
+      "# PRD\n\n## Instrumentation\n\n- counter `x`\n\n# Task breakdown\n";
+    const worktreeWithSet = () => {
+      const wt = fs.mkdtempSync(path.join(tmp, "auto-wt-"));
+      fs.mkdirSync(path.join(wt, ".flow-tmp"));
+      const setFile = path.join(wt, ".flow-tmp", "coder-edit-set.json");
+      fs.writeFileSync(
+        setFile,
+        JSON.stringify([{ file: "src/x.ts", skill_docs: TESTING_DOCS }]),
+      );
+      return { wt, setFile };
+    };
+    const args = (setFile: string, plan: string) => [
+      "--artifact",
+      artifactPath,
+      "--edit-set-file",
+      setFile,
+      "--plan",
+      plan,
+    ];
+
+    it("resolves <worktree>/.flow-tmp/plan.md", () => {
+      const { wt, setFile } = worktreeWithSet();
+      fs.writeFileSync(path.join(wt, ".flow-tmp", "plan.md"), planText);
+      const r = cli(args(setFile, "auto"), emptyRoot, fakeResolve);
+      const out = JSON.parse(r.stdout.trim());
+      expect(out.unsupplied).toContain("/skills/flow-metrics/SKILL.md");
+    });
+
+    it("behaves as none, with a stderr note, when plan.md is missing", () => {
+      const { setFile } = worktreeWithSet();
+      const auto = cli(args(setFile, "auto"), emptyRoot, fakeResolve);
+      const none = cli(args(setFile, "none"), emptyRoot, fakeResolve);
+      expect(auto.status).toBe(0);
+      expect(auto.stdout).toEqual(none.stdout);
+      expect(auto.stderr).toContain("--plan auto:");
+    });
+
+    it("behaves as none, with a stderr note, when the edit-set is outside .flow-tmp", () => {
+      const auto = cli(args(editSetPath, "auto"), emptyRoot, fakeResolve);
+      const none = cli(args(editSetPath, "none"), emptyRoot, fakeResolve);
+      expect(auto.status).toBe(0);
+      expect(auto.stdout).toEqual(none.stdout);
+      expect(auto.stderr).toContain("--plan auto:");
+    });
+  });
+
+  it("exits 2 naming the flag on an empty or whitespace-only --plan", () => {
+    const base = ["--artifact", artifactPath, "--edit-set-file", editSetPath];
+    for (const plan of ["", "  "]) {
+      const r = cli([...base, "--plan", plan]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain("--plan needs a non-empty value");
+    }
+  });
+
   it("reports unsupplied metrics guidance from a plan file", () => {
     const planFile = path.join(tmp, "plan.md");
     fs.writeFileSync(
