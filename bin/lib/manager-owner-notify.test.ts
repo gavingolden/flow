@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appendManagerLog } from "./manager-log";
+import { appendManagerLog, readManagerLog } from "./manager-log";
 import { notifyOwnerNeeded } from "./manager-owner-notify";
 import { ownerNeededFor } from "./epic-manage-board";
 import type { PipelineState } from "./state";
@@ -63,6 +63,7 @@ describe("notifyOwnerNeeded", () => {
         ts: NOW.toISOString(),
         kind: "owner-needed",
         repo: "flow",
+        slug: s.slug,
         // Built by the epic sequencer's own code, not the waiter's, so a drift
         // between the two key formats fails here.
         key: ownerNeededFor(
@@ -83,5 +84,23 @@ describe("notifyOwnerNeeded", () => {
         home,
       ),
     ).toBe(0);
+  });
+});
+
+describe("notifyOwnerNeeded claim", () => {
+  it("logs one owner-needed entry per notified pause", () => {
+    const run = () =>
+      notifyOwnerNeeded(
+        ev("plan-pending-review"),
+        [st("plan-pending-review")],
+        () => {},
+        NOW,
+        home,
+      );
+    run();
+    run();
+    const logged = readManagerLog({ slug: "a" }, home);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ kind: "owner-needed", repo: "flow" });
   });
 });

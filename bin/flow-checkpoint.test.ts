@@ -17,7 +17,10 @@ import {
   type CheckpointResult,
 } from "./flow-checkpoint";
 import { isCheckpointUsable, probeFreshness } from "./lib/checkpoint-freshness";
-import { readHistoryEvents } from "./lib/checkpoint-history";
+import {
+  appendHistoryEvent,
+  readHistoryEvents,
+} from "./lib/checkpoint-history";
 import {
   readState,
   writeState,
@@ -150,6 +153,7 @@ describe("parseArgs", () => {
       probe: false,
       path: false,
       history: false,
+      all: false,
       journal: false,
       site: "manual",
     });
@@ -162,6 +166,7 @@ describe("parseArgs", () => {
       probe: false,
       path: false,
       history: false,
+      all: false,
       journal: false,
       site: "manual",
     });
@@ -174,6 +179,7 @@ describe("parseArgs", () => {
       probe: false,
       path: false,
       history: false,
+      all: false,
       journal: false,
       site: "manual",
     });
@@ -183,6 +189,7 @@ describe("parseArgs", () => {
       probe: false,
       path: false,
       history: false,
+      all: false,
       journal: false,
       site: "manual",
     });
@@ -199,6 +206,7 @@ describe("parseArgs", () => {
       probe: true,
       path: false,
       history: false,
+      all: false,
       journal: false,
       site: "gate",
     });
@@ -217,6 +225,7 @@ describe("parseArgs", () => {
       probe: false,
       path: false,
       history: false,
+      all: false,
       journal: false,
       site: "terminal",
     });
@@ -229,6 +238,7 @@ describe("parseArgs", () => {
       probe: false,
       path: false,
       history: false,
+      all: false,
       journal: false,
       site: "pre-review",
     });
@@ -247,6 +257,7 @@ describe("parseArgs", () => {
       probe: false,
       path: true,
       history: false,
+      all: false,
       journal: false,
       site: "manual",
     });
@@ -266,6 +277,17 @@ describe("parseArgs", () => {
     expect(parseArgs(["--journal"])).toMatchObject({
       history: false,
       journal: true,
+    });
+  });
+
+  it("accepts --all with --history and rejects it alone", () => {
+    expect(parseArgs(["my-slug", "--history", "--all"])).toMatchObject({
+      history: true,
+      all: true,
+    });
+    expect(parseArgs(["--history"])).toMatchObject({ all: false });
+    expect(parseArgs(["my-slug", "--all"])).toEqual({
+      error: "--all is only valid with --history",
     });
   });
 
@@ -1223,6 +1245,43 @@ describe("run() — history log, --history and --journal", () => {
     const text = fs.readFileSync(stdout.trim(), "utf8");
     expect(text).toContain("first rule");
     expect(text).toContain("second note");
+  });
+
+  it("prints every note body for --history --all and only the newest few otherwise", () => {
+    // Arrange
+    seedState(SLUG, { phase: "implementing" });
+    for (let n = 1; n <= 5; n++) {
+      appendHistoryEvent(
+        SLUG,
+        {
+          type: "note",
+          at: `2026-11-0${n}T00:00:00Z`,
+          phase: "implementing",
+          site: "manual",
+          sha: `sha${n}`,
+          body: `body-marker-${n}`,
+          items: [{ tag: "one-time", text: `body-marker-${n}` }],
+        },
+        stateDir,
+      );
+    }
+    // Act
+    const bounded = runOut([SLUG, "--history"]);
+    const boundedText = fs.readFileSync(bounded.stdout.trim(), "utf8");
+    const all = runOut([SLUG, "--history", "--all"]);
+    const allText = fs.readFileSync(all.stdout.trim(), "utf8");
+    // Assert
+    expect(boundedText).not.toContain("body-marker-1");
+    expect(boundedText).toContain("body-marker-5");
+    expect(boundedText).toContain("--history --all");
+    for (let n = 1; n <= 5; n++) expect(allText).toContain(`body-marker-${n}`);
+  });
+
+  it("exits with a usage error for --all without --history", () => {
+    seedState(SLUG, { phase: "implementing" });
+    const { exit, stdout } = runOut([SLUG, "--all"]);
+    expect(exit).toBe(2);
+    expect(stdout).toBe("");
   });
 
   it("does not log the terminal one-liner", () => {

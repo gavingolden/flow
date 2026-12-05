@@ -1,6 +1,6 @@
 ## Step 4 — Approval handling
 
-Contents: Auto-checkpoint sub-step · Executive review (granted pipelines)
+Contents: Continue sub-step · Auto-checkpoint sub-step · Executive review (granted pipelines)
 
 **Phase:** `plan-pending-review` (set by step 3 for feature intent)
 
@@ -9,12 +9,18 @@ typed something into the tmux chat. Classify the input using
 `references/redirect-handling.md`:
 
 - **Affirmative** ("approved", "looks good", "go ahead", etc.) →
-  proceed straight to the auto-checkpoint sub-step below, which ends
-  the turn at `checkpoint-pending-clear`; the user resumes into step 5
-  by typing `continue` (same session) or `/clear` (fresh, auto-resumed
-  session). Bundled tasks and ticked candidates proceed exactly as
-  authored — the user had the full `--details` disclosure (step 3's End
-  condition above) in front of them before replying Affirmative.
+  proceed to the continue sub-step below, which carries on into step 5
+  in the same turn. Bundled tasks and ticked candidates proceed exactly
+  as authored — the user had the full `--details` disclosure (step 3's
+  End condition above) in front of them before replying Affirmative.
+- **Affirmative, asking for a fresh context** (`approve, then clear`,
+  `approve and checkpoint first`, or the same in other words) → proceed
+  to the auto-checkpoint sub-step below, which ends the turn at
+  `checkpoint-pending-clear`; the user resumes into step 5 by typing
+  `continue` (same session) or `/clear` (fresh, auto-resumed session).
+  The trigger is deterministic: approval words PLUS one of `clear`,
+  `/clear`, `checkpoint`, `fresh context`. A bare `checkpoint` with no
+  approval stays in the redirect-handling Checkpoint category.
 - **`accept`** (only after an executive deferral that offered it) →
   take the executive's recommendation; see `references/redirect-handling.md`
   and "Executive review (granted pipelines)" below.
@@ -84,11 +90,36 @@ typed something into the tmux chat. Classify the input using
   needs-human` (which records `phase: needs-human` itself). Format this reply per `references/pause-output-contract.md` — labeled slots, no open prose (template: `### ❓ Clarification needed` / `**Needs attention:** <the ambiguous reply, quoted>` / `**Next action:** approve / redirect: … / cancel`).
   <!-- any new pause site below must reference pause-output-contract.md -->
 
+### Continue sub-step
+
+Runs on a plain **Affirmative** reply, as the last thing step 4 does before
+step 5. Nobody asked for a fresh context, so the turn does not end here.
+
+1. **Journal the approval.** Record the approval's rationale with
+   `flow-checkpoint --journal`, per the
+   [Phase journal](shared-gate-contracts.md#phase-journal) subsection.
+2. **Write the approval note (non-clobbering).** Write it at the path
+   `flow-checkpoint --path` prints. Probe with
+   `flow-checkpoint --probe --site plan-approval`; on a `write` verdict write
+   the approval verdict plus any addenda or conditions the user attached
+   (e.g. an "approved with A1" note, a folded-in scope change, an "ignore
+   flake X" decision). Tag each item: conditions that constrain the whole
+   implementation are written `- [standing]`, the approval verdict and one-off
+   addenda `- [one-time]`. On a `preserve` verdict, append the tagged approval
+   items directly at the end of the live note (no untagged heading line: an
+   untagged line parses as a bogus `[one-time]` item).
+3. **Do not stop.** Here you do NOT arm the pending marker, and you do
+   NOT write `checkpoint-pending-clear`: nobody will `/clear`, and an armed
+   marker would go stale through step 5. Step 3 already armed one at
+   `plan-pending-review`, so run `flow-checkpoint "$FLOW_SLUG" --consume` now:
+   it logs the approval note to history, retires the one-time items and clears
+   that marker. Then continue into step 5 in this same turn.
+
 ### Auto-checkpoint sub-step
 
-Runs on the **Affirmative** branch, as the last thing step 4 does before
-ending the turn. This is the sub-step the forward-reference above
-("proceed straight to the auto-checkpoint sub-step below") resolves to.
+Runs only when the approval asks for a fresh context, as the last thing step 4
+does before ending the turn. A pipeline already at `checkpoint-pending-clear`
+resumes on `continue` or `/clear` as before.
 It is the approval → implement clear point: it flushes the load-bearing
 approval state so the user can `/clear` here and resume into step 5 on
 a fresh, low-context session.

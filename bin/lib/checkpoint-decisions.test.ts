@@ -4,6 +4,7 @@ import {
   parseNoteItems,
   type DecisionNote,
 } from "./checkpoint-decisions";
+import { restatedRecord } from "./__fixtures__/standing-restated-record";
 
 function note(
   n: number,
@@ -87,7 +88,7 @@ describe("classifyDecisions", () => {
     const n1 = note(1, "- [standing] wait   for Copilot");
     const n2 = note(2, "- [standing] wait for Copilot\n- [standing] other");
     const { active } = classifyDecisions([n1, n2], live);
-    expect(active.map((c) => c.id)).toEqual(["S1", "S1", "S2"]);
+    expect(active.map((c) => c.id)).toEqual(["S1", "S2"]);
   });
 
   it("should record a revoke of an unknown id without effect", () => {
@@ -135,5 +136,40 @@ describe("classifyDecisions", () => {
     });
     expect(active).toEqual([]);
     expect(record.map((r) => r.status)).toEqual(["ended", "ended"]);
+  });
+});
+
+describe("classifyDecisions on a record that restates its standing texts", () => {
+  const standing = (r: { item: { tag: string } }): boolean =>
+    r.item.tag === "standing";
+
+  it("should keep each standing text active once and revoke two", () => {
+    // Arrange
+    const notes = restatedRecord();
+    // Act
+    const { active, record } = classifyDecisions(notes, live);
+    // Assert
+    const ids = active.filter(standing).map((c) => c.id);
+    expect(ids).toHaveLength(8);
+    expect(new Set(ids).size).toBe(8);
+    expect(record.filter((r) => r.status === "revoked")).toHaveLength(2);
+    expect(
+      record.filter((r) => r.status === "record-only" && standing(r)),
+    ).toHaveLength(18);
+  });
+
+  it("should keep all ten standing texts active when nothing is revoked", () => {
+    const { active } = classifyDecisions(
+      restatedRecord({ withRevokes: false }),
+      live,
+    );
+    expect(active.filter(standing)).toHaveLength(10);
+  });
+
+  it("should make the newest occurrence the active one", () => {
+    const notes = restatedRecord();
+    const { active } = classifyDecisions(notes, live);
+    const s1 = active.find((c) => c.id === "S1");
+    expect(s1?.note.at).toBe(notes[5].at);
   });
 });

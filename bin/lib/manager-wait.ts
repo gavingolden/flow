@@ -9,7 +9,7 @@
  */
 
 import * as fs from "node:fs";
-import { OWNER_NEEDED_PHASES } from "./epic-manage-board";
+import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
 import { managerFile, managerHome, writeJsonAtomic } from "./manager-home";
 import type { ManagerLogEntry } from "./manager-log";
 import { isWakePhase } from "./manager-phases";

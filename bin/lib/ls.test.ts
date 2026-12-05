@@ -29,6 +29,7 @@ import { computeTotals } from "./run-attribution-unit";
 import type { PipelineState } from "./state";
 import type { TmuxWindow } from "./tmux";
 import type { InstallDriftResult } from "./install-drift";
+import { writeManagerRecord } from "./manager-record";
 
 const NOW = Date.UTC(2026, 3, 30, 12, 30, 0); // 2026-04-30T12:30:00Z
 
@@ -1064,6 +1065,168 @@ describe("runLsCli — flag parsing (--all-repos / --all / -a / unknown)", () =>
     } finally {
       fs.rmSync(foreignRepo, { recursive: true, force: true });
     }
+  });
+});
+
+describe("runLsCli — --waits and --since", () => {
+  beforeEach(() => {
+    vi.spyOn(stateModule, "listStates").mockReturnValue([]);
+    vi.spyOn(tmuxModule, "listWindows").mockReturnValue([]);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [["--since", "2026-12-01"]],
+    [["--waits", "--since", "yesterday"]],
+    [["--waits", "--since", "2026-02-31"]],
+    [["--waits", "--since", "2026-13-01"]],
+    [["--waits", "--since"]],
+    [["--waits", "--cost"]],
+    [["--waits", "--cost", "--detail"]],
+  ])("exits 2 for %j", async (args) => {
+    expect(await runLsCli(args)).toBe(2);
+  });
+
+  it("prints the wait summary instead of the table and exits 0", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const code = await runLsCli(["--waits", "--since", "2026-12-01", "--all"]);
+    expect(code).toBe(0);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(String(log.mock.calls[0][0])).toBe(
+      "no waits on you recorded in this repo yet",
+    );
+  });
+
+  describe("with a telemetry log", () => {
+    let home: string;
+    let repo: string;
+    let other: string;
+    const gated = (ts: string, repoPath: string) =>
+      JSON.stringify({
+        version: 1,
+        ts,
+        event: "phase.transition",
+        slug: "a",
+        repo: repoPath,
+        attrs: { from: "gated", to: "merging", since_prev_ms: 60_000 },
+      });
+
+    beforeEach(() => {
+      home = fs.mkdtempSync(path.join(os.tmpdir(), "flow-ls-home-"));
+      repo = fs.realpathSync(initGitRepo());
+      other = fs.realpathSync(initGitRepo());
+      fs.mkdirSync(path.join(home, ".flow", "telemetry"), { recursive: true });
+      fs.writeFileSync(
+        path.join(home, ".flow", "telemetry", "events.jsonl"),
+        [
+          gated("2026-11-01T10:00:00.000Z", repo),
+          gated("2026-12-02T10:00:00.000Z", repo),
+          gated("2026-12-02T11:00:00.000Z", other),
+        ].join("\n"),
+      );
+      vi.stubEnv("HOME", home);
+      vi.spyOn(process, "cwd").mockReturnValue(repo);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      for (const d of [home, repo, other])
+        fs.rmSync(d, { recursive: true, force: true });
+    });
+
+    const summary = async (args: string[]): Promise<string> => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      expect(await runLsCli(args)).toBe(0);
+      return String(log.mock.calls[0][0]);
+    };
+
+    it("applies --since and, with --all, every repo", async () => {
+      expect(
+        await summary(["--waits", "--since", "2026-12-01", "--all"]),
+      ).toContain("all pauses waiting on you — 2 pauses");
+    });
+
+    it("scopes to the current repo by default", async () => {
+      expect(await summary(["--waits", "--since", "2026-12-01"])).toContain(
+        "all pauses waiting on you — 1 pause,",
+      );
+    });
+  });
+});
+
+describe("runLs — attention lists", () => {
+  let mine: string;
+  let managerHome: string;
+
+  beforeEach(() => {
+    mine = initGitRepo();
+    managerHome = fs.mkdtempSync(path.join(os.tmpdir(), "flow-ls-mgr-"));
+    vi.spyOn(tmuxModule, "listWindows").mockReturnValue([
+      window({ name: "waiting-one" }),
+    ]);
+    vi.spyOn(livenessModule, "livenessOf").mockReturnValue("alive");
+  });
+
+  afterEach(() => {
+    fs.rmSync(mine, { recursive: true, force: true });
+    fs.rmSync(managerHome, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  const run = async (notifyOn: boolean) => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    log.mockClear();
+    const code = await runLs({
+      cwd: mine,
+      managerHome,
+      notifyOn,
+      checkUpdate: () => ({ status: "current" }),
+      checkDrift: NO_DRIFT,
+    });
+    expect(code).toBe(0);
+    return log.mock.calls.map((c) => String(c[0])).join("\n");
+  };
+
+  it("lists a waiting pipeline after the table, with the notices hint when notices are off", async () => {
+    vi.spyOn(stateModule, "listStates").mockReturnValue([
+      state({
+        slug: "waiting-one",
+        repo: mine,
+        phase: "plan-pending-review",
+        updatedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      }),
+    ]);
+    const out = await run(false);
+    expect(out.indexOf("Waiting on you")).toBeGreaterThan(out.indexOf("PHASE"));
+    expect(out).toContain("waiting-one — plan is waiting for your approval");
+    expect(out).toContain("desktop notices are off");
+    expect(out).not.toContain("Watchers");
+    expect(await run(true)).not.toContain("desktop notices are off");
+  });
+
+  it("lists a manager whose waiter is gone as a stopped watcher, even with no pipelines", async () => {
+    vi.spyOn(stateModule, "listStates").mockReturnValue([]);
+    vi.spyOn(tmuxModule, "listWindows").mockReturnValue([]);
+    writeManagerRecord(
+      {
+        version: 1,
+        window: "manager",
+        startedAt: new Date().toISOString(),
+        model: "opus",
+        effort: "high",
+        heartbeatSec: 60,
+        stopWhenIdle: false,
+        notices: false,
+      },
+      managerHome,
+    );
+    const out = await run(false);
+    expect(out).toContain("flow ls: no active pipelines");
+    expect(out).toContain("manager waiter — stopped");
   });
 });
 

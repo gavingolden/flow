@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OWNER_NEEDED_PHASES } from "./epic-manage-board";
+import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
 import {
   isWakePhase,
   MANAGER_SILENT_PHASES,

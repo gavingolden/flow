@@ -430,6 +430,7 @@ export type Args =
       probe: boolean;
       path: boolean;
       history: boolean;
+      all: boolean;
       journal: boolean;
       site: CheckpointSite;
     }
@@ -441,6 +442,7 @@ export function parseArgs(argv: string[]): Args {
   let probe = false;
   let pathFlag = false;
   let history = false;
+  let all = false;
   let journal = false;
   let site: CheckpointSite = "manual";
   for (let i = 0; i < argv.length; i++) {
@@ -460,6 +462,10 @@ export function parseArgs(argv: string[]): Args {
     }
     if (a === "--history") {
       history = true;
+      continue;
+    }
+    if (a === "--all") {
+      all = true;
       continue;
     }
     if (a === "--journal") {
@@ -484,6 +490,7 @@ export function parseArgs(argv: string[]): Args {
   if (pathFlag && (consume || probe)) {
     return { error: "--path is mutually exclusive with --consume/--probe" };
   }
+  if (all && !history) return { error: "--all is only valid with --history" };
   const modes = [consume, probe, pathFlag, history, journal].filter(Boolean);
   if ((history || journal) && modes.length > 1) {
     return {
@@ -491,11 +498,20 @@ export function parseArgs(argv: string[]): Args {
         "--history and --journal are mutually exclusive with each other and with --consume/--probe/--path",
     };
   }
-  return { slug, consume, probe, path: pathFlag, history, journal, site };
+  return {
+    slug,
+    consume,
+    probe,
+    path: pathFlag,
+    history,
+    all,
+    journal,
+    site,
+  };
 }
 
 const USAGE =
-  "usage: flow-checkpoint [<slug>] [--consume | --probe | --path | --history | --journal] [--site manual|plan-review|plan-approval|pre-review|gate|terminal]";
+  "usage: flow-checkpoint [<slug>] [--consume | --probe | --path | --history [--all] | --journal] [--site manual|plan-review|plan-approval|pre-review|gate|terminal]";
 
 function emit(result: CheckpointResult): void {
   process.stdout.write(JSON.stringify(result) + "\n");
@@ -565,6 +581,7 @@ export function run(argv: string[], deps: Deps = {}): number {
         a === "--consume" ||
         a === "--path" ||
         a === "--history" ||
+        a === "--all" ||
         a === "--journal",
     );
     if (!isReadOnlyIntent) {
@@ -607,6 +624,7 @@ export function run(argv: string[], deps: Deps = {}): number {
     const out = loadAndRenderHistory(slug, {
       stateDir,
       kind: resolveKind() ?? resolveStateKind(state),
+      allNotes: parsed.all,
     });
     if (out) process.stdout.write(out.path + "\n");
     return 0;
