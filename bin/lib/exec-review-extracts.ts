@@ -12,7 +12,7 @@ import {
   tasksTouching,
   type Overlap,
 } from "./exec-review-overlap";
-import type { PacketSection } from "./exec-review-packet";
+import type { PacketSection } from "./exec-review-decision-packet";
 import type { ManagerLogEntry } from "./manager-log";
 
 export const PACKET_MOVE_OUT_CHARS = 240_000;

@@ -74,7 +74,8 @@ export type ExecLogPayload = {
 export type DecisionLogPayload = {
   decisionId: string;
   kind: "plan" | "interview";
-  pauseKey: PauseKey;
+  /** Absent on a refusal because the pipeline was not at a pause. */
+  pauseKey?: PauseKey;
   stamp: string;
   action:
     | "approve"

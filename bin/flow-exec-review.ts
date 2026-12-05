@@ -2,6 +2,11 @@
 /**
  * flow-exec-review — the epic executive's PATH helper.
  *
+ *   flow-exec-review decide|judge|finish|order|charter|stamp-check|ruling|status
+ *
+ *   decide      --kind plan|interview --slug <s> [--watch]
+ *   judge       --repo <name> --decision <id>
+ *   finish      --repo <name> --decision <id>
  *   status      --slug <s> [--epic <e>]
  *   order       --epic <e> --frontier <id,id,...>
  *   charter     --add "<line>" [--decision <id>]
@@ -16,12 +21,16 @@ import * as fs from "node:fs";
 import { grantForSlug } from "./lib/manager-grants";
 import { readManagerLog } from "./lib/manager-log";
 import { addCorrection } from "./lib/exec-charter";
+import { runDecisionCommand } from "./lib/exec-review-commands";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
 import { orderFrontier } from "./lib/exec-review-wave";
 import { verifyRuling } from "./lib/manager-rulings";
 
-const USAGE = `usage: flow-exec-review <subcommand> [flags]
-  status      --slug <s> [--epic <e>]
+const USAGE = `usage: flow-exec-review decide|judge|finish|order|charter|stamp-check|ruling|status [flags]
+  decide      --kind plan|interview --slug <s> [--watch]
+  judge       --repo <name> --decision <id>
+  finish      --repo <name> --decision <id>
+  status     --slug <s> [--epic <e>]
   order       --epic <e> --frontier <id,id,...>
   charter     --add "<line>" [--decision <id>]
   stamp-check --slug <s> --body-file <path>
@@ -132,6 +141,15 @@ export function run(
   const [sub, ...rest] = argv;
 
   switch (sub) {
+    case "decide":
+    case "judge":
+    case "finish": {
+      const r = runDecisionCommand(sub, rest, deps);
+      if ("usage" in r) return usage(r.usage);
+      out(r.json);
+      return 0;
+    }
+
     case "status": {
       const p = parse(rest, ["slug", "epic"]);
       if ("error" in p) return usage(p.error);

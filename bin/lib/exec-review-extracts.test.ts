@@ -4,7 +4,7 @@ import {
   buildExtracts,
   fitPacket,
 } from "./exec-review-extracts";
-import type { PacketSection } from "./exec-review-packet";
+import type { PacketSection } from "./exec-review-decision-packet";
 import type { ManagerLogEntry } from "./manager-log";
 
 const plan = (goal: string, files: string, extra = "") =>

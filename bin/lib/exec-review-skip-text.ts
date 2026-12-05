@@ -4,6 +4,7 @@
  */
 
 import type { PreconditionId } from "./exec-review-preconditions";
+import type { RefusalId } from "./exec-review-types";
 
 export const PRECONDITION_SKIP_TEXT: Record<PreconditionId, string> = {
   "cross-model-unavailable": "the outside-model review never ran for this plan",
@@ -19,6 +20,36 @@ export const PRECONDITION_SKIP_TEXT: Record<PreconditionId, string> = {
   "one-way-action":
     "the plan has a step that cannot be undone (production, a shared database, or spend)",
 };
+
+export const NEW_REFUSAL_TEXT: Record<
+  Exclude<RefusalId, PreconditionId>,
+  string
+> = {
+  "not-paused":
+    "the pipeline is not stopped at a plan or a question, so there is nothing to decide yet",
+  "kind-mismatch":
+    "the pipeline is stopped at a different kind of pause than the one asked about, so nothing was started",
+  parked:
+    "the pipeline has been waiting longer than the parked limit, so it waits for you; name it in a message to the manager to wake it",
+  "exchange-limit":
+    "the manager has already sent or asked as many times at this pause as it may, so it is yours now; answer the pipeline yourself or name it to reset the count",
+  "commitment-limit":
+    "the manager has committed to as many pipelines as it may without hearing from you; type continue, or anything that is not a question, to go on",
+  "budget-reached":
+    "today's spending limit for this repo's manager decisions is reached, so this decision is yours",
+  charter:
+    "your product brief has no usable Deciding on my behalf section, or it is too long, so nothing was started",
+  "packet-unavailable":
+    "the decision packet could not be built (the review prompt or the pipeline's worktree is missing), so nothing was started",
+  "repo-name":
+    "the pipeline's repository name cannot be used as a manager folder name, so nothing was started",
+};
+
+export function refusalText(id: RefusalId): string {
+  return id in NEW_REFUSAL_TEXT
+    ? NEW_REFUSAL_TEXT[id as keyof typeof NEW_REFUSAL_TEXT]
+    : PRECONDITION_SKIP_TEXT[id as PreconditionId];
+}
 
 // Headless reasons mirror what flow-claude-headless forwards
 // (bin/flow-deliberate.ts SKIP_REASONS).

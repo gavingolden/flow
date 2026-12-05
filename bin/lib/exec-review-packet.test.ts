@@ -4,10 +4,9 @@ import { describe, expect, it } from "vitest";
 import type { EpicManifest } from "./epic-manifest-schema";
 import {
   buildDecisionPacket,
-  buildWavePacket,
-  loadReviewPrompt,
   type PacketSection,
-} from "./exec-review-packet";
+} from "./exec-review-decision-packet";
+import { buildWavePacket, loadReviewPrompt } from "./exec-review-packet";
 
 const PROMPT = "## Hard rules\n- owner rulings win\n";
 const CHARTER = "## Deciding on my behalf\n\n1. goal first\n";
@@ -137,7 +136,7 @@ describe("buildDecisionPacket", () => {
     expect(p.text).toContain("/r/a.md");
   });
 
-  it("should order sections with the thread and owner prompts last", () => {
+  it("should order the unchanging documents first, then the task section, then the thread and owner prompts", () => {
     const extract: PacketSection = {
       name: "sibling-x",
       body: "x",
@@ -147,13 +146,13 @@ describe("buildDecisionPacket", () => {
     const p = buildDecisionPacket(input({ extracts: [extract] }));
     expect(p.sections.map((s) => s.name)).toEqual([
       "decision-prompt",
-      "task",
       "charter",
       "product-brief",
       "standing-records",
       "judged-plan",
       "judged-cross-model-review",
       "sibling-x",
+      "task",
       "thread",
       "owner-prompts",
     ]);

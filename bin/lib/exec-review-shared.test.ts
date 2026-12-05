@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { execHeadlessArgv, parseHeadlessStdout } from "./exec-review-shared";
+import {
+  execHeadlessArgv,
+  makeDecisionId,
+  parseHeadlessStdout,
+} from "./exec-review-shared";
 
 describe("parseHeadlessStdout", () => {
   it("reads the last JSON line when progress precedes it or blank lines follow it", () => {
@@ -43,5 +47,36 @@ describe("execHeadlessArgv", () => {
     expect(at("--model")).toBe("opus");
     expect(at("--effort")).toBe("high");
     expect(Number(at("--max-budget-usd"))).toBeGreaterThan(0);
+  });
+});
+
+describe("execHeadlessArgv addDirs", () => {
+  const base = {
+    promptPath: "/p/prompt.md",
+    out: "/p/out.json",
+    decisionId: "plan-1",
+    model: "opus" as const,
+    effort: "high" as const,
+  };
+
+  it("adds one --add-dir per directory and leaves the argv unchanged without any", () => {
+    expect(execHeadlessArgv({ ...base, addDirs: [] })).toEqual(
+      execHeadlessArgv(base),
+    );
+    const argv = execHeadlessArgv({ ...base, addDirs: ["/a", "/b"] });
+    expect(argv.slice(-4)).toEqual(["--add-dir", "/a", "--add-dir", "/b"]);
+  });
+});
+
+describe("makeDecisionId", () => {
+  it("accepts the interview kind beside plan and wave", () => {
+    const deps = {
+      now: () => new Date(Date.UTC(2026, 0, 2, 3, 4, 5)),
+      random: () => "ab12",
+    };
+    expect(makeDecisionId("interview", deps)).toBe(
+      "interview-20260102T030405-ab12",
+    );
+    expect(makeDecisionId("plan", deps)).toMatch(/^plan-/);
   });
 });

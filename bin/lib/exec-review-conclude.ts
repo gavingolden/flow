@@ -1,0 +1,116 @@
+/**
+ * The effects of finishing one landed decision: the prepared message or the
+ * escalation file, the one `decision` log line, the thread entry, the
+ * telemetry event, and the `finished` mark. Reads only `verdict.json` and
+ * `judge.json`; nothing here knows who wrote the verdict file.
+ */
+
+import * as path from "node:path";
+import {
+  DECISION_FILES,
+  decisionDir,
+  updateDecisionMeta,
+  type DecisionMeta,
+} from "./decision-store";
+import { readCharter } from "./exec-charter";
+import { planPath, readOptional } from "./exec-review-docs";
+import {
+  anchorCheck,
+  escalationText,
+  interpretVerdict,
+  logPayload,
+  readJudgeRecord,
+} from "./exec-review-outcome";
+import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
+import type { FinishResult } from "./exec-review-types";
+import { appendManagerLog } from "./manager-log";
+import { prepareMessage, type MessageKind } from "./manager-message";
+import { appendThread } from "./manager-thread";
+import { readState } from "./state";
+
+type Core = Omit<FinishResult, "decisionId" | "started" | "already">;
+
+const MESSAGE_ACTIONS = ["approve", "redirect", "answer", "ask"];
+
+export function writeOutcome(
+  home: string,
+  meta: DecisionMeta,
+  deps: ExecReviewDeps,
+): Omit<FinishResult, "started"> {
+  const id = meta.id;
+  const dir = decisionDir(home, id);
+  const state = readState(meta.slug, deps.stateDir);
+  const worktree = state?.worktree ?? "";
+  const raw = readOptional(deps, path.join(dir, DECISION_FILES.verdict));
+  const judge = readJudgeRecord(home, id, deps);
+  const also = [
+    dir,
+    planPath(worktree),
+    readCharter({ homeDir: deps.homeDir, readFile: deps.readFile }).path,
+    path.join(worktree, ".flow", "product.md"),
+  ];
+  const i = interpretVerdict(
+    meta,
+    raw,
+    judge,
+    anchorCheck(worktree, also, deps),
+  );
+  const { model, effort } = resolveExecModel(state?.epic?.slug, deps);
+  const ts = deps.now().toISOString();
+  let message: { kind: MessageKind; sha256: string } | undefined;
+  const result: Core = { action: i.action };
+  if (i.normalized && MESSAGE_ACTIONS.includes(i.action)) {
+    const m = prepareMessage({
+      decision: i.normalized,
+      decisionId: id,
+      stamp: meta.stamp,
+      by: "manager",
+      slug: meta.slug,
+    });
+    result.messagePath = path.join(dir, DECISION_FILES.message);
+    deps.writeFile(result.messagePath, m.text);
+    appendThread(home, meta.slug, meta.pauseKey, {
+      ts,
+      from: "manager",
+      decisionId: id,
+      text: m.text,
+    });
+    result.messageKind = m.kind;
+    result.messageSha256 = m.sha256;
+    message = { kind: m.kind, sha256: m.sha256 };
+  } else {
+    result.escalationPath = path.join(dir, DECISION_FILES.escalation);
+    deps.writeFile(result.escalationPath, escalationText(meta, i, "judge"));
+  }
+  const payload = logPayload({
+    home,
+    meta,
+    i,
+    judge,
+    raw,
+    model,
+    effort,
+    message,
+  });
+  appendManagerLog(
+    {
+      ts,
+      kind: "decision",
+      repo: meta.repo,
+      slug: meta.slug,
+      ...(state?.epic ? { epic: state.epic.slug } : {}),
+      decision: payload,
+    },
+    { home },
+  );
+  deps.recordEvent("exec.review", {
+    kind: meta.kind,
+    action: i.action,
+    packet_chars: meta.prep?.packetChars ?? 0,
+    cost_usd: judge?.costUsd ?? 0,
+    ms: judge?.ms ?? 0,
+    verdict_returned: payload.verdictReturned,
+  });
+  updateDecisionMeta(home, id, { state: "finished", result });
+  return { decisionId: id, ...result, already: false };
+}

@@ -41,6 +41,30 @@ export type DecisionState =
   | "refused"
   | "watched";
 
+/** What Prepare and the packet step learned, kept for Finish's one log line. */
+export type DecisionPrep = {
+  settle: string[];
+  finalExchange: boolean;
+  oneWay: {
+    words: Array<{ pattern: string; line: string; where: "command" | "prose" }>;
+    paths: string[];
+  };
+  packetPath?: string;
+  packetChars?: number;
+  movedOut?: number;
+  overlap?: { siblings: number; files: number; dirs: number };
+  newestOwnerPromptId?: string | null;
+};
+
+/** How Finish ended a decision, so a second Finish can report it unchanged. */
+export type DecisionResult = {
+  action: "approve" | "redirect" | "answer" | "ask" | "escalate" | "no-verdict";
+  messagePath?: string;
+  messageKind?: string;
+  messageSha256?: string;
+  escalationPath?: string;
+};
+
 export type DecisionMeta = {
   id: string;
   repo: string;
@@ -54,6 +78,8 @@ export type DecisionMeta = {
   pid?: number;
   taskPaths: string[];
   evidenceKey: string;
+  prep?: DecisionPrep;
+  result?: DecisionResult;
 };
 
 export const DECISION_FILES = {

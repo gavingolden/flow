@@ -8,6 +8,12 @@ import { writeRuling } from "./lib/manager-rulings";
 import { updateScope } from "./lib/manager-scope";
 import { appendManagerLog } from "./lib/manager-log";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
+import {
+  goodVerdict,
+  makeEnv,
+  planWith,
+  type Env,
+} from "./lib/exec-review-test-deps";
 import { writeState } from "./lib/state";
 
 const CHARTER =
@@ -535,5 +541,117 @@ describe("ruling", () => {
       decisionId: "plan-1",
     });
     expect(call(args).json).toEqual({ ok: false, reason: "consumed" });
+  });
+});
+
+describe("decide, judge and finish", () => {
+  let env: Env;
+  beforeEach(() => {
+    env = makeEnv();
+  });
+  afterEach(() => env.cleanup());
+
+  const go = (args: string[]) => {
+    printed = [];
+    errors = [];
+    const code = run(args, env.deps());
+    return {
+      code,
+      lines: printed,
+      json: printed.length ? JSON.parse(printed[0]) : null,
+    };
+  };
+  const decide = (...more: string[]) =>
+    go(["decide", "--kind", "plan", "--slug", "feat", ...more]);
+
+  it("prints one JSON line and exits 0 for started, queued, watched, existing and refused", () => {
+    const started = decide();
+    expect(started).toMatchObject({ code: 0, json: { state: "started" } });
+    expect(started.lines).toHaveLength(1);
+
+    expect(decide().json).toMatchObject({
+      state: "existing",
+      decisionId: started.json.decisionId,
+    });
+
+    env.addPipeline("feat", { phase: "plan-pending-interview" });
+    expect(
+      go(["decide", "--kind", "plan", "--slug", "feat"]).json,
+    ).toMatchObject({ state: "refused", failed: "kind-mismatch" });
+
+    env.addPipeline("feat", { updatedAt: "2026-10-26T00:05:00.000Z" });
+    expect(decide("--watch")).toMatchObject({
+      code: 0,
+      json: { state: "watched" },
+    });
+  });
+
+  it("prints queued with the blocker for a decision behind a running one", () => {
+    env.seed({
+      id: "plan-run",
+      slug: "p",
+      state: "running",
+      taskPaths: ["src/feat.ts"],
+    });
+    env.addPipeline("feat", {}, planWith(["src/feat.ts"]));
+    expect(decide()).toMatchObject({
+      code: 0,
+      json: { state: "queued", blockedBy: "plan-run" },
+    });
+  });
+
+  it("accepts no context file and no free text", () => {
+    expect(decide("--context-file", "x").code).toBe(2);
+    expect(errors.join("\n")).toContain("unknown flag: --context-file");
+    expect(
+      go(["decide", "--kind", "plan", "--slug", "feat", "free text"]).code,
+    ).toBe(2);
+  });
+
+  it("exits 2 for a missing or bad kind or a missing slug", () => {
+    expect(go(["decide", "--slug", "feat"]).code).toBe(2);
+    expect(go(["decide", "--kind", "wave", "--slug", "feat"]).code).toBe(2);
+    expect(go(["decide", "--kind", "plan"]).code).toBe(2);
+    expect(errors.join("\n")).toContain("decide|judge|finish|order|charter");
+  });
+
+  it("runs judge and finish on a decision and prints one JSON line each", () => {
+    const id = decide().json.decisionId;
+    env.reply = {
+      env: { ran: true, total_cost_usd: 0.2 },
+      result: goodVerdict(),
+    };
+
+    const judged = go(["judge", "--repo", "myrepo", "--decision", id]);
+    expect(judged).toMatchObject({
+      code: 0,
+      json: { ok: true, decisionId: id },
+    });
+    expect(judged.lines).toHaveLength(1);
+
+    const finished = go(["finish", "--repo", "myrepo", "--decision", id]);
+    expect(finished).toMatchObject({
+      code: 0,
+      json: { decisionId: id, action: "approve", already: true },
+    });
+    expect(finished.lines).toHaveLength(1);
+  });
+
+  it("treats an unknown decision or a bad repo name as a handled outcome", () => {
+    for (const sub of ["judge", "finish"]) {
+      expect(go([sub, "--repo", "myrepo", "--decision", "nope"])).toMatchObject(
+        {
+          code: 0,
+          json: { ok: false, reason: "unknown-decision" },
+        },
+      );
+      expect(
+        go([sub, "--repo", "rulings", "--decision", "nope"]),
+      ).toMatchObject({
+        code: 0,
+        json: { ok: false, reason: "repo-name" },
+      });
+    }
+    expect(go(["finish", "--repo", "myrepo"]).code).toBe(2);
   });
 });
