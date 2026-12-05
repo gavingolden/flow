@@ -19,7 +19,9 @@ beforeEach(() => {
 afterEach(() => e.cleanup());
 
 const state = (id: string) => readDecisionMeta(e.repoHome, id)?.state;
-const later = { now: () => new Date(Date.UTC(2026, 9, 27)) };
+// Past the 9-minute time limit, inside three of them.
+const later = { now: () => new Date(Date.UTC(2026, 9, 26, 1, 22)) };
+const muchLater = { now: () => new Date(Date.UTC(2026, 9, 27)) };
 const judgeFile = (id: string) =>
   path.join(e.repoHome, "decisions", id, "judge.json");
 
@@ -41,6 +43,13 @@ describe("the reaper", () => {
     e.reply = { env: { ran: true }, result: goodVerdict() };
     runJudge(e.repoHome, id, e.deps());
     expect(readDecisionMeta(e.repoHome, id)?.result?.action).toBe("approve");
+  });
+
+  it("reaps a running decision past three time limits even when its pid is alive (a reused pid)", () => {
+    const id = running();
+    e.alive.add(4242);
+    expect(reapStale(e.repoHome, e.deps(muchLater))).toEqual([id]);
+    expect(readDecisionMeta(e.repoHome, id)?.result?.action).toBe("no-verdict");
   });
 
   it("reaps a running decision whose process is gone", () => {

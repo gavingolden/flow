@@ -577,8 +577,9 @@ the orchestrator's window ships (feature `f2b-orchestrator-window`).
    fix clearly and reversibly is also escalated, and so is any verdict whose
    plan or questions changed during the call: no message is prepared for a
    version the judge did not see. A judgment whose process is gone ends with no
-   verdict; one whose process is still alive is never ended for running long,
-   because the call has its own time limit; one left half-finished after its
+   verdict; one whose process is still alive is left to the call's own time
+   limit and ended only after three times that limit, when the process is no
+   longer the judge (its number was reused) or is hung; one left half-finished after its
    verdict landed is concluded by the next Prepare or Finish.
 
 **Where a decision is kept.** `~/.flow/manager/<repo>/decisions/<decision id>/`

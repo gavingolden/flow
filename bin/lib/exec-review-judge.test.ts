@@ -217,9 +217,10 @@ describe("isStale", () => {
     expect(isStale(run, t0 + 1000, alive([7]))).toBe(false);
   });
 
-  it("is not stale while its process lives, however long the wall clock says it ran", () => {
+  it("is not stale just past the time limit while its process lives, and is stale past three limits (a reused pid)", () => {
     expect(isStale(run, t0 + 541_000, alive([7]))).toBe(false);
-    expect(isStale(run, t0 + 9e9, alive([7]))).toBe(false);
+    expect(isStale(run, t0 + 3 * 540_000, alive([7]))).toBe(false);
+    expect(isStale(run, t0 + 3 * 540_000 + 1000, alive([7]))).toBe(true);
   });
 
   it("is stale past the call's time limit plus a minute when no process was recorded", () => {

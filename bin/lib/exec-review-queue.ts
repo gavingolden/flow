@@ -22,6 +22,8 @@ import { readState } from "./state";
 export const MAX_CONCURRENT_JUDGMENTS = 4;
 
 const STALE_GRACE_SEC = 60;
+// A live pid past this many limits is not our judge (the pid was reused, as after a reboot) or a hung one.
+const LIVE_PID_LIMITS = 3;
 
 const before = (a: DecisionMeta, b: DecisionMeta) =>
   a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
@@ -52,11 +54,12 @@ export function isStale(
   alive: (pid: number) => boolean,
 ): boolean {
   if (meta.state !== "running") return false;
-  if (meta.pid !== undefined) return !alive(meta.pid);
-  const started = Date.parse(meta.startedAt ?? "");
+  if (meta.pid !== undefined && !alive(meta.pid)) return true;
+  const ranMs = nowMs - Date.parse(meta.startedAt ?? "");
+  const limitMs = (EXEC_TIMEOUT_SEC + STALE_GRACE_SEC) * 1000;
   return (
-    !Number.isNaN(started) &&
-    nowMs - started > (EXEC_TIMEOUT_SEC + STALE_GRACE_SEC) * 1000
+    !Number.isNaN(ranMs) &&
+    ranMs > (meta.pid === undefined ? limitMs : LIVE_PID_LIMITS * limitMs)
   );
 }
 
