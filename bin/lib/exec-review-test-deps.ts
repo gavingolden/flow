@@ -218,6 +218,7 @@ export function makeEnv(): Env {
       createdAt: new Date(Date.UTC(2026, 9, 26, 0, 0, n)).toISOString(),
       taskPaths: [],
       evidenceKey: `seed-${n}`,
+      snapshotAt: new Date(Date.UTC(2026, 9, 26, 0, 0, n)).toISOString(),
       ...over,
     };
     createDecision(env.repoHome, meta);

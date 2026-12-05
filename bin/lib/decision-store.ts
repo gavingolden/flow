@@ -75,6 +75,7 @@ export type DecisionMeta = {
   state: DecisionState;
   createdAt: string;
   startedAt?: string;
+  snapshotAt?: string;
   pid?: number;
   taskPaths: string[];
   evidenceKey: string;

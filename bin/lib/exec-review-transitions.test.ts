@@ -9,7 +9,12 @@ import {
 import { finishDecision, startQueued } from "./exec-review-finish";
 import { runJudge, startJudge } from "./exec-review-judge";
 import { prepareDecision } from "./exec-review-plan";
-import { goodVerdict, makeEnv, type Env } from "./exec-review-test-deps";
+import {
+  goodVerdict,
+  makeEnv,
+  planWith,
+  type Env,
+} from "./exec-review-test-deps";
 import { appendManagerLog } from "./manager-log";
 
 let e: Env;
@@ -101,6 +106,29 @@ describe("a watch decision", () => {
     expect(r.state).toBe("watched");
     expect(seen).toEqual({ state: "watched", started: [] });
     expect(e.spawns).toHaveLength(0);
+  });
+});
+
+describe("a decision whose snapshot is still being written", () => {
+  it("is not started by another process, and starts once Prepare has recorded it", () => {
+    e.addPipeline("sib", { phase: "implementing" }, planWith(["src/sib.ts"]));
+    let during: string[] | null = null;
+    const base = e.deps();
+    const deps = e.deps({
+      writeFile: (p, c) => {
+        if (p.includes("siblings") && during === null) {
+          during = startQueued(e.repoHome, base);
+        }
+        base.writeFile(p, c);
+      },
+    });
+    const r = prepareDecision(
+      { slug: "feat", kind: "plan", watch: false },
+      deps,
+    );
+    expect(during).toEqual([]);
+    expect(r.state).toBe("started");
+    expect(e.spawns).toHaveLength(1);
   });
 });
 

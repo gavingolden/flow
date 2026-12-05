@@ -12,6 +12,7 @@ import {
   listDecisions,
   pauseKeyForPhase,
   pauseStamp,
+  updateDecisionMeta,
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
@@ -171,6 +172,7 @@ export function prepareDecision(
   };
   createDecision(home, meta);
   snapshot(home, id, state, deps);
+  updateDecisionMeta(home, id, { snapshotAt: deps.now().toISOString() });
 
   if (input.watch) return watchOnly(home, meta, ctx, deps);
   const start = canStart(meta, listDecisions(home));

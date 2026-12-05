@@ -60,6 +60,7 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
   )) {
     const meta = readDecisionMeta(home, queued.id);
     if (meta === null || meta.state !== "queued") continue;
+    if (meta.snapshotAt === undefined) continue;
     if (!canStart(meta, listDecisions(home)).ok) continue;
     if (budgetReached(home, deps, meta.id)) continue;
     startPrepared(home, meta.id, deps);
