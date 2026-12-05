@@ -573,7 +573,7 @@ const DESCRIPTORS: Descriptor[] = [
   {
     key: "manager.maxExchangesPerPause",
     meaning:
-      "the most messages the manager sends one pipeline at one pause before it stops and escalates (positive integer)",
+      "the most messages the manager sends, plus decision calls made, at one pause before it stops and escalates (positive integer)",
     resolve: (read) => {
       const raw = getPath(safeRead(read), ["manager", "maxExchangesPerPause"]);
       const configured =
@@ -605,7 +605,7 @@ const DESCRIPTORS: Descriptor[] = [
   {
     key: "manager.parkedAfterDays",
     meaning:
-      "days a pause may wait before the manager parks it until an owner prompt names the pipeline (positive integer)",
+      "a pause already older than this many days when the manager first sees it is left to the owner until a prompt names the pipeline (positive integer)",
     resolve: (read) => {
       const raw = getPath(safeRead(read), ["manager", "parkedAfterDays"]);
       const configured =

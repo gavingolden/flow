@@ -30,7 +30,7 @@ const USAGE = `usage: flow-exec-review decide|judge|finish|order|charter|stamp-c
   decide      --kind plan|interview --slug <s> [--watch]
   judge       --repo <name> --decision <id>
   finish      --repo <name> --decision <id>
-  status     --slug <s> [--epic <e>]
+  status      --slug <s> [--epic <e>]
   order       --epic <e> --frontier <id,id,...>
   charter     --add "<line>" [--decision <id>]
   stamp-check --slug <s> --body-file <path>

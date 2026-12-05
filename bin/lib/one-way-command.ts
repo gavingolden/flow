@@ -10,6 +10,7 @@ const SHELL_TAGS = new Set([
 const SQL_START = /^(?:DROP|TRUNCATE|DELETE|ALTER|INSERT|UPDATE|CREATE)\b/;
 const BARE_WORD = /^[a-z][a-z0-9-]*$/;
 const LOCAL_PATH = /^[\w./-]+$/;
+const PATH_COMMAND = /^(?:~|\/)?[\w.-]*(?:\/[\w.-]+)+$/;
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=\S*\s+/;
 const ENV_OPTION = /^(?:-u\s+\S+|-i|--)(?:\s+|$)/;
 
@@ -42,7 +43,10 @@ function isCommandSpan(span: string): boolean {
   const { rest, local } = stripPrefixes(text);
   const tokens = rest.split(/\s+/).filter(Boolean);
   if (tokens.length < 2) return false;
-  return (local ? LOCAL_PATH : BARE_WORD).test(tokens[0]);
+  return (
+    (local ? LOCAL_PATH : BARE_WORD).test(tokens[0]) ||
+    PATH_COMMAND.test(tokens[0])
+  );
 }
 
 function fenceTag(line: string): string | null {

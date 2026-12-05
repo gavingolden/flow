@@ -61,6 +61,22 @@ export function firstSight(
   return entry;
 }
 
+/** True when today's spend plus the reservation for every other running or queued judgment reaches the daily budget. */
+export function budgetReached(
+  home: string,
+  deps: ExecReviewDeps,
+  exceptId?: string,
+): boolean {
+  const cfg = readManagerConfig(deps.readConfig);
+  const reserved = listDecisions(home).filter(
+    (d) => d.id !== exceptId && (d.state === "running" || d.state === "queued"),
+  ).length;
+  return (
+    dailySpendUsd(deps.now(), home) + reservedSpendUsd(reserved) >=
+    cfg.dailyBudgetUsd
+  );
+}
+
 export function gateRefusal(a: {
   home: string;
   repo: string;
@@ -99,11 +115,7 @@ export function gateRefusal(a: {
   if (commitmentCount({ log, ownerPrompts }) >= cfg.maxCommitments) {
     return { failed: "commitment-limit", finalExchange: false };
   }
-  const running = listDecisions(home).filter(
-    (d) => d.state === "running",
-  ).length;
-  const spent = dailySpendUsd(deps.now(), home) + reservedSpendUsd(running);
-  if (spent >= cfg.dailyBudgetUsd) {
+  if (budgetReached(home, deps)) {
     alertBudgetOnce(deps.now(), deps.notify, home, deps.readConfig, a.repo);
     return { failed: "budget-reached", finalExchange: false };
   }

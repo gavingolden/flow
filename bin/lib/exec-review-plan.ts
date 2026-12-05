@@ -25,7 +25,7 @@ import { canStart } from "./exec-review-queue";
 import { refuse, type RefusalContext } from "./exec-review-refuse";
 import { makeDecisionId, type ExecReviewDeps } from "./exec-review-shared";
 import { snapshot, watchOnly } from "./exec-review-snapshot";
-import type { PrepareResult, RefusalId } from "./exec-review-types";
+import type { PrepareResult } from "./exec-review-types";
 import type { DecisionLogPayload } from "./manager-log";
 import { repoManagerHome } from "./manager-home";
 import { readOwnerWords } from "./manager-owner-words";
@@ -33,9 +33,6 @@ import { repoNameForPath } from "./manager-scope";
 import { readThread } from "./manager-thread";
 import { planOneWayPaths } from "./one-way-paths";
 import { readState } from "./state";
-
-export type { PrepareResult, RefusalId };
-export { startPrepared };
 
 export function evidenceKey(a: {
   slug: string;
@@ -166,7 +163,7 @@ export function prepareDecision(
     kind: input.kind,
     pauseKey,
     stamp: ctx.stamp,
-    state: "queued",
+    state: input.watch ? "watched" : "queued",
     createdAt: deps.now().toISOString(),
     taskPaths: ctx.taskPaths,
     evidenceKey: key,

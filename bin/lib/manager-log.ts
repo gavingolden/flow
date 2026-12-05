@@ -1,9 +1,10 @@
 /**
- * The manager's scope-free decision log, `~/.flow/manager/log.jsonl`. The
- * sequencer (f1), the executive (f5), grants and prune all write here; every
- * entry carries `repo`, and `epic` / `slug` / `scope` when they apply. Readers
- * filter — a prompt-packet builder must always pass at least one filter key,
- * since this one file holds every repo's decisions.
+ * The manager's decision log. The root file, `~/.flow/manager/log.jsonl`, is
+ * written by the sequencer (f1), the executive (f5), grants and prune; the
+ * decision helper writes each repo's own, `~/.flow/manager/<repo>/log.jsonl`.
+ * Every entry carries `repo`, and `epic` / `slug` / `scope` when they apply.
+ * Readers filter — a prompt-packet builder must always pass at least one filter
+ * key, since the root file holds every repo's entries.
  */
 
 import * as fs from "node:fs";

@@ -32,6 +32,10 @@ describe("commandTexts inline spans", () => {
     "! gh pr merge 5",
     "sudo rm -rf x",
     "./bin/x deploy",
+    "bin/flow eval run x",
+    "/usr/local/bin/wrangler deploy",
+    "~/.flow/bin/flow-merge-guard merge 5",
+    "node_modules/.bin/wrangler deploy",
     "env -u FLOW_SLUG -u TMUX_PANE npx vitest run a.test.ts",
     "env -u FLOW_SLUG FLOW_LIVE=1 bunx vitest",
     "flow-merge-guard merge 5",
@@ -42,6 +46,7 @@ describe("commandTexts inline spans", () => {
 
   it.each([
     "bin/lib/a.ts",
+    "~/.flow/bin/flow-merge-guard",
     "PreconditionId",
     "subscription",
     "Run the migration now",

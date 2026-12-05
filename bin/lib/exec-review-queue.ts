@@ -7,6 +7,7 @@
 import {
   decisionDir,
   readDecisionMeta,
+  transitionDecision,
   updateDecisionMeta,
   type DecisionMeta,
 } from "./decision-store";
@@ -55,23 +56,22 @@ export function isStale(
   );
 }
 
-/** Marks the decision running, then spawns the registered detached judge; null when the spawn failed. */
+/** Claims queued -> running, then spawns the registered detached judge; null when the claim was lost or the spawn failed. */
 export function startJudge(
   home: string,
   id: string,
   deps: ExecReviewDeps,
 ): { pid: number } | null {
   const meta = readDecisionMeta(home, id);
-  if (meta === null || (meta.state !== "queued" && meta.state !== "running")) {
-    return null;
-  }
+  if (meta === null || meta.state !== "queued") return null;
   const worktree = readState(meta.slug, deps.stateDir)?.worktree;
   if (!worktree) return null;
   const dir = decisionDir(home, id);
-  updateDecisionMeta(home, id, {
+  const claimed = transitionDecision(home, id, ["queued"], {
     state: "running",
     startedAt: deps.now().toISOString(),
   });
+  if (claimed === null) return null;
   const spawned = deps.spawnDetached([
     "flow-spawn",
     "--detach",

@@ -159,10 +159,15 @@ export function readDecisionMeta(
   return null;
 }
 
-/** Read-modify-write under the decision's own lock; null when the decision does not exist. */
-export function updateDecisionMeta(
+/**
+ * Read-modify-write under the decision's own lock; null when the decision does
+ * not exist, or when `from` is given and the decision is not in one of those
+ * states (nothing is written then).
+ */
+export function transitionDecision(
   home: string,
   id: string,
+  from: DecisionState[] | null,
   patch: Partial<Omit<DecisionMeta, "id">>,
 ): DecisionMeta | null {
   return withFileLockSync(
@@ -170,12 +175,21 @@ export function updateDecisionMeta(
     () => {
       const cur = readDecisionMeta(home, id);
       if (cur === null) return null;
+      if (from !== null && !from.includes(cur.state)) return null;
       const next: DecisionMeta = { ...cur, ...patch, id };
       writeJsonAtomic(metaPath(home, id), next);
       return next;
     },
     { timeoutMs: 2000, pollMs: 25 },
   );
+}
+
+export function updateDecisionMeta(
+  home: string,
+  id: string,
+  patch: Partial<Omit<DecisionMeta, "id">>,
+): DecisionMeta | null {
+  return transitionDecision(home, id, null, patch);
 }
 
 export function listDecisions(home: string): DecisionMeta[] {

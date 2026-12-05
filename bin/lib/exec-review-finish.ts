@@ -12,11 +12,13 @@ import {
   decisionDir,
   listDecisions,
   readDecisionMeta,
+  transitionDecision,
   updateDecisionMeta,
 } from "./decision-store";
 import { writePacket } from "./exec-review-assemble";
 import { writeOutcome } from "./exec-review-conclude";
 import { readOptional } from "./exec-review-docs";
+import { budgetReached } from "./exec-review-gates";
 import { canStart, isStale, startJudge } from "./exec-review-queue";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult, PrepareResult } from "./exec-review-types";
@@ -59,6 +61,7 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
     const meta = readDecisionMeta(home, queued.id);
     if (meta === null || meta.state !== "queued") continue;
     if (!canStart(meta, listDecisions(home)).ok) continue;
+    if (budgetReached(home, deps, meta.id)) continue;
     startPrepared(home, meta.id, deps);
     started.push(meta.id);
   }
@@ -85,7 +88,7 @@ function noVerdict(
       }),
     );
   }
-  updateDecisionMeta(home, id, { state: "landed" });
+  transitionDecision(home, id, ["queued", "running"], { state: "landed" });
   conclude(home, id, deps);
 }
 

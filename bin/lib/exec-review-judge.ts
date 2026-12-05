@@ -10,7 +10,7 @@ import {
   DECISION_FILES,
   decisionDir,
   readDecisionMeta,
-  updateDecisionMeta,
+  transitionDecision,
 } from "./decision-store";
 import { finishDecision } from "./exec-review-finish";
 import {
@@ -54,6 +54,7 @@ export function runJudge(
     }),
     { cwd: state?.worktree ?? home },
   );
+  if (readDecisionMeta(home, id)?.state !== "running") return 0;
   const text =
     envelope.ran === true
       ? readHeadlessResult(envelope, out, deps.readFile)
@@ -75,7 +76,9 @@ export function runJudge(
       timedOut: envelope.skipReason === "claude-timeout",
     }),
   );
-  updateDecisionMeta(home, id, { state: "landed" });
+  if (transitionDecision(home, id, ["running"], { state: "landed" }) === null) {
+    return 0;
+  }
   finishDecision({ repo: meta.repo, decisionId: id }, deps);
   return 0;
 }

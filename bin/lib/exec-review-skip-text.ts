@@ -30,7 +30,7 @@ export const NEW_REFUSAL_TEXT: Record<
   "kind-mismatch":
     "the pipeline is stopped at a different kind of pause than the one asked about, so nothing was started",
   parked:
-    "the pipeline has been waiting longer than the parked limit, so it waits for you; name it in a message to the manager to wake it",
+    "the pipeline was already past the parked limit when the manager first saw it, so it waits for you; name it in a message to the manager to wake it",
   "exchange-limit":
     "the manager has already sent or asked as many times at this pause as it may, so it is yours now; answer the pipeline yourself or name it to reset the count",
   "commitment-limit":
