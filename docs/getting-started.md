@@ -57,7 +57,10 @@ To check on runs — including pipelines launched from other terminals but scope
 flow ls               # this repo's pipelines and their current phase
 flow ls --all-repos   # every repo's pipelines
 flow ls --cost        # add per-pipeline spend (--detail for a breakdown)
+flow ls --waits         # how long you take to answer, per pause type
 ```
+
+After the table, `flow ls` prints **Waiting on you** (the pipelines paused for your answer, longest wait first, each with what it needs) and **Watchers** (the manager waiter and any epic sequencer you started, marked `stopped` when its process is gone). A pipeline that needs a resume stays in the recovery footer instead. `flow ls --waits` replaces the table with the median time spent waiting in each kind of pause; add `--since <YYYY-MM-DD>` to start from a date. That is time in the pause, so a pause you ended with a cancel counts too.
 
 ## Resuming
 
@@ -82,7 +85,7 @@ RESUMING AT: review (PR #142, 2 findings open)
 `flow feature resume` refuses if the pipeline is actually still running. Under the tmux launcher you rarely need it at all: detach with `Ctrl-b d` and come back with `flow attach <name>` — the run never stopped. Lost track of what a pipeline was launched to do? The window shows the originating request under the Claude banner when it starts (and again after `/clear` or a compaction, unless the pipeline has finished, which stays clear), and `flow prompt [<slug>]` prints it back verbatim from another terminal.
 
 > [!TIP]
-> **Long run filling up the context?** Say "checkpoint this" (the `/flow-checkpoint` skill) and the supervisor flushes conversational state to disk and tells you it's safe to `/clear`. After you clear, a `SessionStart` hook auto-resumes the pipeline in the fresh session and re-injects the checkpoint. A `/clear` without a prior checkpoint clears normally. This also works inside an epic-design window (`flow epic create`) and an epic-run window (`flow epic run`). A `/clear` at a paused `needs-human` escalation resumes to the pending step in a feature or epic-design window: the supervisor shows what is waiting on you, and continues there when you reply `done`. It also works after the pipeline has finished: at a terminal phase (`merged`, `cancelled`, `epic-approved`) a `/clear` still carries your checkpoint over into the fresh session as context — it just does not resume the pipeline, since there is nothing left to resume. An epic-run window resumes from any phase — it shares the epic's `state.json`, which tracks the _design_ lifecycle, so it normally sits at `epic-approved` while the run itself is perfectly live.
+> **Long run filling up the context?** Say "checkpoint this" (the `/flow-checkpoint` skill) and the supervisor flushes conversational state to disk and tells you it's safe to `/clear`. After you clear, a `SessionStart` hook auto-resumes the pipeline in the fresh session and re-injects the checkpoint. A `/clear` without a prior checkpoint clears normally. A plain `approve` builds at once; reply `approve, then clear` to stop for a fresh context first. This also works inside an epic-design window (`flow epic create`) and an epic-run window (`flow epic run`). A `/clear` at a paused `needs-human` escalation resumes to the pending step in a feature or epic-design window: the supervisor shows what is waiting on you, and continues there when you reply `done`. It also works after the pipeline has finished: at a terminal phase (`merged`, `cancelled`, `epic-approved`) a `/clear` still carries your checkpoint over into the fresh session as context — it just does not resume the pipeline, since there is nothing left to resume. An epic-run window resumes from any phase — it shares the epic's `state.json`, which tracks the _design_ lifecycle, so it normally sits at `epic-approved` while the run itself is perfectly live.
 
 ## Cleaning up
 
