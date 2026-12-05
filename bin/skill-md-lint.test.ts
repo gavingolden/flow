@@ -6015,8 +6015,9 @@ describe("pr-review include-by-reference structure", () => {
         "on every `/flow-coder` run — UI edit-set or not —",
       );
       expect(slice).toContain(
-        'plus `--plan "$GUIDANCE_PLAN"` unless `coder-edit-set.retry.json` is present',
+        "plus `--plan auto` unless `coder-edit-set.retry.json` is present",
       );
+      expect(slice).not.toContain('--plan "$GUIDANCE_PLAN"');
       expect(slice).not.toContain("--design");
       expect(slice).toContain(
         'flow-untracked add --source coder --title "<untrackedTitle>"',
@@ -13338,10 +13339,11 @@ describe("coder design-reading enforcement (#981)", () => {
     const coder = skill("flow-coder");
     expect(nf).toContain("GUIDANCE_PLAN:");
     expect(nf).toContain("flow-coder-skills-check");
-    expect(nf).toContain('--plan "$GUIDANCE_PLAN"');
+    expect(nf).toContain("--plan auto");
     expect(nf).not.toContain("--design");
     expect(coder).toContain("flow-coder-guidance");
     expect(coder).toContain("GUIDANCE_PLAN");
+    expect(coder).toContain("appending `--plan auto` when `GUIDANCE_PLAN`");
     for (const s of [coder, nf]) {
       expect(s).toContain(".flow-tmp/coder-edit-set.json");
     }
