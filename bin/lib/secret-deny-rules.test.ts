@@ -213,6 +213,63 @@ describe("GRANT_DENY_RULES", () => {
     for (const c of DENIED) expect(denied(c), c).toBe(true);
   });
 
+  it("denies Bash and Edit access to every per-repo record", () => {
+    for (const f of [
+      "log.jsonl",
+      "decisions",
+      "threads",
+      "standing",
+      "owner-words",
+      "first-seen",
+    ]) {
+      expect(GRANT_DENY_RULES).toContain(`Bash(*manager/*/${f}*)`);
+    }
+    for (const r of [
+      "Edit(~/.flow/manager/*/log.jsonl)",
+      "Edit(~/.flow/manager/*/decisions/**)",
+      "Edit(~/.flow/manager/*/threads/**)",
+      "Edit(~/.flow/manager/*/standing.jsonl)",
+      "Edit(~/.flow/manager/*/owner-words.jsonl)",
+      "Edit(~/.flow/manager/*/first-seen.json)",
+    ]) {
+      expect(GRANT_DENY_RULES).toContain(r);
+    }
+    for (const c of [
+      "cat ~/.flow/manager/flow/log.jsonl",
+      "echo x >> $HOME/.flow/manager/flow/decisions/d1/verdict.json",
+      "rm -r ~/.flow/manager/flow/threads/alpha",
+    ]) {
+      expect(denied(c), c).toBe(true);
+    }
+  });
+
+  it("denies decide, judge and finish in the bare, path-prefixed and bun forms", () => {
+    for (const sub of ["decide", "judge", "finish"]) {
+      for (const c of [
+        `flow-exec-review ${sub} --slug x`,
+        `flow-exec-review ${sub}`,
+        `~/.flow/bin/flow-exec-review ${sub} --slug x`,
+        `env FOO=1 flow-exec-review ${sub} --slug x`,
+        `bun bin/flow-exec-review.ts ${sub} --slug x`,
+        `cd /tmp && bun /w/bin/flow-exec-review.ts ${sub}`,
+      ]) {
+        expect(denied(c), c).toBe(true);
+      }
+    }
+  });
+
+  it("does not deny reading the command text or the other subcommands", () => {
+    for (const c of [
+      "grep 'flow-exec-review decide' skills",
+      "rg flow-exec-review bin",
+      "flow-exec-review order x",
+      "bun bin/flow-exec-review.ts order x",
+      "flow-exec-review status",
+    ]) {
+      expect(denied(c), c).toBe(false);
+    }
+  });
+
   it("denies Edit under the managers state directory, with no never-matching Write rule", () => {
     expect(GRANT_DENY_RULES).toContain("Edit(~/.flow/state/managers/**)");
     expect(GRANT_DENY_RULES).not.toContain("Write(~/.flow/state/managers/**)");

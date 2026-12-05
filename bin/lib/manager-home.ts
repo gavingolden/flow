@@ -40,3 +40,21 @@ export function writeTextAtomic(file: string, text: string): void {
 export function writeJsonAtomic(file: string, value: unknown): void {
   writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 }
+
+export const RESERVED_HOME_NAMES: readonly string[] = ["rulings", "checkpoint"];
+
+const REPO_HOME_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** The per-repo manager home, `<root>/<repo>`; refuses names that would collide with a single-home entry or escape the root. */
+export function repoManagerHome(
+  repo: string,
+  root: string = managerHome(),
+): string {
+  if (RESERVED_HOME_NAMES.includes(repo)) {
+    throw new Error(`repo name "${repo}" is reserved in the manager home`);
+  }
+  if (!REPO_HOME_NAME.test(repo)) {
+    throw new Error(`repo name "${repo}" is not a valid manager home name`);
+  }
+  return path.join(root, repo);
+}

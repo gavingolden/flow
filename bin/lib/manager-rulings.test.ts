@@ -171,7 +171,7 @@ describe("a manager approve ruling", () => {
 
   it("is refused once the daily executive budget is reached", () => {
     execDecision("approve", "plan-1", "2026-11-01T10:30:00.000Z", {
-      costUsd: 25,
+      costUsd: 325,
     });
     expect(managerApprove()).toEqual({ ok: false, reason: "budget-reached" });
   });

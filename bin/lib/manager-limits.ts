@@ -1,0 +1,240 @@
+/**
+ * The one module that decides every count and every reset, from the decision
+ * log, the owner-prompt record and the pipeline's phase history. `shouldReset`
+ * is the only place a reset is decided; the counts call it. No model call.
+ */
+
+import type { PauseKey } from "./decision-store";
+import { EXEC_MAX_BUDGET_USD } from "./exec-review-shared";
+import type { ManagerLogEntry } from "./manager-log";
+import { names, type OwnerWords } from "./manager-owner-words";
+import { phaseEnteredAt, type PipelineState } from "./state";
+
+export const QUESTION_FIRST_WORDS: readonly string[] = [
+  "what",
+  "why",
+  "how",
+  "which",
+  "who",
+  "when",
+  "where",
+  "is",
+  "are",
+  "did",
+  "does",
+  "can",
+  "show",
+  "status",
+  "list",
+];
+
+export function isQuestion(text: string): boolean {
+  if (text.includes("?")) return true;
+  const first = text.trim().split(/\s+/)[0] ?? "";
+  return QUESTION_FIRST_WORDS.includes(first.toLowerCase());
+}
+
+export type ResetEvent =
+  | {
+      kind: "owner-prompt";
+      text: string;
+      namesTarget: boolean;
+      answersEscalation: boolean;
+    }
+  | { kind: "moved-past" };
+
+export function shouldReset(
+  count: "exchange" | "commitment",
+  event: ResetEvent,
+): boolean {
+  if (count === "commitment") {
+    return event.kind === "owner-prompt" && !isQuestion(event.text);
+  }
+  if (event.kind === "moved-past") return true;
+  return event.namesTarget || event.answersEscalation;
+}
+
+const GATE_RANK = 4;
+const PAUSE_RANK: Record<PauseKey, number> = {
+  "first-questions": 0,
+  "plan-interview": 1,
+  "plan-approval": 2,
+  gate: GATE_RANK,
+};
+const POST_APPROVAL = [
+  "checkpoint-pending-clear",
+  "implementing",
+  "installing-skills",
+  "verifying",
+  "ci-wait",
+  "ci-wait-pending",
+  "reviewing",
+  "browser-retry-pending",
+  "gating",
+];
+const PAST_GATE = ["merging", "merged", "cancelled"];
+
+/** A phase's place in the pipeline, or -1 for one a redirect can pass through. */
+function phaseRank(phase: string): number {
+  if (phase === "plan-review-pending") return PAUSE_RANK["plan-approval"];
+  if (POST_APPROVAL.includes(phase)) return PAUSE_RANK["plan-approval"] + 1;
+  if (PAST_GATE.includes(phase)) return GATE_RANK + 1;
+  switch (phase) {
+    case "triage-pending-interview":
+    case "triage-pending-clarification":
+      return PAUSE_RANK["first-questions"];
+    case "plan-pending-interview":
+      return PAUSE_RANK["plan-interview"];
+    case "plan-pending-review":
+    case "approval-pending-clarification":
+      return PAUSE_RANK["plan-approval"];
+    case "gated":
+      return GATE_RANK;
+    default:
+      return -1;
+  }
+}
+
+function at(ts: string): number {
+  const t = Date.parse(ts);
+  return Number.isNaN(t) ? 0 : t;
+}
+
+/** When the pipeline last entered a phase beyond this pause, after `sinceTs`; null when it has not. */
+function lastMovedPastAt(
+  state: PipelineState,
+  pauseKey: PauseKey,
+  sinceTs: string,
+): string | null {
+  const rank = PAUSE_RANK[pauseKey];
+  const entries = [
+    ...(state.phaseLog ?? []).map((e) => ({ phase: e.phase, at: e.at })),
+    { phase: state.phase, at: phaseEnteredAt(state) },
+  ];
+  let latest: string | null = null;
+  for (const e of entries) {
+    if (at(e.at) <= at(sinceTs) || phaseRank(e.phase) <= rank) continue;
+    if (latest === null || at(e.at) > at(latest)) latest = e.at;
+  }
+  return latest;
+}
+
+export function movedPast(
+  state: PipelineState,
+  pauseKey: PauseKey,
+  sinceTs: string,
+): boolean {
+  return lastMovedPastAt(state, pauseKey, sinceTs) !== null;
+}
+
+type CountArgs = {
+  log: ManagerLogEntry[];
+  ownerPrompts: OwnerWords[];
+  state: PipelineState;
+  pauseKey: PauseKey;
+};
+
+const EPOCH = new Date(0).toISOString();
+
+function sortedPrompts(prompts: OwnerWords[]): OwnerWords[] {
+  return [...prompts].sort((a, b) => at(a.ts) - at(b.ts));
+}
+
+/** Timestamp of this pause's last reset: an owner prompt that names it or answers its escalation, or the pipeline moving past it. */
+function lastExchangeReset(a: CountArgs): string {
+  const slug = a.state.slug;
+  const escalations = a.log.filter(
+    (e) =>
+      e.slug === slug &&
+      e.decision?.pauseKey === a.pauseKey &&
+      e.decision.action === "escalate",
+  );
+  const prompts = sortedPrompts(a.ownerPrompts);
+  const answering = new Set<string>();
+  for (const esc of escalations) {
+    const first = prompts.find((p) => at(p.ts) > at(esc.ts));
+    if (first && !isQuestion(first.text)) answering.add(first.id);
+  }
+  let reset = EPOCH;
+  for (const p of prompts) {
+    const hit = shouldReset("exchange", {
+      kind: "owner-prompt",
+      text: p.text,
+      namesTarget: names(p.text, slug),
+      answersEscalation: answering.has(p.id),
+    });
+    if (hit) reset = p.ts;
+  }
+  const moved = lastMovedPastAt(a.state, a.pauseKey, reset);
+  if (moved !== null && shouldReset("exchange", { kind: "moved-past" })) {
+    reset = moved;
+  }
+  return reset;
+}
+
+export function exchangeCount(a: CountArgs): number {
+  const since = at(lastExchangeReset(a));
+  return a.log.filter(
+    (e) =>
+      e.kind === "manager-send" &&
+      e.slug === a.state.slug &&
+      e.pauseKey === a.pauseKey &&
+      at(e.ts) > since,
+  ).length;
+}
+
+export function callCount(a: CountArgs): number {
+  const since = at(lastExchangeReset(a));
+  return a.log.filter(
+    (e) =>
+      e.kind === "decision" &&
+      e.slug === a.state.slug &&
+      e.decision !== undefined &&
+      e.decision.pauseKey === a.pauseKey &&
+      e.decision.action !== "refused" &&
+      e.decision.action !== "watched" &&
+      at(e.ts) > since,
+  ).length;
+}
+
+export function reservedSpendUsd(running: number): number {
+  return running * EXEC_MAX_BUDGET_USD;
+}
+
+function sentApprove(log: ManagerLogEntry[], send: ManagerLogEntry): boolean {
+  if (send.pauseKey === undefined) return false;
+  const before = log.filter(
+    (e) =>
+      e.kind === "decision" &&
+      e.slug === send.slug &&
+      e.decision?.pauseKey === send.pauseKey &&
+      at(e.ts) <= at(send.ts),
+  );
+  const last = before.sort((x, y) => at(y.ts) - at(x.ts))[0];
+  return last?.decision?.action === "approve";
+}
+
+export function commitmentCount(a: {
+  log: ManagerLogEntry[];
+  ownerPrompts: OwnerWords[];
+}): number {
+  let reset = EPOCH;
+  for (const p of sortedPrompts(a.ownerPrompts)) {
+    const hit = shouldReset("commitment", {
+      kind: "owner-prompt",
+      text: p.text,
+      namesTarget: false,
+      answersEscalation: false,
+    });
+    if (hit) reset = p.ts;
+  }
+  const committed = new Set<string>();
+  for (const e of a.log) {
+    if (e.slug === undefined || at(e.ts) <= at(reset)) continue;
+    if (e.kind === "launch") committed.add(e.slug);
+    else if (e.kind === "manager-send" && sentApprove(a.log, e)) {
+      committed.add(e.slug);
+    }
+  }
+  return committed.size;
+}

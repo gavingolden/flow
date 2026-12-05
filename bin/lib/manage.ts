@@ -154,6 +154,9 @@ function hookScript(helper: string): string {
 /** A pipeline session carries a deny on the whole `flow-manager-ctl` helper (rulings, proposals, scope); the manager is the one session allowed to call it. */
 const RULING_WRITER_DENY = /flow-manager-ctl/;
 
+/** The manager's session is the one exception that may start a shadow judgment; `judge` and `finish` stay denied. */
+const DECIDE_DENY = /flow-exec-review(?:\.ts)? decide/;
+
 /**
  * Writes the manager's own `claude --settings` file (never the shared pipeline
  * launch settings): the pipeline permissions with the secret-file and grant
@@ -188,7 +191,9 @@ export function ensureManagerSettings(
     },
     permissions: {
       deny: [
-        ...perms.deny.filter((r) => !RULING_WRITER_DENY.test(r)),
+        ...perms.deny.filter(
+          (r) => !RULING_WRITER_DENY.test(r) && !DECIDE_DENY.test(r),
+        ),
         // The verifier consumes a ruling; only the pipeline it names may run it.
         "Bash(*flow-exec-review ruling*)",
       ],
@@ -197,6 +202,7 @@ export function ensureManagerSettings(
         "Bash(flow-manager-wait)",
         "Bash(flow-manager-wait *)",
         "Bash(flow-manager-ctl *)",
+        "Bash(flow-exec-review decide *)",
       ],
     },
   };

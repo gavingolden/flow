@@ -42,7 +42,7 @@ export function readOwnerWords(home: string = managerHome()): OwnerWords[] {
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A whole-token match, so slug `fix` is not named by "fix-login". */
-function names(text: string, token: string): boolean {
+export function names(text: string, token: string): boolean {
   if (token.trim().length < 2) return false;
   return new RegExp(
     `(?<![A-Za-z0-9_-])${escape(token)}(?![A-Za-z0-9_-])`,

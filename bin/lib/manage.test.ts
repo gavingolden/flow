@@ -132,6 +132,28 @@ describe("ensureManagerSettings", () => {
     );
     expect(s.permissions.allow).toContain("Bash(flow-manager-ctl *)");
   });
+
+  it("lets the manager start a shadow decision but never judge or finish, and keeps the per-repo records denied", () => {
+    const file = ensureManagerSettings(path.join(dir, "ms2.json"));
+    const s = JSON.parse(fs.readFileSync(file, "utf8"));
+    const deny: string[] = s.permissions.deny;
+    expect(s.permissions.allow).toContain("Bash(flow-exec-review decide *)");
+    expect(deny.some((r) => /flow-exec-review(\.ts)? decide/.test(r))).toBe(
+      false,
+    );
+    for (const sub of ["judge", "finish"]) {
+      expect(deny).toContain(`Bash(flow-exec-review ${sub} *)`);
+      expect(deny).toContain(`Bash(bun *flow-exec-review.ts ${sub}*)`);
+    }
+    for (const r of [
+      "Bash(*manager/*/log.jsonl*)",
+      "Bash(*manager/*/decisions*)",
+      "Edit(~/.flow/manager/*/decisions/**)",
+      "Edit(~/.flow/manager/*/threads/**)",
+    ]) {
+      expect(deny).toContain(r);
+    }
+  });
 });
 
 describe("runManageCli", () => {

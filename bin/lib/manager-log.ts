@@ -7,6 +7,7 @@
  */
 
 import * as fs from "node:fs";
+import type { PauseKey } from "./decision-store";
 import { withFileLockSync, type LockOptions } from "./lock";
 import { managerFile, managerHome, managerLockPath } from "./manager-home";
 
@@ -26,6 +27,7 @@ export type ManagerLogKind =
   | "exec-challenge-outcome"
   | "exec-skip"
   | "exec-owner-reply"
+  | "decision"
   | "rollup"
   | "budget-alert"
   | "manager-send"
@@ -69,6 +71,45 @@ export type ExecLogPayload = {
   backstop?: boolean;
 };
 
+export type DecisionLogPayload = {
+  decisionId: string;
+  kind: "plan" | "interview";
+  pauseKey: PauseKey;
+  stamp: string;
+  action:
+    | "approve"
+    | "redirect"
+    | "answer"
+    | "ask"
+    | "escalate"
+    | "refused"
+    | "watched"
+    | "no-verdict";
+  reason: string;
+  packetPath?: string;
+  packetChars?: number;
+  movedOut?: number;
+  verdictPath?: string;
+  verdictReturned: boolean;
+  costUsd?: number;
+  msToVerdict?: number;
+  debateReply: boolean;
+  conditions: number;
+  stoppedBy?: "screen" | "judge";
+  failedCheck?: string;
+  errorTypes: string[];
+  oneWay: {
+    words: Array<{ pattern: string; line: string; where: "command" | "prose" }>;
+    paths: string[];
+  };
+  overlap: { siblings: number; files: number; dirs: number };
+  newestOwnerPromptId: string | null;
+  messageKind?: string;
+  messageSha256?: string;
+  model?: string;
+  effort?: string;
+};
+
 export type ManagerLogEntry = {
   ts: string;
   kind: ManagerLogKind;
@@ -84,6 +125,9 @@ export type ManagerLogEntry = {
   phase?: string;
   window?: string;
   exec?: ExecLogPayload;
+  decision?: DecisionLogPayload;
+  /** `manager-send` lines: the pause the message was sent at. */
+  pauseKey?: PauseKey;
   /** `rollup` lines only: `YYYY-MM` and counts by kind then outcome. */
   month?: string;
   counts?: Record<string, Record<string, number>>;

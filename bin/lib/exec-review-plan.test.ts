@@ -200,7 +200,7 @@ describe("daily budget", () => {
     );
 
   it("skips before any headless call once the cap is reached, logs one alert and notifies once", () => {
-    seedSpend(20);
+    seedSpend(300);
     const notified: string[][] = [];
     const d = deps({ notify: (a) => void notified.push(a) });
     const r = run(d);
@@ -215,7 +215,7 @@ describe("daily budget", () => {
     expect(calls).toHaveLength(0);
     expect(notified).toHaveLength(1);
     expect(notified[0]).toContain("waiting");
-    expect(notified[0].join(" ")).toContain("spender $20.00");
+    expect(notified[0].join(" ")).toContain("spender $300.00");
     expect(log().filter((e) => e.kind === "budget-alert")).toHaveLength(0);
     expect(
       readManagerLog({}, managerHome).filter((e) => e.kind === "budget-alert"),
@@ -224,7 +224,7 @@ describe("daily budget", () => {
   });
 
   it("still runs the review while spend is under the cap", () => {
-    seedSpend(19);
+    seedSpend(299);
     const r = run(deps({ notify: () => {} }));
     expect(r.ran).toBe(true);
     expect(calls).toHaveLength(1);
