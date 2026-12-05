@@ -374,8 +374,10 @@ function parseArgs(argv: string[]): Args | string {
       return `unknown argument '${flag}'`;
     }
     if (value === undefined) return `${flag} needs a value`;
-    if (flag === "--plan" && value.trim() === "")
-      return "--plan needs a non-empty value: a path, none, or auto";
+    if (value.trim() === "")
+      return flag === "--plan"
+        ? "--plan needs a non-empty value: a path, none, or auto"
+        : `${flag} needs a non-empty value`;
     i++;
     if (flag === "--plan") args.plan = value;
     else if (flag === "--transcript") args.transcripts.push(value);

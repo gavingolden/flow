@@ -690,6 +690,17 @@ describe("flow-coder-skills-check CLI", () => {
     }
   });
 
+  it("exits 2 naming the flag on a blank --artifact or --edit-set-file", () => {
+    for (const [flag, args] of [
+      ["--artifact", ["--artifact", " ", "--edit-set-file", editSetPath]],
+      ["--edit-set-file", ["--artifact", artifactPath, "--edit-set-file", ""]],
+    ] as const) {
+      const r = cli([...args]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain(`${flag} needs a non-empty value`);
+    }
+  });
+
   it("reports unsupplied metrics guidance from a plan file", () => {
     const planFile = path.join(tmp, "plan.md");
     fs.writeFileSync(
