@@ -68,6 +68,7 @@ describe("refusalText", () => {
     "charter",
     "repo-name",
     "packet-unavailable",
+    "pause-changed",
   ];
 
   it("gives every refusal id, old and new, its own non-empty sentence", () => {

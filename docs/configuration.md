@@ -555,7 +555,11 @@ the orchestrator's window ships (feature `f2b-orchestrator-window`).
 1. **Prepare** (`decide`) refuses before any spend when a check below fails;
    otherwise it writes the decision's folder and packet, starts the judge in the
    background and returns at once. It never waits for the judge or for you. At
-   most four judgments run at the same time; the rest wait in a queue.
+   most four judgments run at the same time; the rest wait in a queue. A
+   queued judgment is dropped without a call, and logged as refused with
+   `pause-changed`, when its turn comes and the pipeline has left that pause or
+   its plan or questions changed while it waited; the next `decide` judges the
+   current version.
    `--watch` builds the packet and logs it as `watched` without any model call.
 2. **Judge** (`flow-exec-review judge`, started by Prepare, never typed by hand)
    is one `flow-claude-headless` call with read-only tools (Read, Grep, Glob),

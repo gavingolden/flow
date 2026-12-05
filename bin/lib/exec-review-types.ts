@@ -13,7 +13,8 @@ export type RefusalId =
   | "budget-reached"
   | "charter"
   | "repo-name"
-  | "packet-unavailable";
+  | "packet-unavailable"
+  | "pause-changed";
 
 export type FinishResult = {
   decisionId: string;

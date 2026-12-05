@@ -79,6 +79,8 @@ export type DecisionMeta = {
   pid?: number;
   taskPaths: string[];
   evidenceKey: string;
+  /** sha256 of the judged documents as Prepare screened them. */
+  screenedSha?: string;
   prep?: DecisionPrep;
   result?: DecisionResult;
 };

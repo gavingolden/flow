@@ -13,10 +13,11 @@ import {
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
+import { judgedDigest } from "./exec-review-docs";
 import { defaultExecDeps, type ExecReviewDeps } from "./exec-review-shared";
 import type { HeadlessEnvelope } from "./headless-envelope";
 import { repoManagerHome } from "./manager-home";
-import type { PipelineState } from "./state";
+import { readState, type PipelineState } from "./state";
 
 export const CHARTER =
   "# Brief\n\n## Deciding on my behalf\n\n1. goal first\n\n### Standing corrections\n";
@@ -221,6 +222,13 @@ export function makeEnv(): Env {
       snapshotAt: new Date(Date.UTC(2026, 9, 26, 0, 0, n)).toISOString(),
       ...over,
     };
+    const pipeline = readState(meta.slug, env.stateDir);
+    if (pipeline && meta.screenedSha === undefined) {
+      meta.screenedSha = judgedDigest(meta.kind, pipeline, {
+        readFile: (p) => fs.readFileSync(p, "utf8"),
+        stateDir: env.stateDir,
+      });
+    }
     createDecision(env.repoHome, meta);
     return meta;
   };

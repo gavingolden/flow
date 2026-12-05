@@ -3,6 +3,7 @@
  * pipelines in the same repo. Nothing is clipped or summarised here.
  */
 
+import { createHash } from "node:crypto";
 import * as path from "node:path";
 import { stripCharterSection } from "./exec-charter";
 import type { ExecReviewDeps } from "./exec-review-shared";
@@ -94,6 +95,17 @@ export function judgedDocuments(
   return docs.length > 0
     ? docs
     : [{ name: "interview", body: "(no interview record was found)" }];
+}
+
+/** A sha256 over the judged documents' names and bodies, in order. */
+export function judgedDigest(
+  kind: "plan" | "interview",
+  state: PipelineState,
+  deps: Pick<ExecReviewDeps, "readFile" | "stateDir">,
+): string {
+  return createHash("sha256")
+    .update(JSON.stringify(judgedDocuments(kind, state, deps)))
+    .digest("hex");
 }
 
 /** The other unfinished pipelines of this repo whose worktree holds a plan. */

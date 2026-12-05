@@ -19,6 +19,7 @@ import { writePacket } from "./exec-review-assemble";
 import { writeOutcome } from "./exec-review-conclude";
 import { readOptional } from "./exec-review-docs";
 import { budgetReached } from "./exec-review-gates";
+import { dropIfPauseChanged } from "./exec-review-recheck";
 import { canStart, isStale, startJudge } from "./exec-review-queue";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult, PrepareResult } from "./exec-review-types";
@@ -63,6 +64,7 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
     if (meta.snapshotAt === undefined) continue;
     if (!canStart(meta, listDecisions(home)).ok) continue;
     if (budgetReached(home, deps, meta.id)) continue;
+    if (dropIfPauseChanged(home, meta, deps)) continue;
     startPrepared(home, meta.id, deps);
     started.push(meta.id);
   }

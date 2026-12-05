@@ -17,7 +17,7 @@ import {
   type PauseKey,
 } from "./decision-store";
 import { readCharter } from "./exec-charter";
-import { planPath, readOptional } from "./exec-review-docs";
+import { judgedDigest, planPath, readOptional } from "./exec-review-docs";
 import { reapStale, startPrepared } from "./exec-review-finish";
 import { gateRefusal } from "./exec-review-gates";
 import { taskPaths } from "./exec-review-overlap";
@@ -120,6 +120,7 @@ export function prepareDecision(
   }
 
   const worktree = state.worktree;
+  const screenedSha = judgedDigest(input.kind, state, deps);
   const planText = readOptional(deps, planPath(worktree));
   ctx.taskPaths = planText === null ? [] : taskPaths(planText);
   ctx.evidenceKey = key;
@@ -168,6 +169,7 @@ export function prepareDecision(
     createdAt: deps.now().toISOString(),
     taskPaths: ctx.taskPaths,
     evidenceKey: key,
+    screenedSha,
     prep: { settle, finalExchange: gate.finalExchange, oneWay },
   };
   createDecision(home, meta);

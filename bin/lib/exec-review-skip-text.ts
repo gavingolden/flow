@@ -41,6 +41,8 @@ export const NEW_REFUSAL_TEXT: Record<
     "your product brief has no usable Deciding on my behalf section, or it is too long, so nothing was started",
   "packet-unavailable":
     "the decision packet could not be built (the review prompt or the pipeline's worktree is missing), so nothing was started",
+  "pause-changed":
+    "the plan or the questions changed, or the pipeline moved on, while this judgment waited its turn, so it was dropped without a call and the next decision judges the current version",
   "repo-name":
     "the pipeline's repository name cannot be used as a manager folder name, so nothing was started",
 };
