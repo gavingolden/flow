@@ -30,6 +30,9 @@ Contents:
    point accepted or overridden.
 6. The questions the owner settled in the fourth round, as they were put
    to him at `fb0ea92`, and the three forks behind them.
+7. Text moved out of `design.md` at the review of `44798d0`.
+8. The cross-model review of `44798d0`, as recorded at `bc6da2f`.
+9. Text moved out of `design.md` at the last review, of `bc6da2f`.
 
 ## 1. Options, ranking and candidates
 
@@ -1142,3 +1145,158 @@ and a context that grows without limit. This design answers the first by
 never handing the judge a model-written summary: the judged document is
 whole, its neighbours are verbatim extracts, and every file is one read
 away. It answers the second by not judging in the window.
+
+## 8. Cross-model review of `44798d0` (as recorded at `bc6da2f`)
+
+Copied unchanged from `design.md` at commit `bc6da2f`, where it stood under
+`## Decision analysis`. The review of `bc6da2f` that followed is recorded
+in `design.md`.
+
+The final review, of `44798d0`: Gemini 4 Carbon (Medium) and Claude Opus
+5.5 (High), deep tier, each engaging all seven lenses (7/7). "Both" marks
+a point the two raised independently. Every accepted point was applied in
+the eighth revision (`9edf175`); V3 was accepted afterwards, in the ninth.
+
+Accepted:
+
+- **F1 (Gemini).** The orchestrator releases any covered PR whose auto-merge is off, whoever turned it off, and the owner's reply also works with every box ticked; an override from an owner line holds until the head changes (D5).
+- **F2 (both).** The owner's merge reply gets its own grammar in the merge guard, owned by `f4`; `f3` and `f4` say what survives of the old matcher (D2, D5).
+- **F3 (both).** The `merge` message and the send-back each get an entry and handling in the pipeline, and the gate contract is amended by name; the claim that an existing route would do is corrected (D5).
+- **F4 (Opus).** The one-way path check and the evidence check move into the pipeline's gate check; the polling and the check after a merge are deleted (D5).
+- **F5 (both).** An additive migration does not come to the owner. The owner then closed this as recommended and withdrew "start strict" (section 3.18, Q47).
+- **F6 (Gemini).** The word screen matches command blocks and command spans only, drops the bare nouns, and loses the per-repo ignore file and the tally (section 3.18, Q41).
+- **F7 (Opus).** A path a plan names is asked about once, at the gate (D5, section 3.18).
+- **F8 (Gemini).** A declared deviation holds a covered PR at the gate for a fit check; an undeclared one on a PR on auto merges unseen, as today (D5).
+- **F9 (both).** Judgments start detached and several run at once; the waiter logs a merge on auto without waking the window; the window's turns are stated as outside the daily limit (section 3.17, D4).
+- **F10 (Gemini).** The second model reads only where the orchestrator judges fit and starts early where the source allows; `watch` and `blocking` are cut (D14).
+- **F11 (both).** The record of the owner typing in a pipeline's window is cut (D4, Q44).
+- **F12 (Gemini).** A hold is tagged as the orchestrator's, and a `gated` pipeline is held with no phase change (D6).
+- **F13 (Gemini).** What a redirect costs the pipeline is stated, the freshness check is not weakened, and the prompt prefers one consolidated redirect (D3).
+- **F14 (Gemini).** A sibling's tasks for any file both plans touch go into the packet whole (D3, Q43).
+- **F15 (Opus).** Packet size is estimated before the first call; the turn-end hook records the pipeline's reply; `flow ls` and `flow manage` re-arm a dead waiter and a waiting pipeline writes that into its state; run cost is logged by who approved the plan (D2, D3, D5, Q17).
+- **F16 (Gemini).** No model call when a pipeline first appears; its plan pause does that work (requirement 9).
+- **F17 (Gemini).** A line typed by a hook resets no count; the existing filter is kept and tested (D4).
+- **F18 (both).** Request vetting's case against gains the four points named.
+- **V3 (both). Reset the committed-run count only on lines that are not questions.** Overridden at the reconciliation on the owner's earlier words. The owner then agreed with both reviewers, so it is accepted: a question does not reset the count, decided by a check with no model (D4, Q48).
+
+Overridden:
+
+- **V1 (Gemini). A deterministic dispatcher with a chat opened on demand.** The owner chose the window; F9 takes the parts that fix its named failures (Fork 10).
+- **V2 (Opus). Judge at the edge.** The owner wants one agent outside the pipelines that challenges them, debates them and re-plans across them. Kept as the named alternative (Fork 10).
+- **V4 (both). Cut read-only production checks.** Both raised it; the rationale is that the owner asked for them, and they run only from a committed list (D8).
+- **V5 (Gemini). Fold `f3` into `f2`, merge `f5` and `f6` sooner, one window across repos, cut drafted flow issues from `f9`.** Each was decided by the owner or overridden in an earlier round for reasons that still hold.
+- **V6 (Opus). A cheaper model for debate replies; `parkedAfterDays` as a constant.** The owner runs opus at high effort and asked for settings where they are reasonable; cost per call is logged from the first day.
+
+## 9. Text moved out at the last review (as it stood at `bc6da2f`)
+
+The last cross-model review also asked that `design.md` not grow. These
+passages were settled before it and are kept here word for word;
+`design.md` holds a shorter form of each.
+
+### Section 3.17: no live conversation between the window and the fresh agent
+
+There is no live conversation between the two, and the window cannot add
+text to a packet. The owner asked about both. A conversation would draw on
+the window's recall of a long session, which is the weakness the fresh
+call exists to avoid; it could not be replayed; and flow has no channel
+between a one-shot process and an interactive session. Nor is one needed:
+every line the owner types is recorded and is in the next packet, a
+pipeline's reply is on disk in its own words, and every file is one read
+away. So the window holds nothing the judge cannot read (Q40; the full
+argument is in `design-history.md`).
+
+### Section 3.19: the gap a second model fills, and how large it is
+
+**The gap, and how large it is.** The orchestrator's own judgments are a
+Claude call judging plans and PRs that Claude pipelines wrote, and the fit
+check at the gate is the one judgment with no read by another model in
+front of it. One study found that an LLM evaluator "scores its own outputs
+higher than others'" while human raters judged them equal (Panickssery et
+al., arXiv 2404.13076); that is measured for a model judging its own
+text, not for two models from one vendor. A second vendor's model is also
+less independent than it sounds: "LLM-as-a-judge scores favor models
+similar to the judge" and "model mistakes are becoming more similar with
+increasing capabilities" (Goel et al., arXiv 2502.04313). So agreement
+between the two is weaker evidence than it looks, which is why the read
+is an input the judge weighs and not a vote.
+
+Gemini alone never approves anything, no mechanical check, screen or
+limit changes, and Gemini's text sits in the packet as untrusted input.
+It reads at a gate where the orchestrator judges fit and nowhere else:
+not on a PR that merges on auto, not at a gate where the call only
+classifies open steps, not on a plan (which has its own review), not on
+an exchange of a debate.
+
+### Decision analysis: Forks 2 to 7
+
+**Fork 2: delete the old machinery inside the feature that replaces it, or
+in removal features of their own?**
+
+- **All inside.** Downstream: `f2`'s one review covers the new decider and
+  the removal of the old one together.
+- **All at the end.** Downstream: dead code through five pipelines, and two
+  deciders on disk until the last one.
+- **Mixed.** Downstream: `f2` removes every caller of the old path, `f3`
+  deletes the files nothing calls, and the sequencer loop and the driver
+  skill go inside `f5` and `f6`, which reshape them.
+
+Exclusive. Ranking: **mixed > all inside > all at the end**: one decider
+from the day `f2` merges, and today's epic commands work until adoption
+exists.
+
+**Fork 3: epics as a mode and epic changes, one feature or two?**
+
+- **One.** Downstream: a single large PR mixing launch mechanics with a new
+  exception to "never merges".
+- **Two.** Downstream: `f5` is usable alone (launch, notice, adopt), and
+  `f6`'s self-merge rule gets its own review.
+
+Exclusive. Ranking: **two > one**.
+
+**Fork 4: does merging land in the first version?**
+
+- **In `f2`.** Downstream: the first version changes the merge path before
+  the owner has seen the orchestrator judge anything.
+- **In `f4`.** Downstream: until `f4` nothing is released and no step is
+  sent back, and the trial waits for `f4` so that it covers both.
+
+Exclusive. Ranking: **`f4` > `f2`**.
+
+**Fork 5: do the standing records keep a feature of their own (`f8`)?**
+
+- **A lean `f8`.** Downstream: the first version decides without the
+  owner's standing instructions, and one more pipeline runs.
+- **Folded into `f2`.** Downstream: the packet reads them from the first
+  day, and the context pause and status-line script are not built.
+
+Exclusive. Ranking: **folded > a lean `f8`**.
+
+**Fork 6: where does the audit of test steps live?**
+
+- **In the pipeline's own review step only.** Downstream: no orchestrator
+  feature changes, and a pipeline that mis-gates has nobody checking it.
+- **A feature of its own, after `f4`.** Downstream: one more pipeline, and
+  `f4` ships a gate that sends every unticked step to the owner.
+- **Inside `f4`'s gate decision.** Downstream: `f4` carries the
+  classification and the send-back, in the one place that reads the steps
+  already.
+
+The first and third are complementary: the audit catches a mis-gated step
+now, and a type that keeps showing up is proposed as a fix to the skill at
+its source (`f9`, D13). The second excludes the third. Ranking: **inside
+`f4`, with the skill fix through `f9` > a feature of its own > the skill
+only**.
+
+**Fork 7: how is the fresh call checked against the owner's question?**
+
+- **A replay of recorded pauses, as a task in `f2`.** Downstream: `f2`
+  carries a snapshot step, a second reader and a replay script, and reads
+  another repo's records before the first version ships.
+- **A record of every live decision.** Downstream: the helper keeps each
+  decision's packet, verdict, cost, time and outcome, and the trial reads
+  it.
+
+Complementary in principle, since a replay could be added later. Ranking:
+**the record now > the replay in `f2`**. The owner confirmed the record;
+it measures what a replay would not, whether a packet fits the per-call
+limits and what a call costs.
