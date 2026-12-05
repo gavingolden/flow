@@ -73,9 +73,9 @@ Usage:
                                         open the one manager window over your pipelines
   flow grant <scope> --autonomy high|off [--delegate-ui] [--expires <n>h|d|w]
   flow grant <scope> --relay [--expires <n>h|d|w]
-                                        let the executive approve plans for you (--relay: only
+                                        force a cross-model plan review on a pipeline (--relay: only
                                         pass on answers you type in the manager window to the
-                                        paused pipeline; no paid executive review)
+                                        paused pipeline; no forced review)
                                         (scope: pipeline:<slug>, epic:<slug> or repo:<name>);
                                         'flow grant --list' shows live and expired grants
   flow config all [--slug <name>] [--json]
@@ -550,7 +550,7 @@ Options:
   --stop-when-idle    wake the manager to wind down once only you can move any pipeline
   --stop              remove the manager record and close its window`,
 
-  grant: `flow grant — let the executive approve plans for you
+  grant: `flow grant — force a cross-model plan review and let the manager pass on your answers
 
 Usage:
   flow grant <scope> --autonomy high|off [--delegate-ui] [--expires <n>h|d|w]
@@ -566,7 +566,7 @@ Options:
   --autonomy high   write the grant (plain terminal only, never inside a Claude session)
   --autonomy off    withdraw the grant (allowed from anywhere)
   --relay           let what you type in the manager window answer paused pipelines in
-                    this scope; never switches on executive reviews (plain terminal only)
+                    this scope; never forces a cross-model review (plain terminal only)
   --delegate-ui     recorded for a parked delegated UI sign-off; inactive today (high only)
   --expires <n>h|d|w
                     the grant lapses after n hours, days or weeks (high or --relay)

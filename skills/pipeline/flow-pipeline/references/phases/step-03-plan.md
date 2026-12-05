@@ -302,15 +302,7 @@ intent, not exhaustive specifications.** exists to close:
 ```bash
 METHOD_RESOLVED=$([ -f "$WORKTREE/.flow-tmp/method-resolved" ] && echo 1)
 ROUTE=$(flow-step3-route --intent "$INTENT" --plan-md-file "$WORKTREE/.flow-tmp/plan.md" ${METHOD_RESOLVED:+--method-resolved})
-EXEC_SCOPE=$(flow-exec-review status --slug "$FLOW_SLUG")
-echo "$EXEC_SCOPE"
 ```
-
-`$EXEC_SCOPE` rides in the same Bash call as the route, so a non-epic pipeline
-pays no extra turn. Echo its JSON in that call's output (`echo "$EXEC_SCOPE"`):
-the variable does not carry into a later Bash call, so any later call that needs
-the scope runs the `status` line again, and an empty result counts as not
-granted.
 
 The helper at `bin/flow-step3-route.ts` returns one of three decisions.
 The four-cell Prompt-Interpretation matrix it implements (feature/non-feature
@@ -336,16 +328,7 @@ only and the helper exact-matches against them. The blind survey's
   (keep-mine: one `REVISION:` pass first). Full protocol in
   [references/blind-survey.md](../blind-survey.md) "The method pause".
 
-- `$ROUTE` is `route-to-step-4` and intent is `feature` → **granted pipeline
-  first:** when `$EXEC_SCOPE` (the route block's
-  `flow-exec-review status --slug "$FLOW_SLUG"` line) prints
-  `granted: true` with `"plan"` in `classes` (a `--relay`-only grant falls
-  through), run step 4's
-  [Executive review (granted pipelines)](step-04-approval.md#executive-review-granted-pipelines)
-  BEFORE writing `plan-pending-review` (phase stays `planning`); its
-  `approve` continues straight into step 5 in this turn, its `challenge` loops
-  back to this step, and `defer` / `ran: false` fall through to the rest of
-  this bullet. Otherwise write `phase: plan-pending-review`. Then,
+- `$ROUTE` is `route-to-step-4` and intent is `feature` → write `phase: plan-pending-review`. Then,
   immediately before ending the turn:
 
   **Candidate follow-up issues disclosure.** Discovery lists

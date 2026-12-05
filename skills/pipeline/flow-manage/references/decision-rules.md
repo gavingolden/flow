@@ -1,6 +1,6 @@
 # Decision rules
 
-Contents: Decision table · Executive review · Writing and sending a ruling · Proposals · Never
+Contents: Decision table · Shadow decision · Writing and sending a ruling · Proposals · Never
 
 ## Decision table
 
@@ -9,51 +9,37 @@ Match the event's pipeline phase (from its brief), then act. "Log" means
 
 | Event / phase                                                                                                          | Do                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plan-pending-review` (transition, new)                                                                                | "Executive review" below. A ruling only on an `approve`; otherwise a needs-you line with the executive's recommendation                                                                                                                                                   |
+| `plan-pending-review` (transition, new)                                                                                | "Shadow decision" below, once per pause, then a needs-you line. Write no ruling                                                                                                                                                                                           |
 | `checkpoint-pending-clear` → `checkpoint-idle` (10 min with no owner action)                                           | `SendMessage` the peer `continue` to the slug. The 10 minutes keep you from racing the owner's own `/clear`. Tell the owner the trade-off: `continue` keeps the planning context through implementation instead of starting a fresh session                               |
 | `plan-pending-interview`, `triage-pending-interview`, `triage-pending-clarification`, `approval-pending-clarification` | Never answer. Draft the answers into a proposal (`proposal add --kind interview-draft --slug <s> --text "<the answer exactly as it should be sent>" --recommendation "<one line>"`); the owner replies `yes #N`, then an owner `answer` ruling carries the draft verbatim |
 | `triaged-no-change`                                                                                                    | Needs-you line: triage found nothing to change; confirm or redirect                                                                                                                                                                                                       |
 | `gated`                                                                                                                | Never tick a Test Step and never merge. Summarise the open Test Steps from the brief's `prSections` and the f4 evidence the PR body links; for a UI pipeline add one line on whether the change looks consistent with the repo's existing UI. Needs-you line              |
 | `needs-human`                                                                                                          | Needs-you line naming the window: `flow attach <slug>`                                                                                                                                                                                                                    |
 | `browser-retry-pending`                                                                                                | Needs-you line naming the window                                                                                                                                                                                                                                          |
-| `merged` for a pipeline in an epic                                                                                     | One wave review (below); reorders only, everything else as proposals                                                                                                                                                                                                      |
+| `merged` for a pipeline in an epic                                                                                     | Say it in one line to the owner; log it                                                                                                                                                                                                                                   |
 | `merged-out-of-band`, `gone`                                                                                           | One line to the owner; log it                                                                                                                                                                                                                                             |
 | `stale`                                                                                                                | Point at the open `stale-cancel` proposal; never cancel                                                                                                                                                                                                                   |
 | `ruling-unpicked`                                                                                                      | The pipeline did not take the ruling in 15 minutes: tell the owner to answer in `flow attach <slug>` (the status line already says so); write no second ruling                                                                                                            |
 | `new-candidate`                                                                                                        | A name only: ask the owner whether to add it to the scope                                                                                                                                                                                                                 |
 | `idle` (only under `flow manage --stop-when-idle`)                                                                     | Run `flow manage --stop`; say what finished                                                                                                                                                                                                                               |
 
-## Executive review
+## Shadow decision
 
-Only for a pipeline whose `flow-exec-review status --slug <s>` prints
-`granted: true` with the `plan` class. A `relay`-only grant never runs a review.
+The decision helper judges each plan pause in shadow: it records what it would
+have done and sends nothing.
 
-1. Write cross-pipeline facts the in-pipeline review lacked to
-   `context-<slug>.md` in your working directory: sibling pipelines' phases from
-   `status.md`, live notes from `flow-manager-note list --about <slug>`, a
-   merged sibling that changed what this plan builds on. Facts only, under
-   8,000 characters.
-2. Run `flow-exec-review review --kind plan --slug <s> --context-file context-<slug>.md`
-   with `timeout: 600000`. Add `--epic <e>` for an epic feature.
-3. Branch on the JSON, never the exit code:
-   - `ran: false`, `skipReason: no-new-evidence` → nothing new since the last
-     look; add the needs-you line and wait for a note or a sibling to change.
-   - `action: approve` → write a manager `approve` ruling citing
-     `.decisionId`; the pipeline stamps its own PR body when it accepts it.
-   - `action: challenge` → write a manager `redirect` ruling whose `--text`
-     carries `.memoPath` and `.decisionId`, so the memo is never stranded.
-   - `action: defer` or any other skip → needs-you line with `.recommendation`
-     (or `.skipText`); write no ruling.
-4. A wave review: `flow-exec-review review --kind wave --epic <e> --repo-root <repo>`
-   (the repo path is in the brief). It applies reorders only; relay anything it
-   proposes as a proposal.
+1. At a `plan-pending-review` transition in scope, run
+   `flow-exec-review decide --kind plan --slug <s>` once for that pause.
+2. It returns at once and finishes itself in the background: do not wait for it.
+3. Never read out, relay or send what it prepares, and write no ruling from it.
+4. Report the pause to the owner as before: the needs-you line, nothing more.
 
 ## Writing and sending a ruling
 
 1. `flow-manager-ctl ruling write --slug <s> --reply approve|redirect|answer --source manager|owner --reason "<why>" [--text "<text>"] [--decision <id>]`.
-   - `--source manager` needs `--decision <id>`: an executive decision logged
-     after the pipeline entered this pause (`approve` for approve; a challenge or
-     a redirect recommendation for redirect). A redirect or answer needs `--text`.
+   - No manager-sourced approval exists until the orchestrator's window ships:
+     do not write a `--source manager` ruling. Only the owner's typed answer is
+     relayed (`--source owner`). A redirect or answer needs `--text`.
    - `--source owner` needs an owner line typed after the pause began that is
      exactly `yes #N`, with #N this pipeline's handle in this pause, for
      `approve` or `answer` (an answer's `--text` must equal the interview-draft

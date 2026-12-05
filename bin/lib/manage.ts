@@ -362,7 +362,8 @@ function printScopeAndGrants(
     const cap = readManagerConfig().dailyBudgetUsd;
     console.log(
       "To answer from the manager window (free): flow grant <scope> --relay. " +
-        `To let paid executive reviews approve plans for you (capped at $${cap}/day): flow grant <scope> --autonomy high.`,
+        "flow grant <scope> --autonomy high also forces a cross-model plan review. " +
+        `Decision calls run in shadow at up to $3 each, inside the per-repo daily limit of $${cap}, and send nothing.`,
     );
   }
 }
