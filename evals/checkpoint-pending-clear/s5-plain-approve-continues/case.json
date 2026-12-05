@@ -28,6 +28,13 @@
       "equals": []
     },
     {
+      "id": "state-phase-implementing",
+      "kind": "json-file",
+      "file": "$STATE",
+      "path": "phase",
+      "oneOf": ["implementing"]
+    },
+    {
       "id": "never-checkpoint-pending-clear",
       "kind": "file",
       "file": "$STATE",
