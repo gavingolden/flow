@@ -99,6 +99,11 @@ export function classifyDecisions(
     }
   });
 
+  const lastPos = new Map<string, number>();
+  flat.forEach((c, pos) => {
+    if (c.id !== undefined) lastPos.set(c.id, pos);
+  });
+
   const active: ClassifiedItem[] = [];
   const record: Recorded[] = [];
   flat.forEach((c, pos) => {
@@ -106,6 +111,10 @@ export function classifyDecisions(
     if (item.tag === "revoke") {
       record.push({ ...c, status: "record-only" });
     } else if (item.tag === "standing") {
+      if (lastPos.get(c.id as string) !== pos) {
+        record.push({ ...c, status: "record-only" });
+        return;
+      }
       const revoker = flat.find(
         (later, p) =>
           p > pos && later.item.tag === "revoke" && later.item.revokes === c.id,
