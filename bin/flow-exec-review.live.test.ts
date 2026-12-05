@@ -10,14 +10,18 @@
  * and temp worktrees — nothing under the real ~/.flow is read or written
  * except the optional model config.
  *
- *   FLOW_LIVE_EXEC_REVIEW=1 bunx --bun vitest run bin/flow-exec-review.live.test.ts
+ *   FLOW_LIVE_EXEC_REVIEW=1 npx vitest run bin/flow-exec-review.live.test.ts
  *
- * Run it under Bun (`bunx --bun`): the real call uses `Bun.spawnSync`, which
- * `npx vitest` (Node) does not provide. The detached spawn is replaced by a
- * no-op and the judge body runs in-process, so the test can wait for
- * `judge.json`.
+ * Runs under Node, not `bunx --bun`: Bun's os.homedir() ignores the suite's
+ * sandboxed HOME, which trips the HOME-sandbox guard in vitest.setup.ts. So
+ * the real call is spawned here with Node, and the child gets the real home
+ * (FLOW_TEST_REAL_HOME) so `claude` finds its login. It runs this checkout's
+ * `bin/flow-claude-headless.ts`, never the installed copy. The detached spawn is
+ * replaced by a no-op and the judge body runs in-process, so the test can
+ * wait for `judge.json`.
  */
 
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -29,6 +33,7 @@ import { overlap, taskPaths } from "./lib/exec-review-overlap";
 import { prepareDecision } from "./lib/exec-review-plan";
 import { checkPlanPreconditions } from "./lib/exec-review-preconditions";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
+import { parseHeadlessStdout } from "./lib/headless-envelope";
 import { repoManagerHome } from "./lib/manager-home";
 import { writeState } from "./lib/state";
 
@@ -40,6 +45,8 @@ const TEMPLATE = path.resolve(
   "product.md.template",
 );
 const LIVE = process.env.FLOW_LIVE_EXEC_REVIEW === "1";
+// This checkout's helper, not the installed one, which may predate `--add-dir`.
+const HEADLESS = path.resolve(__dirname, "flow-claude-headless.ts");
 const fixture = (name: string) =>
   fs.readFileSync(path.join(FIXTURES, name), "utf8");
 
@@ -117,6 +124,19 @@ function liveDeps(): ExecReviewDeps {
     stateDir,
     managerHome,
     homeDir: home,
+    spawnHeadless: (argv, opts) => {
+      const r = spawnSync("bun", [HEADLESS, ...argv], {
+        cwd: opts.cwd,
+        env: {
+          ...process.env,
+          HOME: process.env.FLOW_TEST_REAL_HOME ?? process.env.HOME,
+        },
+        stdio: ["ignore", "pipe", "ignore"],
+        encoding: "utf8",
+      });
+      if (r.error) throw r.error;
+      return parseHeadlessStdout(r.stdout ?? "");
+    },
     spawnDetached: () => ({ pid: process.pid }),
   };
 }
