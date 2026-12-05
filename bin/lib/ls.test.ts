@@ -1083,6 +1083,7 @@ describe("runLsCli — --waits and --since", () => {
     [["--since", "2026-12-01"]],
     [["--waits", "--since", "yesterday"]],
     [["--waits", "--since", "2026-02-31"]],
+    [["--waits", "--since", "2026-13-01"]],
     [["--waits", "--since"]],
     [["--waits", "--cost"]],
     [["--waits", "--cost", "--detail"]],
@@ -1095,7 +1096,65 @@ describe("runLsCli — --waits and --since", () => {
     const code = await runLsCli(["--waits", "--since", "2026-12-01", "--all"]);
     expect(code).toBe(0);
     expect(log).toHaveBeenCalledTimes(1);
-    expect(String(log.mock.calls[0][0])).toBe("no owner waits recorded");
+    expect(String(log.mock.calls[0][0])).toBe(
+      "no waits on you recorded in this repo yet",
+    );
+  });
+
+  describe("with a telemetry log", () => {
+    let home: string;
+    let repo: string;
+    let other: string;
+    const gated = (ts: string, repoPath: string) =>
+      JSON.stringify({
+        version: 1,
+        ts,
+        event: "phase.transition",
+        slug: "a",
+        repo: repoPath,
+        attrs: { from: "gated", to: "merging", since_prev_ms: 60_000 },
+      });
+
+    beforeEach(() => {
+      home = fs.mkdtempSync(path.join(os.tmpdir(), "flow-ls-home-"));
+      repo = fs.realpathSync(initGitRepo());
+      other = fs.realpathSync(initGitRepo());
+      fs.mkdirSync(path.join(home, ".flow", "telemetry"), { recursive: true });
+      fs.writeFileSync(
+        path.join(home, ".flow", "telemetry", "events.jsonl"),
+        [
+          gated("2026-11-01T10:00:00.000Z", repo),
+          gated("2026-12-02T10:00:00.000Z", repo),
+          gated("2026-12-02T11:00:00.000Z", other),
+        ].join("\n"),
+      );
+      vi.stubEnv("HOME", home);
+      vi.spyOn(process, "cwd").mockReturnValue(repo);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      for (const d of [home, repo, other])
+        fs.rmSync(d, { recursive: true, force: true });
+    });
+
+    const summary = async (args: string[]): Promise<string> => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      expect(await runLsCli(args)).toBe(0);
+      return String(log.mock.calls[0][0]);
+    };
+
+    it("applies --since and, with --all, every repo", async () => {
+      expect(
+        await summary(["--waits", "--since", "2026-12-01", "--all"]),
+      ).toContain("all pauses waiting on you — 2 pauses");
+    });
+
+    it("scopes to the current repo by default", async () => {
+      expect(await summary(["--waits", "--since", "2026-12-01"])).toContain(
+        "all pauses waiting on you — 1 pause,",
+      );
+    });
   });
 });
 

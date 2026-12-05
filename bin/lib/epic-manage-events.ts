@@ -3,8 +3,9 @@
  * most one `flow-notify` per event key. The seen-set is rebuilt from the log on
  * restart, so a restart never re-notifies an open pause. Sequencer-level blocks
  * (drift halt, failed launch, GitHub pause, done) notify under the manage
- * window; owner-needed pipeline pauses notify under the feature's own window —
- * and only for phases the pipeline does not already announce (`notify` flag).
+ * window; owner-needed pipeline pauses notify under the feature's own window,
+ * once across the phase writer, waiter and sequencer (the `notify` flag marks
+ * the phases in `NOTIFY_PHASES`).
  */
 
 import {

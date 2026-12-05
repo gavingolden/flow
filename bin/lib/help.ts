@@ -366,9 +366,9 @@ Options:
   --detail              break the cost down by model (requires --cost)
   --all-repos           include every repository's pipelines, not just this one
   --all, -a             drop every default filter (today that is the repo filter)
-  --waits               print the median time spent waiting in each owner-needed pause
-                        (plan approval, interviews, clarifications, gated PRs) instead of
-                        the table; a pause that ended in a cancel counts too
+  --waits               print the median time pipelines spent waiting on you, by pause
+                        (e.g. plan approval, interviews, clarifications, gated PRs, a
+                        requested checkpoint clear) instead of the table; a pause that ended in a cancel counts too
   --since <YYYY-MM-DD>  only pauses that ended on or after this date (requires --waits)
 
 Annotations (shown after the pipeline name):

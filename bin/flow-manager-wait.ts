@@ -25,7 +25,7 @@
 
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
-import { OWNER_NEEDED_PHASES } from "./lib/epic-manage-board";
+import { OWNER_NEEDED_PHASES } from "./lib/owner-needed-phases";
 import { defaultExec, type ExecFn } from "./lib/epic-manage-observe";
 import { readManagerConfig } from "./lib/manager-config";
 import {
@@ -41,6 +41,7 @@ import {
 } from "./lib/manager-log";
 import { readNotes } from "./lib/manager-notes";
 import { notifyOwnerNeeded } from "./lib/manager-owner-notify";
+import { defaultNotify } from "./lib/owner-needed-announce";
 import { addProposal, readProposals } from "./lib/manager-proposals";
 import { readManagerRecord } from "./lib/manager-record";
 import { sendDailyReminder } from "./lib/manager-reminder";
@@ -154,18 +155,6 @@ const defaultWindowGone = (name: string): boolean =>
 /** One stable proposal id per stale pipeline, in the generator's `p-<6 hex>` shape, so re-adding replaces it. */
 function staleProposalId(slug: string): string {
   return `p-${createHash("sha1").update(`stale-cancel:${slug}`).digest("hex").slice(0, 6)}`;
-}
-
-function defaultNotify(args: string[]): void {
-  try {
-    Bun.spawn(["flow-notify", ...args], {
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
-    }).unref();
-  } catch {
-    // a missing flow-notify never stops the waiter
-  }
 }
 
 const hhmm = (d: Date): string =>

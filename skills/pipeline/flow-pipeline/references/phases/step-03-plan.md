@@ -439,7 +439,7 @@ only and the helper exact-matches against them. The blind survey's
   ```
   STATUS: AWAITING APPROVAL
   WHY: plan ready for review (intent=feature)
-  NEXT ACTION: reply approve / redirect <new direction> / cancel
+  NEXT ACTION: reply approve (or "approve, then clear" for a fresh context) / redirect <new direction> / cancel
     - /Users/you/code/me/flow-worktrees.noindex/flow-my-feature
     - /Users/you/code/me/flow-worktrees.noindex/flow-my-feature/.flow-tmp/plan.md
   ```

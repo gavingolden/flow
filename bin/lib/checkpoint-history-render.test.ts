@@ -385,6 +385,13 @@ describe("renderBrief", () => {
     const brief = renderBrief(doc, HIST);
     expect(brief.length).toBeLessThanOrEqual(HOOK_CONTEXT_MAX_CHARS);
     expect(brief).toContain("rule number 0 ");
+    expect(brief).toContain(`offset ${doc.activeLine}]`);
+    expect(brief).toContain("## Index of history.md");
+    for (const l of brief
+      .split("\n")
+      .filter((x) => x.includes("rule number"))) {
+      expect(l).toMatch(/rule number \d+ x{30} \(phase implementing, [^)]+\)$/);
+    }
   });
 
   it("should keep every standing item and cut only whole one-time items from an oversized brief", () => {

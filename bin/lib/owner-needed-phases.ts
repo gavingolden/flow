@@ -12,7 +12,7 @@ export const OWNER_NEEDED_PHASES: ReadonlySet<string> = new Set([
   "triaged-no-change",
 ]);
 
-/** Pipelines already announce gated / needs-human / browser-retry themselves; the sequencer notifies only the rest. */
+/** Pipelines announce gated / needs-human / browser-retry through their own terminal notices; these remaining phases are announced once by whichever of the phase writer, waiter or sequencer claims the owner-needed key first. */
 export const NOTIFY_PHASES: ReadonlySet<string> = new Set(
   [...OWNER_NEEDED_PHASES].filter(
     (p) => !["gated", "needs-human", "browser-retry-pending"].includes(p),

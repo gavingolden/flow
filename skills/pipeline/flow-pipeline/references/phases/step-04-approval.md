@@ -110,7 +110,10 @@ step 5. Nobody asked for a fresh context, so the turn does not end here.
    untagged line parses as a bogus `[one-time]` item).
 3. **Do not stop.** Here you do NOT arm the pending marker, and you do
    NOT write `checkpoint-pending-clear`: nobody will `/clear`, and an armed
-   marker would go stale through step 5. Continue into step 5 in this same turn.
+   marker would go stale through step 5. Step 3 already armed one at
+   `plan-pending-review`, so run `flow-checkpoint "$FLOW_SLUG" --consume` now:
+   it logs the approval note to history, retires the one-time items and clears
+   that marker. Then continue into step 5 in this same turn.
 
 ### Auto-checkpoint sub-step
 

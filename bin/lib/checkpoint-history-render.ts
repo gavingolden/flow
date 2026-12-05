@@ -515,7 +515,15 @@ export function renderBrief(
       maxChars - fixed([...head, ""], "").length - reserve,
     );
     active = activeSectionWithin(doc.activeItems, room);
-    marker = `[continued: Active instructions cut — Read ${historyPath} offset ${doc.activeLine}]`;
+    if (active.length > room) {
+      // Standing items are never dropped, so a standing-only list can still overflow: trim its tail on a line boundary so the marker and index survive.
+      const cut = active.slice(0, room);
+      const nl = cut.lastIndexOf("\n");
+      active = nl > 0 ? cut.slice(0, nl) : cut;
+    }
+    if (active.length < doc.active.length) {
+      marker = `[continued: Active instructions cut — Read ${historyPath} offset ${doc.activeLine}]`;
+    }
   }
   const parts = [...head, active];
   if (marker === "") {

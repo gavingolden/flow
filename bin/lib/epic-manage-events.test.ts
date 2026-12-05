@@ -56,6 +56,12 @@ describe("emit owner-needed", () => {
     expect(readManagerLog({ slug: "a" }, home)).toHaveLength(1);
   });
 
+  it("still notifies when the claim cannot take the log lock", () => {
+    fs.writeFileSync(path.join(home, "log.lock"), "1");
+    emit(ctx(), deps, pause);
+    expect(sent).toHaveLength(1);
+  });
+
   it("notifies and logs once when nothing has claimed the key", () => {
     const c = ctx();
     emit(c, deps, pause);

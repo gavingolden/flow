@@ -92,6 +92,12 @@ describe("announceOwnerNeededEntry", () => {
     expect(readManagerLog({}, home)).toEqual([]);
   });
 
+  it("still notifies when the claim cannot take the log lock", () => {
+    fs.writeFileSync(path.join(home, "log.lock"), "1");
+    expect(run(st("planning"), st("plan-pending-review"))).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
   it("defers to a key another writer already logged", () => {
     const next = st("plan-pending-review");
     expect(run(st("planning"), next)).toBe(true);

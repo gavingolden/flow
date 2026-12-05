@@ -30,6 +30,21 @@ export function ownerWaitsFrom(
   opts: OwnerWaitFilter = {},
 ): OwnerWait[] {
   const waits: OwnerWait[] = [];
+  const parsed = (line: string): Record<string, unknown> | null => {
+    try {
+      return JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  };
+  // A row written from a session that is not the pipeline's own (a /clear after PR open) has slug and repo nulled; its repo is the one the slug's other rows carry.
+  const repoBySlug = new Map<string, string>();
+  for (const line of lines) {
+    const r = parsed(line);
+    if (r && typeof r.slug === "string" && typeof r.repo === "string") {
+      repoBySlug.set(r.slug, r.repo);
+    }
+  }
   for (const line of lines) {
     if (line.trim() === "") continue;
     let e: Record<string, unknown>;
@@ -41,15 +56,22 @@ export function ownerWaitsFrom(
     if (e.event !== "phase.transition") continue;
     const attrs = (e.attrs ?? {}) as Record<string, unknown>;
     const { from, to, since_prev_ms: ms } = attrs;
-    if (typeof e.slug !== "string" || e.slug === "") continue;
+    const slug =
+      typeof e.slug === "string" && e.slug !== ""
+        ? e.slug
+        : typeof attrs.unmatched_slug === "string"
+          ? attrs.unmatched_slug
+          : "";
+    if (slug === "") continue;
     if (typeof from !== "string" || !OWNER_NEEDED_PHASES.has(from)) continue;
     if (to === from) continue;
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) continue;
     const ts = typeof e.ts === "string" ? e.ts : "";
     if (opts.since !== undefined && ts < opts.since) continue;
-    const repo = typeof e.repo === "string" ? e.repo : null;
+    const repo =
+      typeof e.repo === "string" ? e.repo : (repoBySlug.get(slug) ?? null);
     if (opts.sameRepo && (repo === null || !opts.sameRepo(repo))) continue;
-    waits.push({ slug: e.slug, phase: from, ms, ts, repo });
+    waits.push({ slug, phase: from, ms, ts, repo });
   }
   return waits;
 }
@@ -67,7 +89,7 @@ const duration = (ms: number | null): string =>
   ms === null ? "n/a" : formatDuration(ms) || "0s";
 
 export function renderWaitSummary(waits: OwnerWait[]): string {
-  if (waits.length === 0) return "no owner waits recorded";
+  if (waits.length === 0) return "no waits on you recorded in this repo yet";
   const byPhase = new Map<string, number[]>();
   for (const w of waits) {
     byPhase.set(w.phase, [...(byPhase.get(w.phase) ?? []), w.ms]);
@@ -75,12 +97,12 @@ export function renderWaitSummary(waits: OwnerWait[]): string {
   const row = (label: string, ms: number[]): string =>
     `  ${label} — ${ms.length} ${ms.length === 1 ? "pause" : "pauses"}, median ${duration(median(ms))}`;
   return [
-    "Time spent waiting in each owner-needed pause:",
+    "Time each pipeline spent waiting on you, by pause:",
     ...[...byPhase]
       .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
       .map(([phase, ms]) => row(REASON_BY_PHASE[phase] ?? phase, ms)),
     row(
-      "all owner-needed pauses",
+      "all pauses waiting on you",
       waits.map((w) => w.ms),
     ),
   ].join("\n");

@@ -1,8 +1,8 @@
 /**
- * One `flow-notify` per in-scope pause the pipeline does not announce itself
- * (everything in `NOTIFY_PHASES`). Dedup rides the epic sequencer's own
- * `owner-needed` log key, so whichever of the two writers sees a pause first
- * notifies and the other stays quiet.
+ * One `flow-notify` per in-scope pause (everything in `NOTIFY_PHASES`). Dedup
+ * rides the epic sequencer's own `owner-needed` log key, so whichever of the
+ * three writers (phase writer, waiter, sequencer) sees a pause first notifies
+ * and the others stay quiet.
  */
 
 import { claimManagerLogKey } from "./manager-log";

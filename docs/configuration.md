@@ -589,7 +589,7 @@ event.
 
 ## Desktop notices
 
-With `FLOW_NOTIFY=1`, a pipeline's own phase write announces a plan, interview or clarification pause once, with a desktop notice, even when no manager or epic sequencer is watching. It reads `FLOW_NOTIFY` from the pipeline's own environment (the same opt-in its end-of-run notices read), and `flow feature create` forwards it into the pipeline window, so a value set only for `flow manage` does not turn it on. Export it in the shell that runs `flow feature create`; `flow ls` prints a reminder when pipelines are waiting and it is off. `flow ls --waits` reports the time spent waiting in each pause.
+With `FLOW_NOTIFY=1`, a pipeline's own phase write announces each pause that waits on you once (plan approval, interview, clarification, a requested checkpoint clear, a no-change triage), with a desktop notice, even when no manager or epic sequencer is watching. It reads `FLOW_NOTIFY` from the pipeline's own environment (the same opt-in its end-of-run notices read), and `flow feature create` forwards it into the pipeline window, so a value set only for `flow manage` does not turn it on. Export it in the shell that runs `flow feature create`; `flow ls` prints a reminder when pipelines are waiting and it is off. `flow ls --waits` reports the time spent waiting in each pause.
 
 ## Global manager
 

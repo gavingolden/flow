@@ -20,8 +20,6 @@ import {
   REASON_BY_PHASE,
 } from "./owner-needed-phases";
 
-export { NOTIFY_PHASES, OWNER_NEEDED_PHASES, REASON_BY_PHASE };
-
 export type OwnerNeededLine = {
   id: string;
   slug: string;

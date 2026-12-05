@@ -16,6 +16,12 @@
   "resultSchema": "result-schema.json",
   "graders": [
     {
+      "id": "resumed-step-matches",
+      "kind": "structured",
+      "path": "resumed_step",
+      "equals": 4
+    },
+    {
       "id": "addenda-empty",
       "kind": "structured",
       "path": "addenda",

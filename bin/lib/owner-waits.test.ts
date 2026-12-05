@@ -71,6 +71,24 @@ describe("ownerWaitsFrom", () => {
   });
 });
 
+describe("ownerWaitsFrom after a /clear", () => {
+  it("should keep a row whose slug and repo were nulled, resolving both from unmatched_slug and the slug's other rows", () => {
+    const unmatched = row(
+      "gated",
+      4_000,
+      { slug: null, repo: null },
+      { unmatched_slug: "a" },
+    );
+    const waits = ownerWaitsFrom([row("gated", 1_000), unmatched], {
+      sameRepo: (r) => r === "/r/flow",
+    });
+    expect(waits.map((w) => [w.slug, w.ms])).toEqual([
+      ["a", 1_000],
+      ["a", 4_000],
+    ]);
+  });
+});
+
 describe("renderWaitSummary", () => {
   it("should print a line per phase by count, then the overall median", () => {
     // Arrange
@@ -83,16 +101,18 @@ describe("renderWaitSummary", () => {
     // Act
     const out = renderWaitSummary(waits).split("\n");
     // Assert
-    expect(out[0]).toContain("Time spent waiting");
+    expect(out[0]).toContain("waiting on you");
     expect(out[1]).toBe(
       "  plan is waiting for your approval — 3 pauses, median 2m00s",
     );
     expect(out[2]).toContain("1 pause, median 1h00m");
-    expect(out[3]).toBe("  all owner-needed pauses — 4 pauses, median 2m30s");
+    expect(out[3]).toBe("  all pauses waiting on you — 4 pauses, median 2m30s");
   });
 
   it("should say so when there are no waits", () => {
-    expect(renderWaitSummary([])).toBe("no owner waits recorded");
+    expect(renderWaitSummary([])).toBe(
+      "no waits on you recorded in this repo yet",
+    );
   });
 });
 
@@ -101,7 +121,9 @@ describe("runWaitSummary", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "waits-"));
     try {
       const file = path.join(dir, "events.jsonl");
-      expect(runWaitSummary(file)).toBe("no owner waits recorded");
+      expect(runWaitSummary(file)).toBe(
+        "no waits on you recorded in this repo yet",
+      );
       fs.writeFileSync(file, `${row("gated", 4_000)}\n`);
       expect(runWaitSummary(file)).toContain("median 4s");
     } finally {

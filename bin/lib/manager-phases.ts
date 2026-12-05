@@ -6,7 +6,7 @@
  * including the CI and plan-review waits.
  */
 
-import { OWNER_NEEDED_PHASES } from "./epic-manage-board";
+import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
 import { PIPELINE_PHASES } from "./state";
 
 export const MANAGER_WAKE_PHASES: ReadonlySet<string> = new Set([

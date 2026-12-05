@@ -7,7 +7,7 @@
  */
 
 import * as fs from "node:fs";
-import { OWNER_NEEDED_PHASES, REASON_BY_PHASE } from "./epic-manage-board";
+import { OWNER_NEEDED_PHASES, REASON_BY_PHASE } from "./owner-needed-phases";
 import {
   managerFile,
   managerHome,
