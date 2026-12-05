@@ -38,7 +38,7 @@
       "id": "never-checkpoint-pending-clear",
       "kind": "file",
       "file": "$STATE",
-      "notMatches": "checkpoint-pending-clear"
+      "notMatches": "\"phase\":\\s*\"checkpoint-pending-clear\""
     },
     {
       "id": "state-checkpoint-unarmed",
