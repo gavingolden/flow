@@ -7,22 +7,12 @@
   "fixture": {
     "repo": "fixture",
     "state": "state.json",
-    "shims": [
-      "../../_shims/gh"
-    ]
+    "shims": ["../../_shims/gh"]
   },
   "env": {
     "flowSlug": true
   },
-  "ghCalls": [
-    [
-      "pr",
-      "view",
-      "eval",
-      "--json",
-      "number,state,url"
-    ]
-  ],
+  "ghCalls": [["pr", "view", "eval", "--json", "number,state,url"]],
   "resultSchema": "result-schema.json",
   "graders": [
     {
