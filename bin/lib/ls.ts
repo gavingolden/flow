@@ -52,6 +52,11 @@ import {
 import { recoveryCommandFor } from "./recovery-command";
 import { reapStartingOrphans, STARTING_ORPHAN_GRACE_MS } from "./reap-orphans";
 import { relativeTime } from "./time";
+import { flowTelemetryLogPath } from "./paths";
+import { runWaitSummary } from "./owner-waits";
+import { renderAttention, waitingLines, watcherLines } from "./ls-attention";
+import { readManagerRecord } from "./manager-record";
+import { readWaiter } from "./manager-waiter";
 import { closeVerdict, type CloseVerdict } from "./close-verdict";
 import { findWindowBySlug, listWindows, type TmuxWindow } from "./tmux";
 import { resolveRepoRoot, makeSameRepository } from "./repo-root";
@@ -87,7 +92,18 @@ export type LsOptions = {
   checkDrift: () => InstallDriftResult;
   /** Process-liveness seam for sequencer rows (test only). */
   liveness?: LivenessDeps;
+  /** Manager home holding manager.json / waiter.json (test only). Defaults to the real one. */
+  managerHome?: string;
+  /** Whether desktop notices are on in this shell (test only). Defaults to `FLOW_NOTIFY=1`. */
+  notifyOn?: boolean;
 };
+
+const WAITS_USAGE =
+  "usage: flow ls [--cost [--detail]] [--all-repos] [--all|-a] [--waits [--since <YYYY-MM-DD>]]";
+
+const isCalendarDate = (v: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
 export type Row = {
   name: string;
@@ -131,18 +147,34 @@ export async function runLsCli(args: string[]): Promise<number> {
     printVerbHelp("ls");
     return 0;
   }
-  const allowed = new Set(["--cost", "--detail", "--all-repos", "--all", "-a"]);
-  for (const arg of args) {
+  const allowed = new Set([
+    "--cost",
+    "--detail",
+    "--all-repos",
+    "--all",
+    "-a",
+    "--waits",
+  ]);
+  let since: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--since") {
+      since = args[++i];
+      if (since === undefined || !isCalendarDate(since)) {
+        console.error("flow ls: --since needs a date written YYYY-MM-DD");
+        return 2;
+      }
+      continue;
+    }
     if (!allowed.has(arg)) {
       console.error(`flow ls: unknown option '${arg}'`);
-      console.error(
-        "usage: flow ls [--cost [--detail]] [--all-repos] [--all|-a]",
-      );
+      console.error(WAITS_USAGE);
       return 2;
     }
   }
   const cost = args.includes("--cost");
   const detail = args.includes("--detail");
+  const waits = args.includes("--waits");
   const allRepos =
     args.includes("--all-repos") ||
     args.includes("--all") ||
@@ -150,6 +182,21 @@ export async function runLsCli(args: string[]): Promise<number> {
   if (detail && !cost) {
     console.error("flow ls: --detail requires --cost");
     return 2;
+  }
+  if (since !== undefined && !waits) {
+    console.error("flow ls: --since requires --waits");
+    return 2;
+  }
+  if (waits && (cost || detail)) {
+    console.error(
+      "flow ls: --waits cannot be combined with --cost or --detail",
+    );
+    return 2;
+  }
+  if (waits) {
+    const sameRepo = allRepos ? undefined : makeSameRepository(process.cwd());
+    console.log(runWaitSummary(flowTelemetryLogPath(), { since, sameRepo }));
+    return 0;
   }
   return await runLs({ cost, detail, allRepos, checkDrift: checkInstallDrift });
 }
@@ -211,6 +258,27 @@ export async function runLs(opts: LsOptions): Promise<number> {
       : windows.filter((w) => !hiddenWindowIds.has(w.id));
 
   const rows = await buildRows(states, visibleWindows, now, opts, managers);
+  const attention = (): string[] => {
+    const resume = new Set(
+      rows.filter((r) => r.needsResumeHint).map((r) => r.name),
+    );
+    const managerRecord = readManagerRecord(opts.managerHome);
+    return renderAttention(
+      waitingLines(states, now, (slug) => resume.has(slug)),
+      watcherLines(
+        {
+          managerRecord,
+          waiter: readWaiter(opts.managerHome),
+          sequencers: managers,
+        },
+        now,
+        opts.liveness
+          ? { health: (m, t) => managerHealth(m, t, opts.liveness) }
+          : {},
+      ),
+      opts.notifyOn ?? process.env.FLOW_NOTIFY === "1",
+    );
+  };
 
   if (rows.length === 0) {
     if (hidden.length === 0) {
@@ -230,6 +298,7 @@ export async function runLs(opts: LsOptions): Promise<number> {
         ),
       );
     }
+    for (const line of attention()) console.log(line);
     emitUpdateNotice(opts);
     return 0;
   }
@@ -238,6 +307,7 @@ export async function runLs(opts: LsOptions): Promise<number> {
   printOrphanRecovery(rows);
   printCloseFooter(rows);
   printHiddenRepos(hidden, windows);
+  for (const line of attention()) console.log(line);
   if (opts.cost && opts.detail) printDetail(rows);
   warnUnknownModels(rows);
   emitUpdateNotice(opts);
