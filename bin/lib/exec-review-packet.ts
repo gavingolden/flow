@@ -13,7 +13,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { EpicManifest } from "./epic-manifest-schema";
+import { fitPacket } from "./exec-review-extracts";
 import type { ManagerLogEntry } from "./manager-log";
+import type { OwnerWords } from "./manager-owner-words";
+import type { StandingRecord } from "./manager-standing";
+import type { ThreadEntry } from "./manager-thread";
 import { resolveFlowSource } from "./paths";
 
 export const PACKET_CHAR_LIMIT = 90_000;
@@ -59,8 +63,8 @@ function neutralise(body: string): string {
   return body.replace(/<\s*(\/?)\s*packet-section/gi, "<\\$1packet-section");
 }
 
-function render(s: Section): string {
-  return `<packet-section name="${s.name}">\n${neutralise(s.body).trim()}\n</packet-section>`;
+function render(s: { name: string; body: string }): string {
+  return `<packet-section name="${s.name.replace(/["<>]/g, "")}">\n${neutralise(s.body).trim()}\n</packet-section>`;
 }
 
 /** Truncate from the END of the list (lowest priority) until the packet fits. */
@@ -145,4 +149,123 @@ export function buildWavePacket(input: {
     { name: "newly-merged", body: merged || "(none)" },
   ];
   return `${assemble(sections)}\n\nReply with the JSON object only.\n`;
+}
+
+export type PacketSection = {
+  name: string;
+  body: string;
+  movable: boolean;
+  priority: number;
+  restAt?: string;
+  shrinkTo?: string;
+  movedTo?: string;
+};
+
+export type BuiltPacket = {
+  text: string;
+  chars: number;
+  sections: Array<{
+    name: string;
+    chars: number;
+    placement: "inline" | "file";
+    path?: string;
+  }>;
+  newestOwnerPromptId: string | null;
+};
+
+const fixed = (name: string, body: string): PacketSection => ({
+  name,
+  body,
+  movable: false,
+  priority: 0,
+});
+
+function taskBody(input: {
+  kind: string;
+  readablePaths: string[];
+  finalExchange: boolean;
+  settle: string[];
+}): string {
+  const lines = [
+    `kind: ${input.kind}`,
+    `files you may read:\n${input.readablePaths.map((p) => `- ${p}`).join("\n") || "(none)"}`,
+  ];
+  if (input.finalExchange) {
+    lines.push(
+      "This is the last exchange: state both positions, the pipeline's and yours, in the verdict.",
+    );
+  }
+  if (input.settle.length > 0) {
+    lines.push(
+      `Settle each of these items, as a condition on an approve or by escalating:\n${input.settle.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
+    );
+  }
+  return lines.join("\n\n");
+}
+
+/** No section is clipped; a section too large for the packet is moved to a file by `fitPacket`. */
+export function buildDecisionPacket(input: {
+  kind: "plan" | "interview";
+  prompt: string;
+  charter: string;
+  brief: string | null;
+  standing: StandingRecord[];
+  judged: Array<{ name: string; body: string }>;
+  extracts: PacketSection[];
+  thread: ThreadEntry[];
+  ownerPrompts: OwnerWords[];
+  readablePaths: string[];
+  finalExchange: boolean;
+  settle: string[];
+  moveOut?: { limit: number; write: (name: string, body: string) => string };
+}): BuiltPacket {
+  const standing = input.standing
+    .map(
+      (r) =>
+        `- ${r.id} [${r.kind}] ${r.label}${r.slug ? ` (${r.slug})` : ""}: ${r.text}`,
+    )
+    .join("\n");
+  const thread = input.thread
+    .map(
+      (t) =>
+        `- ${t.ts} ${t.from}${t.decisionId ? ` decision=${t.decisionId}` : ""}: ${t.text}`,
+    )
+    .join("\n");
+  const owner = input.ownerPrompts
+    .map((o) => `- ${o.id} ${o.ts}: ${o.text}`)
+    .join("\n");
+  let sections: PacketSection[] = [
+    fixed("decision-prompt", input.prompt),
+    fixed("task", taskBody(input)),
+    fixed("charter", input.charter),
+    fixed("product-brief", input.brief ?? "(no product brief)"),
+    fixed("standing-records", standing || "(none)"),
+    ...input.judged.map((j) => fixed(`judged-${j.name}`, j.body)),
+    ...input.extracts,
+    fixed("thread", thread || "(no earlier exchange)"),
+    fixed("owner-prompts", owner || "(none since the last decision)"),
+  ];
+  if (input.moveOut) {
+    sections = fitPacket(
+      sections,
+      input.moveOut.limit,
+      input.moveOut.write,
+    ).sections;
+  }
+  const text = `${sections.map(render).join("\n\n")}\n\nReply with the JSON object only.\n`;
+  const newest = input.ownerPrompts.reduce<OwnerWords | null>(
+    (best, o) => (best === null || o.ts >= best.ts ? o : best),
+    null,
+  );
+  return {
+    text,
+    chars: text.length,
+    sections: sections.map((s) => ({
+      name: s.name,
+      chars: s.body.length,
+      placement: s.movedTo ? "file" : "inline",
+      ...(s.movedTo ? { path: s.movedTo } : {}),
+    })),
+    newestOwnerPromptId: newest?.id ?? null,
+  };
 }
