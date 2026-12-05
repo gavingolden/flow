@@ -892,3 +892,253 @@ the owner's (Q36).
 The first two are complementary over time: the helper is the same, and
 only who starts it changes. The third excludes both. Ranking: **the window
 now, the waiter later if the trial supports it > no window** (Q38).
+
+## 7. Text moved out at the final review (as it stood at `44798d0`)
+
+The final cross-model review asked that `design.md` not grow. These
+passages were settled before that review and are kept here word for word;
+`design.md` holds a shorter form of each.
+
+### Fork 1: the trade-offs side by side, and what a wake costs
+
+The trade-offs, side by side:
+
+| | A fresh agent per judgment | The window as judge |
+| --- | --- | --- |
+| What it knows | The packet and what it chooses to read. Nothing the owner said that was not recorded | Everything said and seen in the session, until a compaction |
+| Consistency | The same inputs and the same starting point every time | Depends on what else is in context and how long the session has run |
+| Replay | A decision is a packet file and a verdict file | Cannot be replayed |
+| Independence | Does not inherit the window's earlier conclusions | May lean on its own earlier calls |
+| After a clear or a compaction | Unaffected | Loses whatever was not on disk |
+| Cost of one wake | The whole packet, loaded from nothing | Small while the cache is warm, large when it is not |
+| Delay | A process start and a full read, up to the 8-minute limit | None |
+
+Cost is conditional. With the cache prices in
+`docs/token-spend-analysis.md:63` and illustrative sizes: a 300,000-token
+window read back from the cache costs about a tenth of its size in input,
+which is less than a 50,000-token packet loaded fresh, when the previous
+wake was under an hour ago. When it was not, the window is written to the
+cache again at twice the input price, about ten times the packet. Plan
+approval to gate is about 68 minutes of medians, so a window that wakes
+only at those two points misses the hour more often than not, and a window
+in a busy repo that wakes every few minutes mostly hits it.
+
+### Forks 2 to 7 as weighed
+
+**Fork 2: delete the old machinery inside the feature that replaces it, or
+in removal features of their own?**
+
+- **All inside.** Downstream: `f2`'s one review covers the new decider and
+  the removal of the old one together.
+- **All at the end.** Downstream: dead code through five pipelines, and two
+  deciders on disk until the last one.
+- **Mixed.** `f2` removes every caller of the old path, so there is one
+  decider from the day it merges and nothing to bypass. `f3` then deletes
+  the grant and ruling files that nothing calls. The sequencer loop goes
+  inside `f5`, because `f5` reshapes those same files into `flow epic next`.
+  The driver skill goes inside `f6`, because `f6` replaces its last recipe.
+
+Exclusive. Ranking: **mixed > all inside > all at the end**. Mixed keeps
+the review of `f2` about the new decider, and keeps today's epic commands
+working until adoption exists.
+
+**Fork 3: epics as a mode and epic changes, one feature or two?**
+
+- **One.** Downstream: a single large PR mixing launch mechanics with a new
+  exception to "never merges", and epic changes arrive one pipeline sooner.
+- **Two.** Downstream: `f5` is usable alone (launch, notice, adopt), and
+  `f6`'s self-merge rule gets its own review.
+
+Exclusive. Ranking: **two > one**.
+
+**Fork 4: does merging land in the first version?**
+
+- **In `f2`.** Downstream: the first version is larger and changes the merge
+  path before the owner has seen the orchestrator judge anything.
+- **In `f4`.** Downstream: the first version is smaller; until `f4` no
+  merge is taken over and no step is sent back. The trial waits for `f4`
+  so that it covers both.
+
+Exclusive. Ranking: **`f4` > `f2`**.
+
+**Fork 5: do the standing records keep a feature of their own (`f8`)?**
+
+- **A lean `f8`.** Downstream: `f2` ships a packet without the owner's
+  standing instructions, so the first version decides without them, and one
+  more pipeline runs.
+- **Folded into `f2`.** Downstream: the packet reads them from the first
+  day; the context pause, the status-line script and the session spend
+  limit are not built at all.
+
+Exclusive. Ranking: **folded > a lean `f8`**.
+
+**Fork 6: where does the audit of test steps live?**
+
+- **In the pipeline's own review step only.** Fix the skill that leaves
+  runnable steps unticked. Downstream: no orchestrator feature changes;
+  nothing gives the orchestrator the authority the owner asked for, and a
+  pipeline that mis-gates has nobody checking it.
+- **A feature of its own, after `f4`.** Downstream: one more pipeline, and
+  `f4` ships a gate that sends every unticked step to the owner, which is
+  what the owner objected to.
+- **Inside `f4`'s gate decision.** Downstream: `f4` carries the
+  classification and the send-back; the gate decision is the one place
+  that reads the steps already.
+
+The first and third are complementary: the audit catches a mis-gated step
+now (`f4`), and when the owner reviews learnings a type that keeps showing
+up is proposed as a fix to the skill at its source (`f9`, D13). The second excludes the third. Ranking:
+**inside `f4`, with the skill fix through `f9` > a feature of its own > the
+skill only**.
+
+**Fork 7: how is the fresh call checked against the owner's question?**
+
+- **A replay of recorded pauses, as a task in `f2`.** Downstream: `f2`
+  carries a snapshot step, a second reader and a replay script, reads
+  another repo's private records and spends on paid runs before the first
+  version ships.
+- **A record of every live decision.** Downstream: the helper keeps each
+  decision's packet, verdict, cost, time and outcome, and the trial reads
+  it.
+
+Complementary in principle, since a replay could be added later. Ranking:
+**the record now > the replay in `f2`**. The owner confirmed the record.
+Two of the four recorded cases have lost their inputs, and the record
+measures what a replay would not: whether a packet fits the per-call
+limits, and what a call costs.
+
+### Section 3.17: why there is no live conversation, and how a fact reaches the judge
+
+There is no live conversation between the two. The owner asked whether
+there is an argument for one, and whether it would defeat the purpose.
+There is an argument: the window may know something the packet lacks. A
+conversation is the wrong way to deliver it, for three reasons.
+
+1. The window's answers would come from its recall of a long conversation.
+   That is the weakness the fresh call exists to avoid.
+2. The decision could not be replayed. A packet and a verdict are files; a
+   conversation is not.
+3. It needs a channel between a one-shot process and an interactive
+   session, which flow does not have.
+
+**How a fact the window knows reaches the judge.** The owner asked whether
+the window should ever be able to turn a refusal into an approval. The
+case for it is real: the owner said something a minute ago, or another
+pipeline just reported a fact, and the fresh agent refused without knowing
+it. No channel from the window to the packet is needed for that. Every
+line the owner types is recorded and is in the next packet. A pipeline's
+reply is on disk in its own words. Every file is one read away. So the
+window holds nothing the judge cannot read.
+
+- The window cannot turn a refusal into an approval.
+- It cannot add text to a packet. To add a fact, the fact goes on disk, as
+  a standing instruction or as a line the owner types, and the next
+  decision reads it.
+- When the fresh agent lacks a fact about the code it asks the pipeline,
+  which is a verdict (`ask`), and reads files itself. There is no "need
+  more information" round trip to the window.
+- The window may always hold a verdict and escalate. It can be more
+  cautious than the verdict and never less.
+- The owner's own word overrides anything.
+- Neither agent can override the mechanical checks.
+
+A refusal made in ignorance is corrected by the next decision, made with
+the fact on disk (Q40).
+
+### Section 3.4: the field record in full
+
+**Manager, flow repo, 2026-11-13 to 2026-12-01** (its decision log, 83 lines):
+
+- 31 logged decisions. 9 said a new pipeline needed nothing, 9 reported a
+  merge, 9 asked the owner to approve a plan, 2 sent `continue` to a pipeline
+  idle after approval, 1 summarised a gated PR, and 1 drafted an interview
+  answer that was never sent because the owner answered in the pipeline
+  window.
+- 0 rulings written. 0 executive reviews triggered. The flow repo never had a
+  grant, and the owner never typed `yes #N`.
+- 17 daily reminders. The four flow plans it listed are still unapproved
+  after 19 to 20 days. Being told did not get them approved.
+- Its scope was `repo:flow` only. The econ-data repo was never added.
+- Its waiter process has not been running since 2026-12-01, so the manager
+  window is open but deaf. Nothing reported that.
+
+**Sequencer, same period:** launched three features on its own, logged two
+merges, held launches while GitHub was unreachable, and never halted on
+unexplained drift.
+
+**Executive:** one plan review attempted (econ-data, 2026-11-30), skipped on
+a failed precondition. No approvals and no wave reviews anywhere.
+
+**Driver, econ-data epic, 2026-11-17 to 2026-12-03** (its checkpoint history):
+
+- It compared two sibling plans and found three real conflicts: a new state
+  one plan added to a list the other treated as closed, a link one kept and
+  the other deleted, and both editing the same handler files.
+- It agreed four conditions with a paused pipeline by peer message. The
+  pipeline said it would fold them on approval. The owner approved in the
+  pipeline window, the conditions were not in the plan, and the PR was built
+  without them. The driver found one missing from the code at the gate.
+- With a grant covering plan approval and relay live for the epic, its call
+  to the ruling helper was denied, as designed. Counting the 2026-10-26
+  refusal in 3.2, the owner has twice tried to pass an answer through a
+  driver.
+- A measurement recorded in its journal found a real bug (2 of 9 recent
+  statements landed a day after the reporting date).
+- Its rendered history was 74,274 characters. Eight standing instructions
+  appeared three times each. The cause is in `bin/lib/checkpoint-decisions.ts`:
+  a repeated standing item gets one id, but every occurrence is listed as
+  active. Re-checked on this machine's record for the review: it holds 28
+  standing entries with 10 distinct texts once whitespace is normalised;
+  eight occur three times each and two occur twice. So the restatements were
+  word for word, which is the case the fix handles. Whether any of the ten
+  reword each other was not checked.
+- Standing launch notes (window labels, model choices, departures from the
+  design) were restated in every checkpoint note because there is nowhere else
+  to keep them.
+- On 2026-12-03 `flow ls --all` listed six econ-data pipelines outside the
+  epic: three gated, one in `needs-human` for three days, one at the gate and
+  one merged. `needs-human` is a phase the pipeline announces itself, so that
+  three-day wait was not for lack of a notification path (whether
+  notifications were switched on is unverified).
+
+### Section 3.6: the three options that still matter
+
+Eleven options were weighed over three drafts. The full text of each, with
+its strongest case for and against, is in `design-history.md`. Three still
+matter:
+
+- **Option 8. One long-lived session per repo that reads, decides and
+  sends.** One context that has seen everything, which then grows for days,
+  is re-bought on any wake that misses the cache, and cannot be replayed.
+- **Option 9. No window: a watcher with no model and one headless call per
+  event.** The cheapest dispatcher, with no conversation: every steering
+  act becomes a terminal command. The last review proposed it again; the
+  owner kept the window, and the waiter may run the routine command later
+  (section 3.17).
+- **Option 11, chosen. A thin window the owner talks to, and a fresh model
+  call for every judgment.** The window keeps the conversation; the
+  judgment has the same starting point every time and can be replayed.
+
+The other eight keep today's three roles in some form, or have pipelines
+coordinate themselves. None of them decides on the owner's behalf with one
+thing to talk to.
+
+### Fork 1: the published evidence, source by source
+
+What the published evidence says. None of it was measured on flow.
+
+| Finding | Source | Which way it points here |
+| --- | --- | --- |
+| "Share context, and share full agent traces, not just individual messages"; conflicting decisions give bad results | Cognition, "Don't Build Multi-Agents", 2025 | For one context. Against a fresh agent that is fed a summary |
+| Work that needs all agents to share one context, or has many dependencies between agents, is a poor fit for multi-agent systems | Anthropic, "How we built our multi-agent research system", 2025 | For one context, where decisions depend on each other |
+| A narrower class works: extra agents contribute judgment while writes stay single-threaded. A reviewer does better with a clean context; an adviser is given a fork of the full context | Cognition, "Multi-Agents: What's Actually Working", 2026 | For this design's shape: the fresh agent judges and only the window sends. It also says a reviewer and an adviser want different contexts |
+| Reliability falls as input grows, even on simple tasks, across 18 models | Chroma, "Context Rot", 2025 | Against a context that grows for days |
+| The same instructions spread over several turns score 39 percent lower on average than when given at once | Laban et al., arXiv 2505.06120 | Against a long conversation; for a packet stated once |
+| Summarising a context to compact it is lossy | arXiv 2605.23296, a paper on making compaction faster that states this as its premise | Against trusting a compacted window, and equally against a summarised packet |
+
+Read together, the evidence does not favour "fresh" or "one context" as
+such. It is against two specific things: a judge that is handed a summary,
+and a context that grows without limit. This design answers the first by
+never handing the judge a model-written summary: the judged document is
+whole, its neighbours are verbatim extracts, and every file is one read
+away. It answers the second by not judging in the window.
