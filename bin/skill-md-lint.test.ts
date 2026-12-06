@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NEXT_STEP_BY_PHASE } from "./flow-stop-guard";
+import { approvalNextAction } from "./flow-gate-summary";
 import { extractLinks, validateFile } from "./flow-md-validate";
 import {
   formatPrBodyBlock,
@@ -13498,5 +13499,26 @@ describe("PR-body findings contract", () => {
   it("the fix-applier routes PR-body fixes on target, not a subject prefix", () => {
     expect(fixApplierText).toContain('target: "pr-body"');
     expect(fixApplierText).not.toContain("[test-steps]");
+  });
+});
+
+describe("approval NEXT ACTION docs track approvalNextAction", () => {
+  const ROOT = path.resolve(HERE, "..");
+  const phases = "skills/pipeline/flow-pipeline/references";
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+  const step03 = read(`${phases}/phases/step-03-plan.md`);
+  const contract = read(`${phases}/pause-output-contract.md`);
+
+  it("step-03-plan.md shows the helper's default and above-threshold lines", () => {
+    expect(step03).toContain(`NEXT ACTION: ${approvalNextAction(undefined)}`);
+    expect(step03).toContain(`NEXT ACTION: ${approvalNextAction(356000)}`);
+  });
+
+  it("pause-output-contract.md shows the helper's default line", () => {
+    expect(contract).toContain(`NEXT ACTION: ${approvalNextAction(undefined)}`);
+  });
+
+  it("step-03-plan.md keeps the chat Next-action mirror rule", () => {
+    expect(step03).toMatch(/lead this slot with\s+`approve, then clear`/);
   });
 });

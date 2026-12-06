@@ -1342,7 +1342,7 @@ export function run(
     homeDir?: string;
     stateDir?: string;
     read?: Parameters<typeof resolveLens>[1];
-    /** Test seams for the run-attribution row (default: real ~/.claude, ~/.flow). */
+    /** Test seams for the run-attribution row and the awaiting-approval context read (default: real ~/.claude, ~/.flow). */
     projectsRoot?: string;
     attributionLogPath?: string;
   },
