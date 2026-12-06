@@ -158,7 +158,7 @@ describe("a first start", () => {
       path.join(home, "launch-settings.json"),
     );
     expect(logs.join("\n")).toContain("flow attach manager-flow");
-    expect(logs.join("\n")).toContain("daily reminders are off");
+    expect(logs.join("\n")).not.toContain("reminders");
   });
 
   it("prints the ceilings line before the window opens, naming --watch", () => {

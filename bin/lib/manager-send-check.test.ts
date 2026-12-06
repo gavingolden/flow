@@ -432,6 +432,7 @@ describe("what is allowed", () => {
   });
 
   it("allows an owner-carried approve and names the escalation it answers", () => {
+    e.seed({ id: "esc-1" });
     const esc = openEscalation(
       e.repoHome,
       { decisionId: "esc-1", slug: "feat", text: "needs you" },
@@ -448,6 +449,34 @@ describe("what is allowed", () => {
       by: "owner",
       answeredEscalation: esc.id,
       ownerPromptId: "p4",
+    });
+  });
+
+  it("answers the one live escalation with an unnamed line while a stale one for a gone pipeline stays unclosed", () => {
+    e.seed({ id: "esc-1" });
+    const stale = openEscalation(
+      e.repoHome,
+      { decisionId: "esc-old", slug: "gone", text: "old" },
+      new Date("2026-10-26T00:09:00.000Z"),
+    );
+    markShown(e.repoHome, stale.id, new Date("2026-10-26T00:19:00.000Z"));
+    const live = openEscalation(
+      e.repoHome,
+      { decisionId: "esc-1", slug: "feat", text: "needs you" },
+      new Date("2026-10-26T00:10:00.000Z"),
+    );
+    markShown(e.repoHome, live.id, new Date("2026-10-26T00:20:00.000Z"));
+    typed("p4", "approve", "2026-10-26T00:30:00.000Z");
+    const d = prepared({
+      by: "owner",
+      kind: "approve",
+      ownerPromptId: "p4",
+      ownerLine: "approve",
+    });
+
+    expect(check(d.text)).toMatchObject({
+      allow: true,
+      answeredEscalation: live.id,
     });
   });
 

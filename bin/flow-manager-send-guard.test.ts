@@ -188,6 +188,7 @@ describe("an allowed send", () => {
   });
 
   it("closes the escalation an owner-carried message answers", async () => {
+    e.seed({ id: "esc-1" });
     const esc = openEscalation(
       e.repoHome,
       { decisionId: "esc-1", slug: "feat", text: "needs you" },

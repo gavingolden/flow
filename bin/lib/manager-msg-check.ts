@@ -82,14 +82,18 @@ function judge(a: Args, deps: MsgDeps): MsgResult {
   if (meta === null || logged === null || kind === undefined) {
     return no("unknown-decision");
   }
-  if (meta.screenedSha !== undefined && !deps.docsUnchanged(meta, state)) {
-    return no("document-changed");
-  }
   const by = sent.by === "owner" ? "owner" : "manager";
   const conditions =
     kind === "approve" && by === "manager"
       ? (meta.result?.conditions ?? [])
       : [];
+  if (
+    meta.screenedSha !== undefined &&
+    !deps.docsUnchanged(meta, state) &&
+    !planCarriesConditions(a.id, conditions, state, deps)
+  ) {
+    return no("document-changed");
+  }
   const ownerLine =
     by === "owner"
       ? (ownerLineOf(canonicalMessage(logged), kind) ?? undefined)
@@ -104,6 +108,20 @@ function judge(a: Args, deps: MsgDeps): MsgResult {
     conditions,
     ...(ownerLine === undefined ? {} : { ownerLine }),
   };
+}
+
+/** True when an earlier attempt already wrote this decision's conditions into the plan, so the plan differs from the screened one by that write alone. */
+function planCarriesConditions(
+  id: string,
+  conditions: string[],
+  state: PipelineState,
+  deps: MsgDeps,
+): boolean {
+  if (conditions.length === 0) return false;
+  const plan = deps.readPlan(state);
+  if (plan === null) return false;
+  const r = appendConditions(plan, conditions, id);
+  return r.text === plan && r.ids.length > 0;
 }
 
 /** Plan first, then state: a retry after a failed state write finds the conditions already in the plan and adds nothing. */

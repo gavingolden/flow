@@ -717,7 +717,7 @@ With `FLOW_NOTIFY=1`, a pipeline's own phase write announces each pause that wai
 
 **What it covers.** The default scope is `repo:<name>`; there is no `all`. `--scope` takes `pipeline:<slug>`, `epic:<slug>` or `repo:<name>` and covers this repo's pipelines only. A launch that carries `--scope` replaces the saved scope and a bare launch keeps it. `repo:` and `epic:` entries cover pipelines launched later; an entry naming a pipeline covers only that one. An out-of-scope pipeline never wakes the orchestrator and never appears in its waiter output. Focus notes weigh what to do inside the scope and never widen it.
 
-**Options.** `--stop-when-idle` stops the orchestrator once every in-scope pipeline waits on you or has finished; an empty scope never counts as idle. `--heartbeat` (default `manager.heartbeatSec`, 900, at least 60) sets how often the waiter checks in-scope PRs for merges made outside flow. With `FLOW_NOTIFY=1` it sends one reminder a day about pipelines waiting over 24 hours.
+**Options.** `--stop-when-idle` stops the orchestrator once every in-scope pipeline waits on you or has finished; an empty scope never counts as idle. `--heartbeat` (default `manager.heartbeatSec`, 900, at least 60) sets how often the waiter checks in-scope PRs for merges made outside flow.
 
 **The keys and what resets each count.** The `manager.*` keys live in `~/.flow/config.json`, next to the model and effort keys:
 

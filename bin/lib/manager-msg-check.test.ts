@@ -157,6 +157,31 @@ describe("each refusal changes nothing", () => {
 });
 
 describe("an ok message", () => {
+  it("applies a retry after the conditions reached the plan but the state write failed", () => {
+    const id = judged(["Keep it small"]);
+    sent(id);
+    const args = { slug: "feat", from: from(), id, stamp: stampOf() };
+    expect(() =>
+      checkMessage(args, {
+        ...deps(),
+        writeState: () => {
+          throw new Error("disk full");
+        },
+      }),
+    ).toThrow("disk full");
+    expect(fs.readFileSync(planFile(), "utf8")).toContain(
+      `- **C1** (${id}): Keep it small`,
+    );
+
+    const r = checkMessage(args, deps());
+
+    expect(r).toMatchObject({ ok: true, conditions: ["Keep it small"] });
+    expect(readState("feat", e.stateDir)?.appliedDecisions).toEqual([id]);
+    expect(
+      fs.readFileSync(planFile(), "utf8").match(/\*\*C1\*\*/g),
+    ).toHaveLength(1);
+  });
+
   it("returns the logged text and applies an approve's two conditions as C1 and C2", () => {
     const id = judged(["Keep it small", "No new table"]);
     sent(id);

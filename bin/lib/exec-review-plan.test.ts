@@ -310,6 +310,31 @@ describe("limits", () => {
     expect(e.spawns).toHaveLength(0);
   });
 
+  it("gives a second escalation when the limit is reached again after the owner named the pipeline", () => {
+    for (let i = 0; i < 5; i++)
+      logLine({ kind: "manager-send", pauseKey: "plan-approval" });
+    const first = plan();
+    expect(first).toMatchObject({ state: "refused", failed: "exchange-limit" });
+    expect(exists(first.decisionId, "escalation.md")).toBe(true);
+
+    ownerPrompt("o1", "2026-10-26T02:00:00.000Z", "feat is fine, carry on");
+    for (let i = 0; i < 5; i++) {
+      logLine({
+        kind: "manager-send",
+        pauseKey: "plan-approval",
+        ts: "2026-10-26T02:10:00.000Z",
+      });
+    }
+    const second = plan();
+
+    expect(second).toMatchObject({
+      state: "refused",
+      failed: "exchange-limit",
+    });
+    expect(second.decisionId).not.toBe(first.decisionId);
+    expect(exists(second.decisionId, "escalation.md")).toBe(true);
+  });
+
   it("refuses at the commitment limit", () => {
     logLine({ kind: "launch", slug: "a" });
     logLine({ kind: "launch", slug: "b" });

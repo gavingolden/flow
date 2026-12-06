@@ -43,6 +43,7 @@ export type SendCheckDeps = {
   readMessage: (decisionId: string) => string | null;
   readOwnerWords: () => OwnerWords[];
   readEscalations: () => StandingRecord[];
+  liveEscalations: () => StandingRecord[];
   docsUnchanged: (meta: DecisionMeta, state: PipelineState) => boolean;
   requeue: (slug: string, kind: "plan" | "interview") => string | null;
   limits: () => { maxExchangesPerPause: number; maxCommitments: number };

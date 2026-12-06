@@ -203,7 +203,7 @@ _flow() {
                         '--effort[orchestrator effort level]:effort:(low medium high xhigh max)' \
                         '--heartbeat[how often to check GitHub (e.g. 900, 15m, 1h)]:duration:' \
                         '--stop-when-idle[stop once nothing but you can move a pipeline]' \
-                        '--stop[stop this repo's orchestrator and close its window]'
+                        '--stop[stop the orchestrator for this repo and close its window]'
                     ;;
                 ls)
                     _arguments \

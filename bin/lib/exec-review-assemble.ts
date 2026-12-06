@@ -33,7 +33,7 @@ import { loadReviewPrompt } from "./exec-review-packet";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import { promote } from "./exec-review-promote";
 import { readManagerLog } from "./manager-log";
-import { readOwnerWords } from "./manager-owner-words";
+import { readOwnerWords, type OwnerWords } from "./manager-owner-words";
 import { activeRecords, readStandingRecords } from "./manager-standing";
 import { readThread } from "./manager-thread";
 import { readPipelineState } from "./exec-review-recheck";
@@ -131,6 +131,7 @@ function build(
     slug: meta.slug,
   });
   const since = lastDecisionAt(home, meta);
+  const allOwnerWords = readOwnerWords(home);
   const built = buildDecisionPacket({
     kind: meta.kind,
     prompt,
@@ -142,9 +143,7 @@ function build(
     judged: judgedDocuments(meta.kind, state, deps),
     extracts: extracts.sections,
     thread: meta.pauseKey ? readThread(home, meta.slug, meta.pauseKey) : [],
-    ownerPrompts: readOwnerWords(home).filter(
-      (o) => since === null || o.ts > since,
-    ),
+    ownerPrompts: allOwnerWords.filter((o) => since === null || o.ts > since),
     readablePaths: [decisionDir(home, meta.id), worktree],
     finalExchange: meta.prep?.finalExchange ?? false,
     settle: meta.prep?.settle ?? [],
@@ -163,7 +162,11 @@ function build(
     packetChars: built.chars,
     movedOut: built.sections.filter((s) => s.placement === "file").length,
     overlap: extracts.overlap,
-    newestOwnerPromptId: built.newestOwnerPromptId,
+    newestOwnerPromptId:
+      allOwnerWords.reduce<OwnerWords | null>(
+        (best, o) => (best === null || o.ts >= best.ts ? o : best),
+        null,
+      )?.id ?? null,
   };
   return { ok: true, prep };
 }

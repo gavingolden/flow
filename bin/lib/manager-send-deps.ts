@@ -9,6 +9,7 @@ import { readDecisionMeta, readMessage } from "./decision-store";
 import { prepareDecision } from "./exec-review-plan";
 import { screenedDocsUnchanged } from "./exec-review-recheck";
 import { defaultExecDeps } from "./exec-review-shared";
+import { splitEscalations } from "./manager-escalations";
 import { readManagerConfig } from "./manager-config";
 import { readManagerLog } from "./manager-log";
 import { readOwnerWords } from "./manager-owner-words";
@@ -44,6 +45,7 @@ export function sendCheckDeps(a: {
   readConfig?: ReadConfigFile;
 }): SendCheckDeps {
   const { home, repo, stateDir } = a;
+  const scoped = inScopeFor(home, repo);
   const exec = () => ({
     ...defaultExecDeps(),
     stateDir,
@@ -52,13 +54,17 @@ export function sendCheckDeps(a: {
   });
   return {
     readState: (slug) => readState(slug, stateDir),
-    inScope: inScopeFor(home, repo),
+    inScope: scoped,
     mode: () => readManagerRecord(home)?.mode ?? null,
     readLog: () => readManagerLog({ repo }, home),
     readMeta: (id) => readDecisionMeta(home, id),
     readMessage: (id) => readMessage(home, id),
     readOwnerWords: () => readOwnerWords(home),
     readEscalations: () => readStandingRecords(home),
+    liveEscalations: () =>
+      splitEscalations(home, stateDir).live.filter((r) =>
+        scoped(r.slug as string, readState(r.slug as string, stateDir)),
+      ),
     docsUnchanged: (meta, state) => screenedDocsUnchanged(meta, state, exec()),
     requeue: (slug, kind) => {
       const r = prepareDecision({ slug, kind }, exec());

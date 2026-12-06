@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,6 +48,19 @@ describe("flow completion", () => {
     );
     expect(captured).toBe(onDisk);
   });
+
+  it.skipIf(spawnSync("zsh", ["-c", "exit 0"]).status !== 0)(
+    "ships a zsh script that parses",
+    () => {
+      const r = spawnSync(
+        "zsh",
+        ["-n", path.join(FLOW_SOURCE, "completions", "flow.zsh")],
+        { encoding: "utf8" },
+      );
+      expect(r.stderr).toBe("");
+      expect(r.status).toBe(0);
+    },
+  );
 
   it("exits 2 with an error message for an unsupported shell", () => {
     const code = runCompletion("fish", { out });

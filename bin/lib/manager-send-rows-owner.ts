@@ -10,7 +10,6 @@ import type { DecisionLogPayload, ManagerLogEntry } from "./manager-log";
 import { canonicalMessage, ownerLineOf } from "./manager-message";
 import { escalationAnswered, names } from "./manager-owner-words";
 import { no, type Ctx, type Head, type Row } from "./manager-send-ctx";
-import { activeRecords } from "./manager-standing";
 import type { PipelineState } from "./state";
 
 const ORIGIN_KINDS: Record<DecisionOrigin, readonly string[]> = {
@@ -85,9 +84,7 @@ const ownerLine: Row = {
         ? null
         : bad(`the line does not name ${c.slug}, so it cannot ${origin}`);
     }
-    const open = activeRecords(c.deps.readEscalations()).filter(
-      (r) => r.kind === "escalation" && r.slug !== undefined,
-    );
+    const open = c.deps.liveEscalations();
     const answered = escalationAnswered(
       prompt,
       open.map((r) => ({

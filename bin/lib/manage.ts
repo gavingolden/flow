@@ -232,11 +232,6 @@ export function runManageCli(
   );
   console.log(`scope: ${scopes.join(", ")}`);
   if (mode === "drive") console.log(drivingLine(openIn(scopes, states)));
-  if (env.FLOW_NOTIFY !== "1") {
-    console.log(
-      "daily reminders are off — set FLOW_NOTIFY=1 in your shell to turn them on",
-    );
-  }
 
   const me = resolveManagerModelEffort({
     flagModel: p.model,
