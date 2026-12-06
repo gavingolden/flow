@@ -95,14 +95,12 @@ describe("FLOW_EXEC_REVIEW_ALLOW_RULES", () => {
     }
   });
 
-  it("pre-approves status/review/order/outcome/stamp-check/ruling and never charter", () => {
+  it("pre-approves order/stamp-check/ruling/status and never charter", () => {
     expect(FLOW_EXEC_REVIEW_ALLOW_RULES).toEqual([
-      "Bash(flow-exec-review status *)",
-      "Bash(flow-exec-review review *)",
       "Bash(flow-exec-review order *)",
-      "Bash(flow-exec-review outcome *)",
       "Bash(flow-exec-review stamp-check *)",
       "Bash(flow-exec-review ruling *)",
+      "Bash(flow-exec-review status *)",
     ]);
     expect(FLOW_EXEC_REVIEW_ALLOW_RULES.join(" ")).not.toContain("charter");
   });

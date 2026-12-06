@@ -1,0 +1,102 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readDecisionMeta, updateDecisionMeta } from "./decision-store";
+import { reapStale } from "./exec-review-finish";
+import { runJudge } from "./exec-review-judge";
+import { prepareDecision } from "./exec-review-plan";
+import {
+  goodVerdict,
+  makeEnv,
+  planWith,
+  type Env,
+} from "./exec-review-test-deps";
+
+let e: Env;
+beforeEach(() => {
+  e = makeEnv();
+});
+afterEach(() => e.cleanup());
+
+const state = (id: string) => readDecisionMeta(e.repoHome, id)?.state;
+// Past the 9-minute time limit, inside three of them.
+const later = { now: () => new Date(Date.UTC(2026, 9, 26, 1, 22)) };
+const muchLater = { now: () => new Date(Date.UTC(2026, 9, 27)) };
+const judgeFile = (id: string) =>
+  path.join(e.repoHome, "decisions", id, "judge.json");
+
+function running() {
+  const r = prepareDecision(
+    { slug: "feat", kind: "plan", watch: false },
+    e.deps(),
+  );
+  expect(r.state).toBe("started");
+  return r.decisionId;
+}
+
+describe("the reaper", () => {
+  it("leaves a running decision whose process is alive, and its verdict is concluded when the judge returns", () => {
+    const id = running();
+    e.alive.add(4242);
+    expect(reapStale(e.repoHome, e.deps(later))).toEqual([]);
+    expect(state(id)).toBe("running");
+    e.reply = { env: { ran: true }, result: goodVerdict() };
+    runJudge(e.repoHome, id, e.deps());
+    expect(readDecisionMeta(e.repoHome, id)?.result?.action).toBe("approve");
+  });
+
+  it("reaps a running decision past three time limits even when its pid is alive (a reused pid)", () => {
+    const id = running();
+    e.alive.add(4242);
+    expect(reapStale(e.repoHome, e.deps(muchLater))).toEqual([id]);
+    expect(readDecisionMeta(e.repoHome, id)?.result?.action).toBe("no-verdict");
+  });
+
+  it("reaps a running decision whose process is gone", () => {
+    const id = running();
+    expect(reapStale(e.repoHome, e.deps())).toEqual([id]);
+    expect(readDecisionMeta(e.repoHome, id)?.result?.action).toBe("no-verdict");
+  });
+
+  it("writes nothing when the judge ends the decision first", () => {
+    const id = running();
+    const deps = e.deps({
+      pidAlive: () => {
+        updateDecisionMeta(e.repoHome, id, { state: "finished" });
+        return false;
+      },
+    });
+    expect(reapStale(e.repoHome, deps)).toEqual([]);
+    expect(fs.existsSync(judgeFile(id))).toBe(false);
+    expect(state(id)).toBe("finished");
+  });
+
+  it("concludes a landed decision nobody is finishing, so a decision sharing its file starts", () => {
+    const shared = planWith(["src/shared.ts"]);
+    e.addPipeline("feat", {}, shared);
+    e.addPipeline("other", {}, shared);
+    const a = running();
+    e.alive.add(4242);
+    const b = prepareDecision(
+      { slug: "other", kind: "plan", watch: false },
+      e.deps(),
+    );
+    expect(b.state).toBe("queued");
+    e.spawns.length = 0;
+    fs.writeFileSync(
+      judgeFile(a),
+      JSON.stringify({
+        exitCode: 0,
+        costUsd: 0.1,
+        ms: 1,
+        verdictReturned: false,
+        timedOut: false,
+      }),
+    );
+    updateDecisionMeta(e.repoHome, a, { state: "landed" });
+    expect(reapStale(e.repoHome, e.deps())).toEqual([a]);
+    expect(state(a)).toBe("finished");
+    expect(state(b.decisionId)).toBe("running");
+    expect(e.spawns).toHaveLength(1);
+  });
+});

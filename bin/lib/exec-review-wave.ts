@@ -1,5 +1,6 @@
 /**
- * `flow-exec-review review --kind wave` and `order`: one executive review per
+ * The wave review (`runWaveReview`, no command-line caller now; kept for
+ * feature `f5-epic-mode`) and `order`: one executive review per
  * batch of newly merged features of a granted epic. A reorder of the
  * UNSTARTED features is logged as applied (and `orderFrontier` honours it);
  * deferring, cutting, or adding a feature or changing the goal is only ever

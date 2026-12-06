@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PreconditionId } from "./exec-review-preconditions";
 import { SKIP_REASONS } from "../flow-deliberate";
-import { skipTextFor } from "./exec-review-skip-text";
+import { refusalText, skipTextFor } from "./exec-review-skip-text";
+import type { RefusalId } from "./exec-review-types";
 
 const ALL: PreconditionId[] = [
   "cross-model-unavailable",
@@ -10,7 +11,6 @@ const ALL: PreconditionId[] = [
   "anchor-unresolved",
   "plan-lint",
   "needs-user-input",
-  "stakes-confidence",
   "plan-deviates-from-request",
   "one-way-action",
 ];
@@ -54,5 +54,32 @@ describe("skipTextFor", () => {
   it("falls back to a readable sentence for an unmapped skip reason", () => {
     expect(skipTextFor("some-new-reason")).toContain("some-new-reason");
     expect(skipTextFor("charter-missing")).not.toBe("charter-missing");
+  });
+});
+
+describe("refusalText", () => {
+  const NEW: RefusalId[] = [
+    "not-paused",
+    "kind-mismatch",
+    "parked",
+    "exchange-limit",
+    "commitment-limit",
+    "budget-reached",
+    "charter",
+    "repo-name",
+    "packet-unavailable",
+    "pause-changed",
+    "prepare-interrupted",
+  ];
+
+  it("gives every refusal id, old and new, its own non-empty sentence", () => {
+    const all: RefusalId[] = [...ALL, ...NEW];
+    const texts = all.map((id) => refusalText(id));
+    expect(new Set(texts).size).toBe(all.length);
+    for (const t of texts) expect(t.length).toBeGreaterThan(20);
+  });
+
+  it("tells the owner what to type to go on past the commitment limit", () => {
+    expect(refusalText("commitment-limit")).toContain("continue");
   });
 });

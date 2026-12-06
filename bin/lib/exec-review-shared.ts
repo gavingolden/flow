@@ -4,7 +4,7 @@
  * source, and the design excerpt both packets carry.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -17,7 +17,6 @@ import { managerDir } from "./epic-manage-state";
 import { resolveManagerModelEffort } from "./epic-manager-model";
 import type { checkPlanPreconditions } from "./exec-review-preconditions";
 import { defaultReadConfigFile, type ReadConfigFile } from "./models-config";
-import { defaultGh } from "./resume-probes";
 import { recordEvent as recordTelemetry } from "./telemetry";
 import {
   EFFORT_LEVELS,
@@ -50,8 +49,15 @@ export type ExecReviewDeps = {
   notify: (args: string[]) => void;
   /** Per-machine epic run-state root (`~/.flow/epics`); wave review only. */
   epicsDir?: string;
-  /** PR title + body for a merged feature; wave review only. */
-  fetchPr?: (pr: number) => { title: string; body: string } | null;
+  /** PR title + body; `cwd` is the pipeline's worktree so `gh` finds the repo. */
+  fetchPr?: (
+    pr: number,
+    cwd?: string,
+  ) => { title: string; body: string } | null;
+  /** Starts a registered detached process (`flow-spawn --detach`); null when the spawn failed. */
+  spawnDetached: (argv: string[]) => { pid: number } | null;
+  /** Whether a process id is still running. */
+  pidAlive: (pid: number) => boolean;
   /** Test seam for the precondition probes (file existence, lint). */
   preconditions?: Parameters<typeof checkPlanPreconditions>[1];
 };
@@ -63,6 +69,7 @@ export function execHeadlessArgv(a: {
   decisionId: string;
   model: ModelAlias;
   effort: EffortLevel;
+  addDirs?: string[];
 }): string[] {
   return [
     "--prompt-file",
@@ -83,6 +90,7 @@ export function execHeadlessArgv(a: {
     `exec-review-${a.decisionId}`,
     "--out",
     a.out,
+    ...(a.addDirs ?? []).flatMap((dir) => ["--add-dir", dir]),
   ];
 }
 
@@ -118,11 +126,40 @@ export function defaultExecDeps(): ExecReviewDeps {
       child.on("error", () => {});
       child.unref();
     },
-    fetchPr: (pr) => {
-      const r = defaultGh(["pr", "view", String(pr), "--json", "title,body"]);
-      if (r.exitCode !== 0) return null;
+    spawnDetached: (argv) => {
       try {
-        const o = JSON.parse(r.stdout) as { title?: string; body?: string };
+        const r = Bun.spawnSync(argv, {
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "ignore",
+        });
+        if (r.exitCode !== 0) return null;
+        const pid = parseInt(new TextDecoder().decode(r.stdout).trim(), 10);
+        return Number.isFinite(pid) ? { pid } : null;
+      } catch {
+        return null;
+      }
+    },
+    pidAlive: (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (e) {
+        return (e as NodeJS.ErrnoException).code === "EPERM";
+      }
+    },
+    fetchPr: (pr, cwd) => {
+      const r = spawnSync(
+        "gh",
+        ["pr", "view", String(pr), "--json", "title,body"],
+        { encoding: "utf8", ...(cwd === undefined ? {} : { cwd }) },
+      );
+      if (r.status !== 0) return null;
+      try {
+        const o = JSON.parse(r.stdout ?? "") as {
+          title?: string;
+          body?: string;
+        };
         return { title: o.title ?? "", body: o.body ?? "" };
       } catch {
         return null;
@@ -132,7 +169,7 @@ export function defaultExecDeps(): ExecReviewDeps {
 }
 
 export function makeDecisionId(
-  kind: "plan" | "wave",
+  kind: "plan" | "interview" | "wave",
   deps: Pick<ExecReviewDeps, "now" | "random">,
 ): string {
   const t = deps.now().toISOString().replace(/[-:]/g, "").slice(0, 15);

@@ -200,9 +200,7 @@ origin HEAD`, never forced. Contract:
     session — a playbook, not a loop, reconciling the manifest against
     GitHub/git truth. Zero named fan-out: **no** Task/Agent sub-agent,
     **no** `AskUserQuestion` form. `gated ⇒ escalate-only`, never merges
-    a feature PR. On a granted epic its launch-next step 0 calls
-    `flow-exec-review review --kind wave` — a Bash helper that runs
-    `flow-claude-headless` internally, not a Task and not a form.
+    a feature PR.
   - **`flow epic manage` is a separate sanctioned sequencer process.**
     `flow epic manage <slug>` is a separate sanctioned deterministic
     sequencer process, not a Claude session: zero Task/Agent sub-agents,
@@ -211,7 +209,10 @@ origin HEAD`, never forced. Contract:
   - **`/flow-manage` is a separate sanctioned manager session** (`flow manage`).
     It uses none of the eight Task exemptions: zero Task/Agent sub-agents, zero
     `AskUserQuestion` forms, never merges; it reaches a pipeline only by
-    `SendMessage`, which a scope-checking PreToolUse hook gates.
+    `SendMessage`, which a scope-checking PreToolUse hook gates. It starts
+    `flow-exec-review decide` in shadow — a Bash helper around
+    `flow-claude-headless`, not a Task and not a form — and sends nothing it
+    prepares. It never types into a pipeline's pane and never ticks a test step.
   - **`/flow-backlog-triage` is a separate sanctioned standalone
     session,** so `/flow-pipeline`'s exactly-7 and one-form rule are
     unaffected by its one named surface: One Task-tool fan-out (Phase-1

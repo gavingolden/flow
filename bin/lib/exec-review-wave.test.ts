@@ -183,7 +183,7 @@ describe("runWaveReview", () => {
         kind: "exec-decision",
         repo: "repo",
         epic: "e1",
-        exec: { decisionId: "x", reviewKind: "plan", costUsd: 25 },
+        exec: { decisionId: "x", reviewKind: "plan", costUsd: 325 },
       },
       { home: managerHome },
     );

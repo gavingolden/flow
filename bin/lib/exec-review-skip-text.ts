@@ -4,6 +4,7 @@
  */
 
 import type { PreconditionId } from "./exec-review-preconditions";
+import type { RefusalId } from "./exec-review-types";
 
 export const PRECONDITION_SKIP_TEXT: Record<PreconditionId, string> = {
   "cross-model-unavailable": "the outside-model review never ran for this plan",
@@ -14,13 +15,45 @@ export const PRECONDITION_SKIP_TEXT: Record<PreconditionId, string> = {
   "anchor-unresolved": "the plan cites a file or line that is not in the repo",
   "plan-lint": "the plan has structural gaps its own checker flagged",
   "needs-user-input": "the plan still has an open question only you can settle",
-  "stakes-confidence":
-    "the plan is not highly confident on a question that affects you",
   "plan-deviates-from-request":
     "the plan departs from what you originally asked for",
   "one-way-action":
     "the plan has a step that cannot be undone (production, a shared database, or spend)",
 };
+
+export const NEW_REFUSAL_TEXT: Record<
+  Exclude<RefusalId, PreconditionId>,
+  string
+> = {
+  "not-paused":
+    "the pipeline is not stopped at a plan or a question, so there is nothing to decide yet",
+  "kind-mismatch":
+    "the pipeline is stopped at a different kind of pause than the one asked about, so nothing was started",
+  parked:
+    "the pipeline was already past the parked limit when the manager first saw it, so it waits for you; name it in a message to the manager to wake it",
+  "exchange-limit":
+    "the manager has already sent or asked as many times at this pause as it may, so it is yours now; answer the pipeline yourself or name it to reset the count",
+  "commitment-limit":
+    "the manager has committed to as many pipelines as it may without hearing from you; type continue, or anything that is not a question, to go on",
+  "budget-reached":
+    "today's spending limit for this repo's manager decisions is reached, so this decision is yours",
+  charter:
+    "your product brief has no usable Deciding on my behalf section, or it is too long, so nothing was started",
+  "packet-unavailable":
+    "the decision packet could not be built (the review prompt or the pipeline's worktree is missing), so nothing was started",
+  "pause-changed":
+    "the plan or the questions changed, or the pipeline moved on, while this judgment waited its turn, so it was dropped without a call and the next decision judges the current version",
+  "prepare-interrupted":
+    "the preparation of this judgment was interrupted before it finished, so it was dropped; nothing was judged or spent, and the next decision starts a fresh one",
+  "repo-name":
+    "the pipeline's repository name cannot be used as a manager folder name, so nothing was started",
+};
+
+export function refusalText(id: RefusalId): string {
+  return id in NEW_REFUSAL_TEXT
+    ? NEW_REFUSAL_TEXT[id as keyof typeof NEW_REFUSAL_TEXT]
+    : PRECONDITION_SKIP_TEXT[id as PreconditionId];
+}
 
 // Headless reasons mirror what flow-claude-headless forwards
 // (bin/flow-deliberate.ts SKIP_REASONS).

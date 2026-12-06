@@ -2,7 +2,11 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appendManagerLog, readManagerLog } from "./manager-log";
+import {
+  appendManagerLog,
+  readManagerLog,
+  type DecisionLogPayload,
+} from "./manager-log";
 import { alertBudgetOnce, budgetReached, dailySpendUsd } from "./manager-spend";
 
 let home: string;
@@ -28,6 +32,21 @@ const spend = (costUsd: number, over: { ts?: string; slug?: string } = {}) =>
     },
     { home },
   );
+const decisionLine: DecisionLogPayload = {
+  decisionId: "d",
+  kind: "plan",
+  pauseKey: "plan-approval",
+  stamp: "plan-pending-review@t",
+  action: "approve",
+  reason: "r",
+  verdictReturned: true,
+  debateReply: false,
+  conditions: 0,
+  errorTypes: [],
+  oneWay: { words: [], paths: [] },
+  overlap: { siblings: 0, files: 0, dirs: 0 },
+  newestOwnerPromptId: null,
+};
 const cfg = (dailyBudgetUsd: number) => () => ({ manager: { dailyBudgetUsd } });
 
 describe("dailySpendUsd", () => {
@@ -40,6 +59,21 @@ describe("dailySpendUsd", () => {
       { home },
     );
     expect(dailySpendUsd(NOON, home)).toBeCloseTo(3.5);
+  });
+
+  it("should sum decision.costUsd with exec.costUsd", () => {
+    spend(1.5);
+    appendManagerLog(
+      {
+        ts: NOON.toISOString(),
+        kind: "decision",
+        repo: "flow",
+        slug: "alpha",
+        decision: { ...decisionLine, costUsd: 2.25 },
+      },
+      { home },
+    );
+    expect(dailySpendUsd(NOON, home)).toBeCloseTo(3.75);
   });
 
   it("should be zero with no log", () => {
@@ -66,11 +100,13 @@ describe("budgetReached", () => {
     expect(r.spentUsd).toBeCloseTo(20);
   });
 
-  it("should use the $20 default when nothing is configured", () => {
-    spend(20);
-    expect(budgetReached(NOON, { read: () => undefined, home }).capUsd).toBe(
-      20,
-    );
+  it("should use the $300 default when nothing is configured", () => {
+    spend(299);
+    expect(budgetReached(NOON, { read: () => undefined, home })).toMatchObject({
+      capUsd: 300,
+      reached: false,
+    });
+    spend(1);
     expect(budgetReached(NOON, { read: () => undefined, home }).reached).toBe(
       true,
     );
@@ -113,5 +149,30 @@ describe("alertBudgetOnce", () => {
       true,
     );
     expect(sent).toHaveLength(2);
+  });
+
+  it("should name the repo and decision calls for a per-repo home", () => {
+    appendManagerLog(
+      {
+        ts: NOON.toISOString(),
+        kind: "decision",
+        repo: "flow",
+        slug: "alpha",
+        decision: { ...decisionLine, costUsd: 9 },
+      },
+      { home },
+    );
+    const sent: string[][] = [];
+    expect(
+      alertBudgetOnce(NOON, (a) => sent.push(a), home, cfg(5), "flow"),
+    ).toBe(true);
+    const reason = sent[0][5];
+    expect(reason).toContain("flow's decision calls");
+    expect(reason).toContain("alpha $9.00");
+    expect(reason).not.toContain("executive reviews");
+    const alert = readManagerLog({}, home).find(
+      (e) => e.kind === "budget-alert",
+    );
+    expect(alert?.repo).toBe("flow");
   });
 });

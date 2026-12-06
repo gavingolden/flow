@@ -1,6 +1,6 @@
 /**
- * Tolerant boundary reader for `~/.flow/config.json` `manager.heartbeatSec`
- * and `manager.dailyBudgetUsd`, the global manager's two knobs. Same shape as
+ * Tolerant boundary reader for `~/.flow/config.json` `manager.*`: the heartbeat,
+ * the per-repo daily spend backstop and the three decision-limit knobs. Same shape as
  * `epic-config.ts`: an injectable `ReadConfigFile` seam, and anything
  * unreadable, malformed or wrong-typed collapses to the built-in default.
  *
@@ -12,7 +12,10 @@ import { defaultReadConfigFile, type ReadConfigFile } from "./modules-config";
 
 export const DEFAULT_HEARTBEAT_SEC = 900;
 export const MIN_HEARTBEAT_SEC = 60;
-export const DEFAULT_DAILY_BUDGET_USD = 20;
+export const DEFAULT_DAILY_BUDGET_USD = 300;
+export const DEFAULT_MAX_EXCHANGES_PER_PAUSE = 5;
+export const DEFAULT_MAX_COMMITMENTS = 30;
+export const DEFAULT_PARKED_AFTER_DAYS = 7;
 
 function managerKey(raw: unknown, key: string): unknown {
   if (typeof raw !== "object" || raw === null) return undefined;
@@ -31,11 +34,18 @@ export function validDailyBudgetUsd(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v) && v > 0;
 }
 
+function positiveOr(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : fallback;
+}
+
 export function readManagerConfig(
   read: ReadConfigFile = defaultReadConfigFile,
 ): {
   heartbeatSec: number;
   dailyBudgetUsd: number;
+  maxExchangesPerPause: number;
+  maxCommitments: number;
+  parkedAfterDays: number;
 } {
   const raw = read();
   const hb = managerKey(raw, "heartbeatSec");
@@ -45,5 +55,17 @@ export function readManagerConfig(
     dailyBudgetUsd: validDailyBudgetUsd(budget)
       ? budget
       : DEFAULT_DAILY_BUDGET_USD,
+    maxExchangesPerPause: positiveOr(
+      managerKey(raw, "maxExchangesPerPause"),
+      DEFAULT_MAX_EXCHANGES_PER_PAUSE,
+    ),
+    maxCommitments: positiveOr(
+      managerKey(raw, "maxCommitments"),
+      DEFAULT_MAX_COMMITMENTS,
+    ),
+    parkedAfterDays: positiveOr(
+      managerKey(raw, "parkedAfterDays"),
+      DEFAULT_PARKED_AFTER_DAYS,
+    ),
   };
 }

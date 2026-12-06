@@ -78,6 +78,24 @@ const commandDenyRules = (cmd: string): string[] => [
 ];
 
 /**
+ * `commandDenyRules` builds its `bun` pattern for a bare command name, which
+ * never matches `bun bin/flow-exec-review.ts <sub>`; these three subcommands
+ * need the script-name form spelled out. Prefix rules only, so a `grep` that
+ * mentions the command text stays allowed.
+ */
+const execReviewDenyRules = (sub: string): string[] => {
+  const cmd = `flow-exec-review ${sub}`;
+  return [
+    `Bash(${cmd} *)`,
+    `Bash(*/${cmd})`,
+    `Bash(*/${cmd} *)`,
+    `Bash(env *${cmd})`,
+    `Bash(env *${cmd} *)`,
+    `Bash(bun *flow-exec-review.ts ${sub}*)`,
+  ];
+};
+
+/**
  * Keeps a flow-launched session from installing a Playwright browser itself:
  * flow's own pinned-build install (bin/lib/playwright-browsers.ts) is the only
  * download. Prefix rules only — no leading wildcard — so reading or searching
@@ -109,7 +127,10 @@ export const PLAYWRIGHT_INSTALL_DENY_RULES: readonly string[] = [
  * commands (`flow grant` and its `flow epic grant` alias; space and `=` forms,
  * and an `env` launderer), the manager's ruling writer (`flow-manager-ctl
  * ruling`), any Bash touching the grant file, the rulings, the decision log,
- * the manager scope or the owner-words ledger, and edits of those files (a
+ * the manager scope or the owner-words ledger (and a per-repo home's log,
+ * decisions, threads, standing records, owner-prompt record and first-seen
+ * file), the decision helper's `decide` / `judge` / `finish` subcommands, and
+ * edits of those files (a
  * forged `grant` line would move the wave-review baseline; a forged ruling
  * plus its `ruling-written` line would pass the verifier). The manager
  * helpers are denied as commands and the trust files by their `manager/` path,
@@ -143,8 +164,17 @@ export const GRANT_DENY_RULES: readonly string[] = [
   "Bash(*manager/owner-words*)",
   "Bash(*manager/proposals.json*)",
   "Bash(*manager/handles.json*)",
+  "Bash(*manager/*/log.jsonl*)",
+  "Bash(*manager/*/decisions*)",
+  "Bash(*manager/*/threads*)",
+  "Bash(*manager/*/standing*)",
+  "Bash(*manager/*/owner-words*)",
+  "Bash(*manager/*/first-seen*)",
   ...commandDenyRules("flow-manager-ctl"),
   ...commandDenyRules("flow-manager-owner-words"),
+  ...execReviewDenyRules("decide"),
+  ...execReviewDenyRules("judge"),
+  ...execReviewDenyRules("finish"),
   "Edit(~/.flow/manager/grants.json)",
   "Edit(~/.flow/manager/log.jsonl)",
   "Edit(~/.flow/manager/rulings/**)",
@@ -152,5 +182,11 @@ export const GRANT_DENY_RULES: readonly string[] = [
   "Edit(~/.flow/manager/proposals.json)",
   "Edit(~/.flow/manager/handles.json)",
   "Edit(~/.flow/manager/owner-words.jsonl)",
+  "Edit(~/.flow/manager/*/log.jsonl)",
+  "Edit(~/.flow/manager/*/decisions/**)",
+  "Edit(~/.flow/manager/*/threads/**)",
+  "Edit(~/.flow/manager/*/standing.jsonl)",
+  "Edit(~/.flow/manager/*/owner-words.jsonl)",
+  "Edit(~/.flow/manager/*/first-seen.json)",
   "Edit(~/.flow/state/managers/**)",
 ];

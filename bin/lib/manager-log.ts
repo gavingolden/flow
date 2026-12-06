@@ -1,12 +1,14 @@
 /**
- * The manager's scope-free decision log, `~/.flow/manager/log.jsonl`. The
- * sequencer (f1), the executive (f5), grants and prune all write here; every
- * entry carries `repo`, and `epic` / `slug` / `scope` when they apply. Readers
- * filter — a prompt-packet builder must always pass at least one filter key,
- * since this one file holds every repo's decisions.
+ * The manager's decision log. The root file, `~/.flow/manager/log.jsonl`, is
+ * written by the sequencer (f1), the executive (f5), grants and prune; the
+ * decision helper writes each repo's own, `~/.flow/manager/<repo>/log.jsonl`.
+ * Every entry carries `repo`, and `epic` / `slug` / `scope` when they apply.
+ * Readers filter — a prompt-packet builder must always pass at least one filter
+ * key, since the root file holds every repo's entries.
  */
 
 import * as fs from "node:fs";
+import type { PauseKey } from "./decision-store";
 import { withFileLockSync, type LockOptions } from "./lock";
 import { managerFile, managerHome, managerLockPath } from "./manager-home";
 
@@ -26,6 +28,7 @@ export type ManagerLogKind =
   | "exec-challenge-outcome"
   | "exec-skip"
   | "exec-owner-reply"
+  | "decision"
   | "rollup"
   | "budget-alert"
   | "manager-send"
@@ -69,6 +72,46 @@ export type ExecLogPayload = {
   backstop?: boolean;
 };
 
+export type DecisionLogPayload = {
+  decisionId: string;
+  kind: "plan" | "interview";
+  /** Absent on a refusal because the pipeline was not at a pause. */
+  pauseKey?: PauseKey;
+  stamp: string;
+  action:
+    | "approve"
+    | "redirect"
+    | "answer"
+    | "ask"
+    | "escalate"
+    | "refused"
+    | "watched"
+    | "no-verdict";
+  reason: string;
+  packetPath?: string;
+  packetChars?: number;
+  movedOut?: number;
+  verdictPath?: string;
+  verdictReturned: boolean;
+  costUsd?: number;
+  msToVerdict?: number;
+  debateReply: boolean;
+  conditions: number;
+  stoppedBy?: "screen" | "judge";
+  failedCheck?: string;
+  errorTypes: string[];
+  oneWay: {
+    words: Array<{ pattern: string; line: string; where: "command" | "prose" }>;
+    paths: string[];
+  };
+  overlap: { siblings: number; files: number; dirs: number };
+  newestOwnerPromptId: string | null;
+  messageKind?: string;
+  messageSha256?: string;
+  model?: string;
+  effort?: string;
+};
+
 export type ManagerLogEntry = {
   ts: string;
   kind: ManagerLogKind;
@@ -84,6 +127,9 @@ export type ManagerLogEntry = {
   phase?: string;
   window?: string;
   exec?: ExecLogPayload;
+  decision?: DecisionLogPayload;
+  /** `manager-send` lines: the pause the message was sent at. */
+  pauseKey?: PauseKey;
   /** `rollup` lines only: `YYYY-MM` and counts by kind then outcome. */
   month?: string;
   counts?: Record<string, Record<string, number>>;

@@ -28,13 +28,6 @@
  * Also accepted: `flow-ui-critique` spends model quota without classifier
  * review, bounded by its $3 per-call cap and its own once-per-phase refusal.
  *
- * Also accepted: `flow-exec-review review` spends model quota without
- * classifier review, bounded by its $3 per-call cap, its zero-spend refusal
- * for any epic without a grant, and a round cap of five per plan.
- * `flow-exec-review charter` writes the owner's values file and is
- * deliberately NOT pre-approved (never a bare `Bash(flow-exec-review *)`), so
- * the classifier still reviews every charter edit.
- *
  * Also accepted: `flow-ui-capture` runs the target repo's Playwright (repo
  * code) and types the seeded test-account credentials into a local login
  * form, under the same guards as `flow-ui-login test-account` (committed
@@ -126,12 +119,10 @@ export const FLOW_ROUTINE_ALLOW_RULES: readonly string[] =
  * brief.
  */
 export const FLOW_EXEC_REVIEW_ALLOW_RULES: readonly string[] = [
-  "Bash(flow-exec-review status *)",
-  "Bash(flow-exec-review review *)",
   "Bash(flow-exec-review order *)",
-  "Bash(flow-exec-review outcome *)",
   "Bash(flow-exec-review stamp-check *)",
   "Bash(flow-exec-review ruling *)",
+  "Bash(flow-exec-review status *)",
 ];
 
 /**

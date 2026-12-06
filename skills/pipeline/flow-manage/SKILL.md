@@ -31,8 +31,8 @@ wrong guess costs a refused ruling, never a wrong merge.
 - From a pipeline (feature) window: use `/flow-pipeline`.
 - To drive one epic step by step: use `/flow-epic-run` (`flow epic manage` is
   the epic's own sequencer).
-- To review or judge a plan yourself: the executive does that
-  (`flow-exec-review`); you carry facts to it and carry its verdict back.
+- You never review or judge a plan. The decision helper judges in shadow
+  (`flow-exec-review decide`); you send nothing it prepares.
 
 # Context
 

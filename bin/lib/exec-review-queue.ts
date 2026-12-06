@@ -1,0 +1,137 @@
+/**
+ * The start rule for judgments and the detached spawn. Two plans that share a
+ * FILE are judged in turn; a shared directory alone never blocks a start. The
+ * decision folders are the queue: no daemon, no queue service.
+ */
+
+import * as path from "node:path";
+import {
+  decisionDir,
+  decisionOrder,
+  listDecisions,
+  readDecisionMeta,
+  transitionDecision,
+  updateDecisionMeta,
+  type DecisionMeta,
+} from "./decision-store";
+import { budgetReached } from "./exec-review-gates";
+import { overlap, sharesFile } from "./exec-review-overlap";
+import { withFileLockSync } from "./lock";
+import { EXEC_TIMEOUT_SEC, type ExecReviewDeps } from "./exec-review-shared";
+import { readState } from "./state";
+
+export const MAX_CONCURRENT_JUDGMENTS = 4;
+
+const STALE_GRACE_SEC = 60;
+// A live pid past this many limits is not our judge (the pid was reused, as after a reboot) or a hung one.
+const LIVE_PID_LIMITS = 3;
+
+export function canStart(
+  meta: DecisionMeta,
+  all: DecisionMeta[],
+): { ok: true } | { ok: false; blockedBy: string } {
+  const others = all.filter((d) => d.id !== meta.id);
+  const blocker = others.find((d) => {
+    const ahead =
+      d.state === "running" ||
+      d.state === "landed" ||
+      (d.state === "queued" && decisionOrder(d, meta) < 0);
+    return ahead && sharesFile(overlap(meta.taskPaths, d.taskPaths));
+  });
+  if (blocker) return { ok: false, blockedBy: blocker.id };
+  const running = others.filter((d) => d.state === "running").length;
+  if (running >= MAX_CONCURRENT_JUDGMENTS) {
+    return { ok: false, blockedBy: "slots" };
+  }
+  return { ok: true };
+}
+
+export function isStale(
+  meta: DecisionMeta,
+  nowMs: number,
+  alive: (pid: number) => boolean,
+): boolean {
+  if (meta.state !== "running") return false;
+  if (meta.pid !== undefined && !alive(meta.pid)) return true;
+  const ranMs = nowMs - Date.parse(meta.startedAt ?? "");
+  const limitMs = (EXEC_TIMEOUT_SEC + STALE_GRACE_SEC) * 1000;
+  return (
+    !Number.isNaN(ranMs) &&
+    ranMs > (meta.pid === undefined ? limitMs : LIVE_PID_LIMITS * limitMs)
+  );
+}
+
+export type StartResult =
+  | { kind: "started"; pid: number }
+  | { kind: "lost" }
+  | { kind: "blocked"; blockedBy: string }
+  | { kind: "spawn-failed" };
+
+const START_LOCK = { timeoutMs: 5000, pollMs: 25 };
+
+type Claim = { kind: "claimed"; meta: DecisionMeta; worktree: string };
+
+/** The start rule, the daily budget and the claim, as one step under one lock per repo home. */
+function claim(
+  home: string,
+  id: string,
+  deps: ExecReviewDeps,
+): Claim | Exclude<StartResult, { kind: "started" }> {
+  return withFileLockSync(
+    path.join(home, "start.lock"),
+    () => {
+      const meta = readDecisionMeta(home, id);
+      if (meta === null || meta.state !== "queued") return { kind: "lost" };
+      const worktree = readState(meta.slug, deps.stateDir)?.worktree;
+      if (!worktree) return { kind: "spawn-failed" };
+      const start = canStart(meta, listDecisions(home));
+      if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
+      if (budgetReached(home, deps, id)) {
+        return { kind: "blocked", blockedBy: "budget" };
+      }
+      const claimed = transitionDecision(home, id, ["queued"], {
+        state: "running",
+        startedAt: deps.now().toISOString(),
+      });
+      return claimed === null
+        ? { kind: "lost" }
+        : { kind: "claimed", meta, worktree };
+    },
+    START_LOCK,
+  );
+}
+
+/** Claims queued -> running under the start lock, then spawns the registered detached judge outside it. */
+export function startJudge(
+  home: string,
+  id: string,
+  deps: ExecReviewDeps,
+): StartResult {
+  const c = claim(home, id, deps);
+  if (c.kind !== "claimed") return c;
+  const dir = decisionDir(home, id);
+  const spawned = deps.spawnDetached([
+    "flow-spawn",
+    "--detach",
+    "--class",
+    "default",
+    "--slug",
+    c.meta.slug,
+    "--stdout",
+    `${dir}/judge.out`,
+    "--stderr",
+    `${dir}/judge.err`,
+    "--cwd",
+    c.worktree,
+    "--",
+    "flow-exec-review",
+    "judge",
+    "--repo",
+    c.meta.repo,
+    "--decision",
+    id,
+  ]);
+  if (spawned === null) return { kind: "spawn-failed" };
+  updateDecisionMeta(home, id, { pid: spawned.pid });
+  return { kind: "started", pid: spawned.pid };
+}
