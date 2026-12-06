@@ -1,1 +1,1 @@
-approved
+- [one-time] approved

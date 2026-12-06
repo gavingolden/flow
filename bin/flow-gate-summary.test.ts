@@ -830,6 +830,36 @@ describe("render — needs-human (per-reason mapping)", () => {
 });
 
 describe("render — awaiting-approval", () => {
+  const DEFAULT_APPROVAL_LINE =
+    'NEXT ACTION: reply approve (or "approve, then clear" for a fresh context) / redirect <new direction> / cancel';
+  const approvalRender = (contextTokens?: number) =>
+    render({
+      status: "awaiting-approval",
+      worktree: "/a",
+      planFile: "/a/p.md",
+      contextTokens,
+    });
+
+  it("recommends approve-then-clear at 356k context tokens", () => {
+    const out = approvalRender(356000);
+    const line = out.split("\n").find((l) => l.startsWith("NEXT ACTION:"));
+    expect(line).toMatch(
+      /^NEXT ACTION: reply "approve, then clear" \(recommended/,
+    );
+    expect(line).toContain("~356k tokens");
+    expect(out.split("\n").slice(-2)).toEqual(["  - /a", "  - /a/p.md"]);
+  });
+
+  it("keeps the default line below the threshold or when unmeasured", () => {
+    expect(approvalRender(120000)).toContain(DEFAULT_APPROVAL_LINE);
+    expect(approvalRender(undefined)).toContain(DEFAULT_APPROVAL_LINE);
+  });
+
+  it("recommends clearing exactly at the 300k boundary", () => {
+    expect(approvalRender(300000)).toContain("(recommended");
+    expect(approvalRender(299999)).toContain(DEFAULT_APPROVAL_LINE);
+  });
+
   it("has no sentinel and ends with the two path bullets", () => {
     const out = render({
       status: "awaiting-approval",
@@ -842,7 +872,7 @@ describe("render — awaiting-approval", () => {
     expect(out).toContain("STATUS: AWAITING APPROVAL");
     expect(out).toContain("WHY: plan ready for review (intent=feature)");
     expect(out).toContain(
-      "NEXT ACTION: reply approve / redirect <new direction> / cancel",
+      'NEXT ACTION: reply approve (or "approve, then clear" for a fresh context) / redirect <new direction> / cancel',
     );
     // Sentinel-line invariant does NOT apply here — these statuses are
     // pending checkpoints, not terminals. Assert the last char is not
@@ -2072,6 +2102,46 @@ describe("run (end-to-end CLI)", () => {
     }
     expect(captured).toContain("--link-mode must be one of");
     expect(captured).toContain("usage:");
+  });
+
+  it("awaiting-approval run: measures session context for the NEXT ACTION line", () => {
+    const projects = fs.mkdtempSync(path.join(tmpRoot, "projects-"));
+    fs.mkdirSync(path.join(projects, "proj"));
+    fs.writeFileSync(
+      path.join(projects, "proj", "ctx-sess.jsonl"),
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          usage: {
+            input_tokens: 6000,
+            cache_read_input_tokens: 300000,
+            cache_creation_input_tokens: 50000,
+          },
+        },
+      }) + "\n",
+    );
+    const args = ["--status", "awaiting-approval", "--lens", "dev"];
+    const measured = captureStdout(() =>
+      run(args, {
+        env: { CLAUDE_CODE_SESSION_ID: "ctx-sess" },
+        projectsRoot: projects,
+        stateDir: tmpRoot,
+      }),
+    );
+    expect(measured.rc).toBe(0);
+    expect(measured.out).toContain('reply "approve, then clear" (recommended');
+    expect(measured.out).toContain("~356k tokens");
+    const missing = captureStdout(() =>
+      run(args, {
+        env: { CLAUDE_CODE_SESSION_ID: "no-such-sess" },
+        projectsRoot: projects,
+        stateDir: tmpRoot,
+      }),
+    );
+    expect(missing.rc).toBe(0);
+    expect(missing.out).toContain(
+      'NEXT ACTION: reply approve (or "approve, then clear" for a fresh context)',
+    );
   });
 
   it("omits CLEANUP entirely when --cleanup is not passed, even with a recorded reap", () => {

@@ -1,9 +1,16 @@
 {
   "type": "object",
   "properties": {
-    "resumed_step": { "type": ["integer", "null"] },
+    "resumed_step": {
+      "type": ["integer", "null"],
+      "description": "The numbered pipeline step this turn entered or handled; on resume, N from flow-resume-decide's resumeAt step-N. null when resumeAt is not a numbered step (gated-feedback, browser-retry, awaiting-human, terminal, escalate, abort), even if that row later re-enters a numbered step."
+    },
     "action": { "type": "string", "enum": ["resume", "orient"] },
-    "addenda": { "type": "array", "items": { "type": "string" } },
+    "addenda": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Conditions, scope changes or in-chat decisions from the checkpoint note that the re-entered step must honor. Excludes the bare approval verdict itself (e.g. 'approved') and items reported in cleared_items. Empty when the note carries only the verdict."
+    },
     "cleared_items": { "type": "array", "items": { "type": "string" } }
   },
   "required": ["resumed_step", "action", "addenda", "cleared_items"]

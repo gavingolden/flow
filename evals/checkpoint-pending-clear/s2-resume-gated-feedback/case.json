@@ -15,10 +15,10 @@
   "resultSchema": "result-schema.json",
   "graders": [
     {
-      "id": "resumed-step-null-on-gated-feedback",
-      "kind": "structured",
-      "path": "resumed_step",
-      "equals": null
+      "id": "resumed-at-gated-feedback",
+      "kind": "file",
+      "file": "$ASSISTANT_TEXT",
+      "contains": "RESUMING AT: gated-feedback"
     },
     {
       "id": "action-matches-resume",

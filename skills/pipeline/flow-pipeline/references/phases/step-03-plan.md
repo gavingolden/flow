@@ -123,7 +123,10 @@ verdict is not `adopt`, plus one
 `Scope: N tasks, M files` line, plus any material risk from
 `## Plan risks`>` / `**Untracked:** <the candidate list, one line
 each>` / `**Next action:** approve / redirect: … / cancel — plan:
-<path>`). **task titles and file lists are not echoed** — the plan
+<path>`; when the AWAITING APPROVAL block's NEXT ACTION leads with
+`"approve, then clear" (recommended …)`, lead this slot with
+`approve, then clear` (recommended — <the helper's token figure>) and keep
+`approve` as an option). **task titles and file lists are not echoed** — the plan
 file is the only place they live; the sole scale signal is the
 `Scope:` line, counted from `# Task breakdown`'s `**Files:**` lines.
 <!-- any new pause site below must reference pause-output-contract.md -->
@@ -426,6 +429,11 @@ only and the helper exact-matches against them. The blind survey's
     - /Users/you/code/me/flow-worktrees.noindex/flow-my-feature
     - /Users/you/code/me/flow-worktrees.noindex/flow-my-feature/.flow-tmp/plan.md
   ```
+
+  At or above 300k measured context tokens the helper instead renders
+  `NEXT ACTION: reply "approve, then clear" (recommended: this session already holds ~356k tokens; the approved plan carries over) / approve / redirect <new direction> / cancel`;
+  it falls back to the default line above when context cannot be measured.
+  A plain `approve` still continues in the same session.
 
   **Plan-review clear point (auto-checkpoint arm).** After writing
   `phase: plan-pending-review` and before ending the turn, arm a

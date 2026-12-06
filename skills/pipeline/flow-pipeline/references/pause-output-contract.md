@@ -467,7 +467,7 @@ in a feature plan's calibration appendix).
 >
 > ```
 > STATUS: AWAITING APPROVAL
-> NEXT ACTION: reply approve / redirect <new direction> / cancel
+> NEXT ACTION: reply approve (or "approve, then clear" for a fresh context) / redirect <new direction> / cancel
 >   - /Users/gavingolden/code/me/flow-worktrees.noindex/flow-f3-ci-check-split/.flow-tmp/plan.md
 > ```
 
