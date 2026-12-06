@@ -9422,7 +9422,7 @@ describe("flow epic manage governance anchors", () => {
   it("docs/target-architecture.md names both exceptions to 'not a long-running daemon': the epic sequencer and the manager's session-bound waiter", () => {
     const arch = read("docs", "target-architecture.md");
     expect(arch).toContain(
-      "It is not a long-running daemon. The two exceptions are `flow epic manage <slug>`: a foreground process the owner starts in its own tmux window and stops with Ctrl-C or by closing the window — never detached, never launchd, and making no model calls — and `flow manage`: one tmux window running a long-lived Claude session over the owner's pipelines, woken only by `flow-manager-wait`, a session-bound background command",
+      "It is not a long-running daemon. The two exceptions are `flow epic manage <slug>`: a foreground process the owner starts in its own tmux window and stops with Ctrl-C or by closing the window — never detached, never launchd, and making no model calls — and `flow manage`: one tmux window per repo running a long-lived Claude session over that repo's pipelines, woken only by `flow-manager-wait`, a session-bound background command",
     );
   });
 
@@ -13237,12 +13237,11 @@ describe("executive review anchors", () => {
     expect(prompt).not.toContain("challenge round");
   });
 
-  it("the plan step keeps the cross-model gate's grant lookup and forced review", () => {
+  it("the plan step reads coverage from the orchestrator and forces the review for a covered pipeline", () => {
     expect(step03).toContain("--require-review");
-    expect(step03).toContain("flow-exec-review status");
-    expect(step03).toContain(
-      'EXEC_SCOPE=$(flow-exec-review status --slug "$FLOW_SLUG")',
-    );
+    expect(step03).toContain("flow-manager-msg covered");
+    expect(step03).not.toContain("flow-exec-review status");
+    expect(step03).not.toContain("EXEC_SCOPE");
   });
 
   it("the plan, approval and epic-run skills name no flow-exec-review review call", () => {
@@ -13260,13 +13259,20 @@ describe("executive review anchors", () => {
     expect(step04).not.toContain("- **`accept`**");
   });
 
-  it("the manager's decision rules start one shadow decision and send nothing from it", () => {
-    expect(decisionRules).toContain("## Shadow decision");
+  it("the orchestrator's decision rules send only what the decision helper prepared and never merge", () => {
+    expect(decisionRules).toContain("## Send what is prepared");
+    expect(decisionRules).toContain("## Escalations");
     expect(decisionRules).toContain(
-      "flow-exec-review decide --kind plan --slug <s>",
+      "flow-exec-review decide --kind plan --slug <slug>",
     );
-    expect(decisionRules).toMatch(/Never read out, relay or send/);
+    expect(decisionRules).toContain(
+      "never compose an approve, redirect or answer",
+    );
+    expect(decisionRules).toContain("never merge");
     expect(decisionRules).not.toContain("flow-exec-review review");
+    for (const gone of ["## Shadow decision", "## Proposals", "ruling"]) {
+      expect(decisionRules, gone).not.toContain(gone);
+    }
   });
 
   it("step 5 runs stamp-check before the first flow-open-pr", () => {

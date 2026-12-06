@@ -206,13 +206,15 @@ origin HEAD`, never forced. Contract:
     sequencer process, not a Claude session: zero Task/Agent sub-agents,
     zero `AskUserQuestion` forms, zero model calls, never merges a feature
     PR, never repairs drift (it names `/flow-epic-run reconcile-drift`).
-  - **`/flow-manage` is a separate sanctioned manager session** (`flow manage`).
-    It uses none of the eight Task exemptions: zero Task/Agent sub-agents, zero
-    `AskUserQuestion` forms, never merges; it reaches a pipeline only by
-    `SendMessage`, which a scope-checking PreToolUse hook gates. It starts
-    `flow-exec-review decide` in shadow — a Bash helper around
-    `flow-claude-headless`, not a Task and not a form — and sends nothing it
-    prepares. It never types into a pipeline's pane and never ticks a test step.
+  - **`/flow-manage` is a separate sanctioned orchestrator session**
+    (`flow manage`): one window per repo. It uses none of the eight Task
+    exemptions: zero Task/Agent sub-agents, zero `AskUserQuestion` forms, never
+    merges; it reaches a pipeline only by `SendMessage`, which a PreToolUse
+    guard (`flow-manager-send-guard`) allows only for text a logged decision
+    prepared. It sends only what the decision helper prepares: its decision
+    call is a Bash helper (`flow-exec-review decide`) around
+    `flow-claude-headless`, as the executive's was — not a Task and not a form.
+    It never types into a pipeline's pane and never ticks a test step.
   - **`/flow-backlog-triage` is a separate sanctioned standalone
     session,** so `/flow-pipeline`'s exactly-7 and one-form rule are
     unaffected by its one named surface: One Task-tool fan-out (Phase-1

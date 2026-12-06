@@ -189,7 +189,7 @@ once the question is answered (re-probed 2026-11-13; this reverses the
 on the launch line: the seed is the last argv element, after the
 single-value `--settings`, and shares tmux's ~16KB command-length limit.
 `flow manage` names the question when it sees the menu and exits 2 instead
-of claiming the manager started. A build that only pre-fills the launch
+of claiming the orchestrator started. A build that only pre-fills the launch
 line without submitting would leave launches idle at the input box, which
 is why every not-confirmed message says to press Enter.
 

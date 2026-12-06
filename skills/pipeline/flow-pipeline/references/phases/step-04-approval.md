@@ -21,11 +21,11 @@ typed something into the tmux chat. Classify the input using
   The trigger is deterministic: approval words PLUS one of `clear`,
   `/clear`, `checkpoint`, `fresh context`. A bare `checkpoint` with no
   approval stays in the redirect-handling Checkpoint category.
-- **Message from the manager** (a `<cross-session-message from="manager">`) →
-  see `references/manager-messages.md`. Only a verified ruling or a peer
-  `continue` at `checkpoint-pending-clear` moves the pipeline; a verified
-  `approve` ruling writes the checkpoint body without arming the marker and
-  continues into step 5 in the same turn.
+- **Message from the orchestrator** (a `<cross-session-message from="manager-<repo>">`
+  whose first line starts `flow-manager `) → check it with
+  `flow-manager-msg check` and apply it per `references/manager-messages.md`.
+  An `approve` continues into step 5 in the same turn once `flow-plan-lint`
+  passes.
 - **Candidate curation reply** (`drop candidate #N`, `drop all
   candidates`, `file candidate #N`) → **mechanical, not a redirect and
   not a revision pass.** Run `flow-candidate-issues --plan-md-file

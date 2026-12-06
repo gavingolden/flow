@@ -1,75 +1,71 @@
 # Decision rules
 
-Contents: Decision table · Shadow decision · Writing and sending a ruling · Proposals · Never
+Contents: Decision table · Send what is prepared · Escalations · Never
 
 ## Decision table
 
-Match the event's pipeline phase (from its brief), then act. "Log" means
-`flow-manager-ctl log --kind manager-decision …`.
+Match the event's pipeline phase (from its brief), then act.
 
-| Event / phase                                                                                                          | Do                                                                                                                                                                                                                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plan-pending-review` (transition, new)                                                                                | "Shadow decision" below, once per pause, then a needs-you line. Write no ruling                                                                                                                                                                                           |
-| `checkpoint-pending-clear` → `checkpoint-idle` (10 min with no owner action)                                           | `SendMessage` the peer `continue` to the slug. The 10 minutes keep you from racing the owner's own `/clear`. Tell the owner the trade-off: `continue` keeps the planning context through implementation instead of starting a fresh session                               |
-| `plan-pending-interview`, `triage-pending-interview`, `triage-pending-clarification`, `approval-pending-clarification` | Never answer. Draft the answers into a proposal (`proposal add --kind interview-draft --slug <s> --text "<the answer exactly as it should be sent>" --recommendation "<one line>"`); the owner replies `yes #N`, then an owner `answer` ruling carries the draft verbatim |
-| `triaged-no-change`                                                                                                    | Needs-you line: triage found nothing to change; confirm or redirect                                                                                                                                                                                                       |
-| `gated`                                                                                                                | Never tick a Test Step and never merge. Summarise the open Test Steps from the brief's `prSections` and the f4 evidence the PR body links; for a UI pipeline add one line on whether the change looks consistent with the repo's existing UI. Needs-you line              |
-| `needs-human`                                                                                                          | Needs-you line naming the window: `flow attach <slug>`                                                                                                                                                                                                                    |
-| `browser-retry-pending`                                                                                                | Needs-you line naming the window                                                                                                                                                                                                                                          |
-| `merged` for a pipeline in an epic                                                                                     | Say it in one line to the owner; log it                                                                                                                                                                                                                                   |
-| `merged-out-of-band`, `gone`                                                                                           | One line to the owner; log it                                                                                                                                                                                                                                             |
-| `stale`                                                                                                                | Point at the open `stale-cancel` proposal; never cancel                                                                                                                                                                                                                   |
-| `ruling-unpicked`                                                                                                      | The pipeline did not take the ruling in 15 minutes: tell the owner to answer in `flow attach <slug>` (the status line already says so); write no second ruling                                                                                                            |
-| `new-candidate`                                                                                                        | A name only: ask the owner whether to add it to the scope                                                                                                                                                                                                                 |
-| `idle` (only under `flow manage --stop-when-idle`)                                                                     | Run `flow manage --stop`; say what finished                                                                                                                                                                                                                               |
+| Event / phase                                                                              | Do                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plan-pending-review`, `approval-pending-clarification` (transition, new)                  | `flow-exec-review decide --kind plan --slug <slug>`, once per pause                                                                                                                                                    |
+| `triage-pending-interview`, `triage-pending-clarification`, `plan-pending-interview` (new) | `flow-exec-review decide --kind interview --slug <slug>`, once per pause                                                                                                                                               |
+| `decision-ready`, outcome `message`                                                        | `flow-manager-ctl outbox`, then send what it prints as in "Send what is prepared"                                                                                                                                      |
+| `decision-ready`, outcome `escalation`                                                     | `flow-manager-ctl outbox`, then show the escalation as in "Escalations"                                                                                                                                                |
+| `reply` (the pipeline answered a message or an `ask`)                                      | `flow-manager-ctl brief --slug <slug>`, then run the `decide` call for the pause's phase again; the helper returns the existing decision when nothing is new                                                           |
+| `mode-changed`                                                                             | One line to the owner naming the new mode. In watch mode nothing is sent                                                                                                                                               |
+| `limit-reached`                                                                            | "At a limit" in the wake protocol                                                                                                                                                                                      |
+| `triaged-no-change`                                                                        | Needs-you line: triage found nothing to change; confirm or redirect                                                                                                                                                    |
+| `gated`                                                                                    | Never tick a Test Step and never merge. Summarise the open Test Steps from the brief's `prSections`; for a UI pipeline add one line on whether the change looks consistent with the repo's existing UI. Needs-you line |
+| `needs-human`, `browser-retry-pending`                                                     | Needs-you line naming the window: `flow attach <slug>`                                                                                                                                                                 |
+| `merged-out-of-band`, `gone`                                                               | One line to the owner                                                                                                                                                                                                  |
+| `stale`                                                                                    | One line to the owner; never cancel                                                                                                                                                                                    |
+| `new-candidate`                                                                            | A name only: ask the owner whether to add it to the scope                                                                                                                                                              |
+| `idle` (only under `flow manage --stop-when-idle`)                                         | Run `flow manage --stop`; say what finished                                                                                                                                                                            |
 
-## Shadow decision
+## Send what is prepared
 
-The decision helper judges each plan pause in shadow: it records what it would
-have done and sends nothing.
+The judge is a fresh headless call behind `flow-exec-review decide`. This
+window gives it no extra text: a fact reaches the judge only by being on disk as
+a standing record or an owner prompt, so record the owner's words (see "Owner
+words" in the wake protocol) and never pass them in.
 
-1. At a `plan-pending-review` transition in scope, run
-   `flow-exec-review decide --kind plan --slug <s>` once for that pause.
-2. It returns at once and finishes itself in the background: do not wait for it.
-3. Never read out, relay or send what it prepares, and write no ruling from it.
-4. Report the pause to the owner as before: the needs-you line, nothing more.
+1. Run `flow-manager-ctl outbox`.
+2. For each `MESSAGE to <slug>`, call `SendMessage` with `to` = the slug and
+   `message` = the text between its `=== begin message <id> ===` and
+   `=== end message <id> ===` lines, copied exactly.
+3. Before every send, re-read the target's phase (`flow-manager-ctl scope show`
+   lists each pipeline's phase) and skip the send when it already left the
+   pause. A message listed under `DROPPED as stale` is never sent.
+4. You may hold a prepared message, or escalate it to the owner, instead of
+   sending it; say so in one line.
 
-## Writing and sending a ruling
+You must never compose an approve, redirect or answer yourself: not to fill a
+gap in a prepared message, not to shorten one, not to answer a pipeline's `ask`.
+In watch mode the window sends nothing but a note.
 
-1. `flow-manager-ctl ruling write --slug <s> --reply approve|redirect|answer --source manager|owner --reason "<why>" [--text "<text>"] [--decision <id>]`.
-   - No manager-sourced approval exists until the orchestrator's window ships:
-     do not write a `--source manager` ruling. Only the owner's typed answer is
-     relayed (`--source owner`). A redirect or answer needs `--text`.
-   - `--source owner` needs an owner line typed after the pause began that is
-     exactly `yes #N`, with #N this pipeline's handle in this pause, for
-     `approve` or `answer` (an answer's `--text` must equal the interview-draft
-     proposal's `--text` exactly, so `yes #N` on a drafted answer is
-     `--reply answer`, never `approve`). A redirect needs "redirect" or
-     "instead of" naming the pipeline. Any line with `?` and any other wording
-     ("approve #3", "lgtm", "don't approve") is `owner-intent-mismatch`.
-     The writer finds that prompt itself. Never pass an id.
-2. On `ok:true` it prints `{"id","message":"RULING <id>"}`. `SendMessage` with
-   `to` = the slug and `message` = the `message` text, nothing else.
-3. On `ok:false` read `reason`: `out-of-scope`, `no-grant` (a manager ruling
-   needs the `plan` class; an owner ruling needs `plan` or `relay`),
-   `source-not-allowed` (the owner answers interviews and clarifications),
-   `no-exec-approval`, `no-owner-words`, `owner-intent-mismatch`, `one-way-door` (the plan names an
-   action that cannot be undone: the owner decides in the window),
-   `budget-reached` (today's executive limit). Tell the owner in one line; do
-   not retry with different words to get past it.
-4. Before every send re-read the target's phase (`flow-manager-ctl scope show`
-   lists each pipeline's phase) and skip the send when it already left the pause.
+A review-less plan gets a prepared redirect whose one point asks the pipeline to
+run the cross-model plan review; send it like any other message.
 
-## Proposals
+When the guard refuses a send, follow the retry rule in "One wake". A refusal
+names its reason; report it in one line and do not look for another way to
+reach the pipeline.
 
-A proposal is a question for the owner, never an action: `proposal add --kind
-epic-change|stale-cancel|interview-draft --text … [--slug|--epic|--repo]
-[--recommendation …]`. List open ones with `proposal list`; record the owner's
-reply with `proposal answer <id> --answer "<text>"`, then act only through a
-ruling or an owner command. Epic changes go through `flow epic manage` or `flow
-epic launch`, never an edit of the manifest.
+## Escalations
+
+`outbox` lists each open escalation under `ESCALATION <id> - <slug> #<pr>` with
+the judge's text. The owner decides it.
+
+1. Show each open escalation as ONE recommendation with its PR number.
+2. When two or more are open, show each with its PR number, so the owner's reply
+   can name one.
+3. When the owner answers, run `flow-manager-ctl owner-reply --kind
+approve|redirect|answer|cancel`. It carries the owner's line word for word;
+   send the message it prepares. If it says the line answered nothing, relay
+   its reason and the open escalations and wait.
+4. Do nothing on an escalation without the owner's line, and never merge.
 
 ## Never
 
 Never `send-keys`, read a diff, read a state file directly, answer for the
-owner, or send anything but `RULING <id>` or `continue` to a pipeline.
+owner, or send anything but text printed by `flow-manager-ctl outbox`.
