@@ -1,7 +1,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readDecisionMeta, type DecisionMeta } from "./decision-store";
+import {
+  readDecisionMeta,
+  updateDecisionMeta,
+  type DecisionMeta,
+} from "./decision-store";
+import { finishDecision } from "./exec-review-finish";
 import {
   canStart,
   isStale,
@@ -10,7 +15,10 @@ import {
   startJudge,
 } from "./exec-review-judge";
 import { prepareDecision } from "./exec-review-plan";
+import { withFinishLock } from "./exec-review-reap";
 import { goodVerdict, makeEnv, type Env } from "./exec-review-test-deps";
+import { readManagerLog } from "./manager-log";
+import { dailySpendUsd } from "./manager-spend";
 
 let e: Env;
 beforeEach(() => {
@@ -192,6 +200,83 @@ describe("runJudge", () => {
       timedOut: true,
       verdictReturned: false,
     });
+  });
+
+  it("writes no file and records its $0.30 once on a decision-cost line when an outside finish ended the decision during the call", () => {
+    const id = started();
+    e.reply = {
+      env: { ran: true, total_cost_usd: 0.3 },
+      result: goodVerdict(),
+    };
+    const before = dailySpendUsd(e.deps().now(), e.repoHome);
+    const deps = e.deps({
+      spawnHeadless: (argv, opts) => {
+        finishDecision({ repo: "myrepo", decisionId: id }, e.deps());
+        return e.deps().spawnHeadless(argv, opts);
+      },
+    });
+
+    runJudge(e.repoHome, id, deps);
+
+    expect(fs.existsSync(file(id, "verdict.json"))).toBe(false);
+    const placeholder = JSON.parse(
+      fs.readFileSync(file(id, "judge.json"), "utf8"),
+    );
+    expect(placeholder.note).toContain("ended by hand");
+    const lines = readManagerLog({ repo: "myrepo" }, e.repoHome);
+    const costs = lines.filter((l) => l.kind === "decision-cost");
+    expect(costs).toHaveLength(1);
+    expect(costs[0].decision?.costUsd).toBe(0.3);
+    expect(lines.filter((l) => l.kind === "decision")).toHaveLength(1);
+    expect(dailySpendUsd(e.deps().now(), e.repoHome) - before).toBeCloseTo(0.3);
+  });
+
+  it("records no cost line when the ended call cost nothing", () => {
+    const id = started();
+    e.reply = { env: { ran: true }, result: goodVerdict() };
+    const deps = e.deps({
+      spawnHeadless: (argv, opts) => {
+        updateDecisionMeta(e.repoHome, id, { state: "finished" });
+        return e.deps().spawnHeadless(argv, opts);
+      },
+    });
+
+    runJudge(e.repoHome, id, deps);
+
+    expect(
+      readManagerLog({ repo: "myrepo" }, e.repoHome).filter(
+        (l) => l.kind === "decision-cost",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("holds the finish lock while it writes its files, so no outcome can be recorded before they are final", () => {
+    const id = started();
+    e.reply = {
+      env: { ran: true, total_cost_usd: 0.2 },
+      result: goodVerdict(),
+    };
+    const probes: boolean[] = [];
+    const deps = e.deps({
+      writeFile: (p, c) => {
+        if (p === file(id, "verdict.json")) {
+          try {
+            withFinishLock(e.repoHome, id, () => probes.push(false), {
+              timeoutMs: 50,
+              pollMs: 10,
+            });
+          } catch {
+            probes.push(true);
+          }
+        }
+        fs.writeFileSync(p, c);
+      },
+    });
+
+    runJudge(e.repoHome, id, deps);
+
+    expect(probes).toEqual([true]);
+    expect(readDecisionMeta(e.repoHome, id)?.state).toBe("finished");
   });
 
   it("does not call again for a decision already finished", () => {

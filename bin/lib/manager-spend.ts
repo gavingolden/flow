@@ -60,6 +60,11 @@ function spendToday(
   return { total, byName };
 }
 
+/** Sum of today's spend in USD over entries the caller already read. */
+export function dailySpendFrom(entries: ManagerLogEntry[], now: Date): number {
+  return spendToday(entries, now).total;
+}
+
 /** Sum of today's (local date) executive and decision spend in USD. */
 export function dailySpendUsd(now: Date, home: string = managerHome()): number {
   return spendToday(readEntries(home), now).total;

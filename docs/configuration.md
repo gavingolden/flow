@@ -558,20 +558,33 @@ the orchestrator's window ships (feature `f2b-orchestrator-window`).
    most four judgments run at the same time; the rest wait in a queue. The
    start rule, the daily limit and the start itself are checked together under
    one lock per repo, so two starters at once cannot pass either limit. The
-   daily limit sets aside $3 for each running judgment and for each queued one
-   that is ahead in line, not for the ones behind, so with room for one more
-   call the earliest queued judgment always starts. Every `decide` also starts
+   daily limit lets a call start only while today's spend plus $3 for it, for
+   every running judgment and for every one earlier in the queue, plus each
+   finished one not yet recorded at its recorded cost ($3 when none is
+   recorded), stays within the limit, so with room for one more call the
+   earliest queued judgment always starts. A queued judgment is refused as
+   `budget-reached`, with a budget alert, once today's actual spend leaves no
+   room for one more call. The check at `decide` counts only today's spend
+   plus the arriving call: a judgment that fits waits queued behind the running
+   ones instead of being refused. Every `decide` also starts
    any queued judgment that can now start, and so does a start that fails, so a
-   judgment is never left waiting with nothing running. Two judgments run in
+   judgment is never left waiting with nothing running. A start that fails in
+   three queue passes in a row is escalated to you with its error; a pass that
+   does not fail starts the count over. Two judgments run in
    turn only when their plans share a file. A queued judgment is dropped without
    a call, and logged as refused with `pause-changed`, when its turn comes and
    the pipeline has left that pause or its plan or questions changed while it
    waited; the next `decide` judges the current version, including a `decide`
    that finds a waiting judgment of the old version, which it drops itself. A
    judgment whose preparation was interrupted (the `decide` that began it died
-   before finishing) is dropped after two minutes and logged as refused with
-   `prepare-interrupted`, with nothing judged or spent, so it no longer holds up
-   plans that share its files; the next `decide` starts a fresh one.
+   before finishing) is dropped as soon as the process preparing it is gone
+   (after 30 minutes when that process still seems alive) and logged as refused
+   with `prepare-interrupted`, with nothing judged or spent, so it no longer
+   holds up plans that share its files; the next `decide` starts a fresh one. A
+   pipeline state file caught mid-write makes the pass skip that judgment
+   instead of refusing it; the next pass tries again. One still unreadable two
+   minutes after its last save, or deleted, is refused so it cannot hold up
+   other judgments.
    `--watch` builds the packet and logs it as `watched` without any model call.
 2. **Judge** (`flow-exec-review judge`, started by Prepare, never typed by hand)
    is one `flow-claude-headless` call with read-only tools (Read, Grep, Glob),
@@ -585,7 +598,10 @@ the orchestrator's window ships (feature `f2b-orchestrator-window`).
    otherwise it becomes an escalation. A judge that names an error it cannot
    fix clearly and reversibly is also escalated, and so is any verdict whose
    plan or questions changed during the call: no message is prepared for a
-   version the judge did not see. A judgment whose process is gone ends with no
+   version the judge did not see. A call ended by hand while it was running
+   still has its cost counted once, when it returns; until then it does not
+   count toward the daily limit, so each judgment you end by hand mid-call can
+   take the day up to $3 past it. A judgment whose process is gone ends with no
    verdict; one whose process is still alive is left to the call's own time
    limit and ended only after three times that limit, when the process is no
    longer the judge (its number was reused) or is hung; one left half-finished after its
