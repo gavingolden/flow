@@ -26,7 +26,7 @@ const st = (
   phaseLog: [{ phase, at: ago(enteredMsAgo) }],
 });
 
-const record = { version: 2, window: "manager" } as ManagerRecord;
+const record = { version: 2, window: "manager-flow" } as ManagerRecord;
 const waiter = (aliveMsAgo: number): WaiterRecord => ({
   version: 1,
   pid: 123,
@@ -73,13 +73,16 @@ describe("waitingLines", () => {
 describe("watcherLines", () => {
   it("should report a gone waiter as stopped with its last pass age", () => {
     const lines = watcherLines(
-      { managerRecord: record, waiter: waiter(5 * MIN), sequencers: [] },
+      {
+        orchestrators: [{ record, waiter: waiter(5 * MIN) }],
+        sequencers: [],
+      },
       NOW,
       { waiterLive: () => false },
     );
     expect(lines).toEqual([
       {
-        name: "manager waiter",
+        name: "manager-flow waiter",
         kind: "manager-waiter",
         state: "stopped",
         heartbeatAgeMs: 5 * MIN,
@@ -87,11 +90,29 @@ describe("watcherLines", () => {
     ]);
   });
 
+  it("should list one waiter line per orchestrator, each with its own state", () => {
+    const other = { version: 2, window: "manager-site" } as ManagerRecord;
+    const lines = watcherLines(
+      {
+        orchestrators: [
+          { record, waiter: waiter(MIN) },
+          { record: other, waiter: null },
+        ],
+        sequencers: [],
+      },
+      NOW,
+      { waiterLive: (w) => w !== null },
+    );
+    expect(lines.map((l) => [l.name, l.state])).toEqual([
+      ["manager-flow waiter", "live"],
+      ["manager-site waiter", "stopped"],
+    ]);
+  });
+
   it("should show a gone sequencer as stopped with its heartbeat age and skip a finished one", () => {
     const lines = watcherLines(
       {
-        managerRecord: null,
-        waiter: null,
+        orchestrators: [],
         sequencers: [
           sequencer("e1", 30 * MIN),
           sequencer("e2", 20 * MIN, "done"),
@@ -112,10 +133,10 @@ describe("watcherLines", () => {
     ]);
   });
 
-  it("should list no waiter when the manager record is absent", () => {
-    expect(
-      watcherLines({ managerRecord: null, waiter: null, sequencers: [] }, NOW),
-    ).toEqual([]);
+  it("should list no waiter when no orchestrator record exists", () => {
+    expect(watcherLines({ orchestrators: [], sequencers: [] }, NOW)).toEqual(
+      [],
+    );
   });
 });
 

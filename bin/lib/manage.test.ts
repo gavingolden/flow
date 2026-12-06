@@ -83,6 +83,7 @@ const opts = (over: Partial<ManageOptions> = {}): ManageOptions => ({
   tmuxOnPath: () => true,
   windowExists: () => false,
   killWindow: () => true,
+  rearm: () => {},
   setPaneKind: () => {},
   retrySleepMs: 0,
   isAlive: () => true,
@@ -236,6 +237,17 @@ describe("a first start", () => {
 });
 
 describe("a re-run with the window open", () => {
+  it("checks whether the window's waiter died, once per re-run, and not on a fresh launch", () => {
+    const seen: string[] = [];
+    const rearm = (h: string, r: ManagerRecord) =>
+      void seen.push(`${path.basename(h)}:${r.window}`);
+    runManageCli(REPO, opts({ rearm }));
+    expect(seen).toEqual([]);
+    running();
+    runManageCli(REPO, open({ rearm }));
+    expect(seen).toEqual(["flow:manager-flow"]);
+  });
+
   it("launches no second window and updates the words", () => {
     running({ words: "old" });
     expect(runManageCli([...REPO, "new words"], open())).toBe(0);

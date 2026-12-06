@@ -8,6 +8,7 @@
  */
 
 import * as fs from "node:fs";
+import * as path from "node:path";
 import { withFileLockSync } from "./lock";
 import { managerFile, managerLockPath, writeJsonAtomic } from "./manager-home";
 import {
@@ -33,6 +34,8 @@ export type ManagerRecord = {
   stopWhenIdle?: boolean;
   lastSeenAt?: string;
   lastAckAt?: string;
+  /** When a resume line was last typed into a window whose waiter had died. */
+  lastRearmAt?: string;
 };
 
 export function managerRecordPath(home: string): string {
@@ -61,7 +64,8 @@ export function readManagerRecord(home: string): ManagerRecord | null {
       typeof v.heartbeatSec === "number" &&
       (v.stopWhenIdle === undefined || typeof v.stopWhenIdle === "boolean") &&
       optionalString(v.lastSeenAt) &&
-      optionalString(v.lastAckAt)
+      optionalString(v.lastAckAt) &&
+      optionalString(v.lastRearmAt)
     ) {
       return v;
     }
@@ -69,6 +73,29 @@ export function readManagerRecord(home: string): ManagerRecord | null {
   } catch {
     return null;
   }
+}
+
+/** Every per-repo record found directly under the manager root, by repo name. */
+export function listManagerRecords(
+  root: string,
+): Array<{ home: string; record: ManagerRecord }> {
+  let names: string[];
+  try {
+    names = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+  } catch {
+    return [];
+  }
+  const out: Array<{ home: string; record: ManagerRecord }> = [];
+  for (const name of names) {
+    const home = path.join(root, name);
+    const record = readManagerRecord(home);
+    if (record) out.push({ home, record });
+  }
+  return out;
 }
 
 export function writeManagerRecord(r: ManagerRecord, home: string): void {

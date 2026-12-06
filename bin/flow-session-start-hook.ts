@@ -75,13 +75,9 @@
 
 import * as fs from "node:fs";
 import { spawn } from "node:child_process";
-import {
-  consumeManagerCheckpoint,
-  managerCheckpointBodyPath,
-  managerMarkerExists,
-  readManagerCheckpointBody,
-  renderManagerCheckpointContext,
-} from "./lib/manager-checkpoint";
+import { windowHome } from "./lib/manager-home";
+import { readManagerRecord } from "./lib/manager-record";
+import { renderResumeContext } from "./lib/manager-resume-context";
 import {
   autoResumesAfterClear,
   AWAITING_HUMAN_PHASE_SET,
@@ -388,38 +384,37 @@ export type Deps = {
    * dispatch without spawning anything.
    */
   dispatchResume: (slug: string, kind: ResumeKind, mode: SeedMode) => void;
-  /** FLOW_MANAGER env value: `1` only in the global manager's session. */
+  /** FLOW_MANAGER env value: `1` only in an orchestrator window's session. */
   flowManagerEnv?: string | undefined;
-  /** The manager home the manager branch reads its checkpoint from; defaults to `~/.flow/manager`. */
-  managerHome?: string;
+  /** FLOW_MANAGER_REPO env value: the repo whose orchestrator window this is. */
+  flowManagerRepo?: string | undefined;
+  /** The manager root the per-repo home sits under; defaults to `~/.flow/manager`. */
+  managerRoot?: string;
 };
 
 /**
- * `/clear` in the manager window: when a checkpoint marker is armed, re-inject
- * the body as passive context, retire it, and send `/flow-manage --resume`
- * into the pane so the manager picks its work back up. No marker, or a pane
- * that is not a manager pane, does nothing.
+ * `/clear` in an orchestrator window: re-inject the owner's active standing
+ * instructions, holds and open escalations word for word, then type the resume
+ * line into the window. Without `FLOW_MANAGER_REPO`, or a record for it, or a
+ * manager pane, nothing happens.
  */
 async function runManagerClear(deps: Deps): Promise<number> {
+  let window: string;
   try {
     if ((deps.resolveKind ?? resolveKindAmbient)() !== "manager") return 0;
-    if (!managerMarkerExists(deps.managerHome)) return 0;
-    const body = readManagerCheckpointBody(deps.managerHome);
-    // Retire first: a truncation pointer at the live path would be renamed away.
-    const retired = consumeManagerCheckpoint(deps.managerHome);
-    if (body) {
-      deps.emitContext(
-        renderManagerCheckpointContext(
-          body,
-          HOOK_CONTEXT_MAX_CHARS,
-          retired.archived ?? managerCheckpointBodyPath(deps.managerHome),
-        ),
-      );
-    }
+    const home = windowHome(
+      { FLOW_MANAGER_REPO: deps.flowManagerRepo },
+      deps.managerRoot,
+    );
+    const record = home === null ? null : readManagerRecord(home);
+    if (home === null || record === null) return 0;
+    window = record.window;
+    const context = renderResumeContext(home, HOOK_CONTEXT_MAX_CHARS);
+    if (context) deps.emitContext(context);
   } catch {
     return 0;
   }
-  if (deps.tmuxPaneEnv) deps.dispatchResume("manager", "manager", "resume");
+  if (deps.tmuxPaneEnv) deps.dispatchResume(window, "manager", "resume");
   return 0;
 }
 
@@ -433,7 +428,7 @@ export async function run(deps: Deps): Promise<number> {
     // A stdin read hiccup must never break session start; fall through.
   }
 
-  // The global manager has no slug and no state file: it is told apart by
+  // An orchestrator window has no slug and no state file: it is told apart by
   // FLOW_MANAGER=1 AND a pane kind reading `manager`. Both are tmux-only
   // signals (the resume seed is delivered with send-keys into its pane), so a
   // plain-launcher session never takes this branch.
@@ -939,6 +934,7 @@ if (import.meta.main) {
     readStdin: defaultReadStdin,
     flowSlugEnv: process.env.FLOW_SLUG,
     flowManagerEnv: process.env.FLOW_MANAGER,
+    flowManagerRepo: process.env.FLOW_MANAGER_REPO,
     tmuxPaneEnv: process.env.TMUX_PANE,
     emitContext: (context) => {
       process.stdout.write(sessionStartOutput(context) + "\n");

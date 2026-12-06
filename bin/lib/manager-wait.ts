@@ -1,6 +1,6 @@
 /**
- * Transition detection for the global manager's waiter: a pure diff of the
- * seen store (`~/.flow/manager/waiter-seen.json`) against the current state
+ * Transition detection for an orchestrator window's waiter: a pure diff of the
+ * seen store (`<home>/waiter-seen.json`) against the current state
  * files. Only in-scope pipelines produce events; out-of-scope ones stay in the
  * store so a later scope change never replays old transitions. The one
  * exception is `new-candidate`, a names-only event for a newly seen
@@ -10,8 +10,7 @@
 
 import * as fs from "node:fs";
 import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
-import { managerFile, managerHome, writeJsonAtomic } from "./manager-home";
-import type { ManagerLogEntry } from "./manager-log";
+import { managerFile, writeJsonAtomic } from "./manager-home";
 import { isWakePhase } from "./manager-phases";
 import { repoNameForPath, type ScopeFile } from "./manager-scope";
 import {
@@ -28,8 +27,6 @@ export type SeenEntry = {
   staleProposedAt?: string;
   /** Whether the pipeline was in scope on the last poll, so `gone` stays scoped without its state file. */
   scoped?: boolean;
-  /** The `phaseEnteredAt` a `checkpoint-idle` event already fired for. */
-  checkpointIdleFor?: string;
   /** The PR state a `merged-out-of-band` event already fired for. */
   oobFired?: string;
 };
@@ -38,8 +35,6 @@ export type SeenStore = {
   version: 1;
   baselinedAt: string;
   scopeUpdatedAt?: string;
-  /** Ruling ids a `ruling-unpicked` event already fired for (newest 100), so a ruling that drops out of the list for one poll never re-fires. */
-  rulingsFired?: string[];
   pipelines: Record<string, SeenEntry>;
 };
 
@@ -50,10 +45,12 @@ export type WakeEventKind =
   | "merged-out-of-band"
   | "stale"
   | "idle"
-  | "checkpoint-idle"
   | "scope-changed"
   | "new-candidate"
-  | "ruling-unpicked";
+  | "decision-ready"
+  | "reply"
+  | "mode-changed"
+  | "limit-reached";
 
 export type WakeEvent = {
   kind: WakeEventKind;
@@ -62,14 +59,14 @@ export type WakeEvent = {
   epic?: string;
   from?: string;
   to?: string;
-  /** `ruling-unpicked` only: the ruling the pipeline never accepted. */
-  ruling?: string;
+  /** `decision-ready` and `reply`: the decision the message belongs to. */
+  decisionId?: string;
+  /** `decision-ready` only: what Finish left in the decision folder. */
+  outcome?: "message" | "escalation";
 };
 
 export const STALE_DAYS = 7;
-export const CHECKPOINT_IDLE_MS = 10 * 60_000;
-export const RULING_PICKUP_MS = 15 * 60_000;
-const MAX_FIRED_RULINGS = 100;
+export const QUEUE_PASS_SEC = 60;
 const GONE_AFTER_POLLS = 2;
 const DAY_MS = 86_400_000;
 
@@ -77,47 +74,6 @@ function lastActivityMs(s: PipelineState): number {
   const last = s.phaseLog?.[s.phaseLog.length - 1]?.at ?? s.updatedAt;
   const t = Date.parse(last);
   return Number.isFinite(t) ? t : Date.parse(s.updatedAt) || 0;
-}
-
-export type UnpickedRuling = { id: string; slug: string };
-
-/**
- * Rulings the manager wrote more than 15 minutes ago that the pipeline never
- * accepted, while it still sits in the phase the ruling was written for. A
- * ruling whose phase was re-entered since is stale, not unpicked.
- */
-export function unpickedRulings(
-  log: ManagerLogEntry[],
-  states: PipelineState[],
-  now: Date,
-): UnpickedRuling[] {
-  const accepted = new Set(
-    log.filter((e) => e.kind === "ruling-accepted").map((e) => e.key),
-  );
-  const bySlug = new Map(states.map((s) => [s.slug, s]));
-  const out: UnpickedRuling[] = [];
-  for (const e of log) {
-    if (e.kind !== "ruling-written" || !e.key || !e.slug) continue;
-    if (accepted.has(e.key)) continue;
-    const written = Date.parse(e.ts);
-    if (
-      !Number.isFinite(written) ||
-      now.getTime() - written < RULING_PICKUP_MS
-    ) {
-      continue;
-    }
-    const s = bySlug.get(e.slug);
-    if (
-      !s ||
-      FINISHED_PHASE_SET.has(s.phase) ||
-      s.phase !== e.phase ||
-      Date.parse(phaseEnteredAt(s)) > written
-    ) {
-      continue;
-    }
-    out.push({ id: e.key.replace(/^ruling:/, ""), slug: e.slug });
-  }
-  return out;
 }
 
 export function diffSnapshot(
@@ -128,7 +84,6 @@ export function diffSnapshot(
     inScope: (s: PipelineState) => boolean;
     scope: ScopeFile | null;
     stopWhenIdle?: boolean;
-    unpicked?: UnpickedRuling[];
   },
 ): { events: WakeEvent[]; next: SeenStore } {
   const events: WakeEvent[] = [];
@@ -151,9 +106,6 @@ export function diffSnapshot(
     if (prior?.staleProposedAt) entry.staleProposedAt = prior.staleProposedAt;
     if (prior?.oobFired && prior.phase === s.phase) {
       entry.oobFired = prior.oobFired;
-    }
-    if (prior?.checkpointIdleFor === entered) {
-      entry.checkpointIdleFor = entered;
     }
     pipelines[s.slug] = entry;
     if (baseline) continue;
@@ -188,14 +140,6 @@ export function diffSnapshot(
       });
     }
     if (
-      s.phase === "checkpoint-pending-clear" &&
-      entry.checkpointIdleFor !== entered &&
-      now.getTime() - Date.parse(entered) >= CHECKPOINT_IDLE_MS
-    ) {
-      entry.checkpointIdleFor = entered;
-      events.push({ kind: "checkpoint-idle", slug: s.slug, repo, to: s.phase });
-    }
-    if (
       !FINISHED_PHASE_SET.has(s.phase) &&
       !entry.staleProposedAt &&
       now.getTime() - lastActivityMs(s) >= STALE_DAYS * DAY_MS
@@ -224,23 +168,6 @@ export function diffSnapshot(
     }
   }
 
-  const unpicked = opts.unpicked ?? [];
-  const fired = new Set(seen?.rulingsFired ?? []);
-  for (const u of unpicked) {
-    if (fired.has(u.id)) continue;
-    fired.add(u.id);
-    const s = states.find((x) => x.slug === u.slug);
-    if (!baseline && s && opts.inScope(s)) {
-      events.push({
-        kind: "ruling-unpicked",
-        slug: u.slug,
-        repo: repoNameForPath(s.repo),
-        ruling: u.id,
-      });
-    }
-  }
-  const rulingsFired = [...fired].slice(-MAX_FIRED_RULINGS);
-
   const scopeUpdatedAt = opts.scope?.updatedAt;
   if (
     !baseline &&
@@ -268,7 +195,6 @@ export function diffSnapshot(
       version: 1,
       baselinedAt: seen?.baselinedAt ?? now.toISOString(),
       ...(scopeUpdatedAt ? { scopeUpdatedAt } : {}),
-      ...(rulingsFired.length > 0 ? { rulingsFired } : {}),
       pipelines,
     },
   };
@@ -279,7 +205,7 @@ function seenPath(home: string): string {
 }
 
 /** Tolerant: a missing or malformed store reads as null, which re-baselines silently. */
-export function readSeen(home: string = managerHome()): SeenStore | null {
+export function readSeen(home: string): SeenStore | null {
   try {
     const v = JSON.parse(fs.readFileSync(seenPath(home), "utf8")) as SeenStore;
     if (
@@ -296,9 +222,6 @@ export function readSeen(home: string = managerHome()): SeenStore | null {
   }
 }
 
-export function writeSeen(
-  store: SeenStore,
-  home: string = managerHome(),
-): void {
+export function writeSeen(store: SeenStore, home: string): void {
   writeJsonAtomic(seenPath(home), store);
 }

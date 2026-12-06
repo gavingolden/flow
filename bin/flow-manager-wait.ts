@@ -1,18 +1,23 @@
 #!/usr/bin/env bun
 /**
- * The global manager's background waiter. The manager skill starts it with
- * `run_in_background`; it polls the pipeline state files with ZERO model
- * calls, settles briefly to batch co-occurring events, then prints one JSON
- * line and exits, which wakes the manager session. Unbounded by default: a
- * background Bash command has no time limit locally, so there is no 9-minute
- * re-arm turn (the 540 s cap `flow-plan-review-wait` carries is deliberately
- * not copied).
+ * An orchestrator window's background waiter, one per repo. The window's skill
+ * starts it with `run_in_background`; it polls the pipeline state files and
+ * the repo home with ZERO model calls, settles briefly to batch co-occurring
+ * events, then prints one JSON line and exits, which wakes the window's
+ * session. Unbounded by default: a background Bash command has no time limit
+ * locally, so there is no 9-minute re-arm turn.
  *
  *   flow-manager-wait [--ensure] [--interval <s=5>] [--settle <s=10>]
  *                     [--heartbeat <s>] [--stop-when-idle] [--max-sec <s=0>]
  *
+ * The repo home comes from `FLOW_MANAGER_REPO` (exit 2 when unset).
  * `flow manage --stop-when-idle` is recorded in `manager.json`; the waiter
  * honours it without the flag, so the skill never has to pass it.
+ *
+ * Wake events: a finished decision (`message.md` or `escalation.md` in its
+ * folder), a pipeline reply, a pipeline transition, a mode change, a limit
+ * alert. Every QUEUE_PASS_SEC it also runs the queue pass (no model call,
+ * no wake). An event that needs nothing from the window is logged only.
  *
  * `--ensure` is a foreground probe the skill runs at every turn end: it prints
  * `already-running` when a live waiter exists and `start-needed` otherwise,
@@ -23,35 +28,39 @@
  * the manager record, its tmux window or its owning `claude` is gone.
  */
 
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { OWNER_NEEDED_PHASES } from "./lib/owner-needed-phases";
 import { defaultExec, type ExecFn } from "./lib/epic-manage-observe";
+import { defaultExecDeps } from "./lib/exec-review-shared";
+import { reapStale } from "./lib/exec-review-finish";
 import { readManagerConfig } from "./lib/manager-config";
 import {
   fetchPrStates,
   mergedOutOfBand,
   type PrState,
 } from "./lib/manager-heartbeat";
-import { managerFile, managerHome } from "./lib/manager-home";
-import {
-  logPath,
-  readManagerLog,
-  type ManagerLogEntry,
-} from "./lib/manager-log";
-import { readNotes } from "./lib/manager-notes";
+import { windowHome } from "./lib/manager-home";
+import { WAIT_HELP, parseArgs } from "./lib/manager-wait-args";
+import { claimManagerLogKey, logPath } from "./lib/manager-log";
 import { notifyOwnerNeeded } from "./lib/manager-owner-notify";
 import { defaultNotify } from "./lib/owner-needed-announce";
-import { addProposal, readProposals } from "./lib/manager-proposals";
-import { readManagerRecord } from "./lib/manager-record";
-import { sendDailyReminder } from "./lib/manager-reminder";
-import { readScope, stateInScope } from "./lib/manager-scope";
+import {
+  readManagerRecord,
+  updateManagerRecord,
+  type ManagerRecord,
+} from "./lib/manager-record";
+import { readScope, repoNameForPath, stateInScope } from "./lib/manager-scope";
 import { alertBudgetOnce, budgetReached } from "./lib/manager-spend";
 import { writeManagerStatus } from "./lib/manager-status";
 import {
+  collectFeed,
+  readFeedCursor,
+  writeFeedCursor,
+} from "./lib/manager-wait-feed";
+import {
+  QUEUE_PASS_SEC,
   diffSnapshot,
   readSeen,
-  unpickedRulings,
   writeSeen,
   type WakeEvent,
 } from "./lib/manager-wait";
@@ -74,52 +83,7 @@ import { ownerGone, owningClaude } from "./lib/wait-loop";
 import type { OrphanProc } from "./lib/worktree-orphans";
 import { listOrphanProcs } from "./lib/worktree-orphans-ps";
 
-const HELP =
-  "usage: flow-manager-wait [--ensure] [--interval <s=5>] [--settle <s=10>] [--heartbeat <s>] [--stop-when-idle] [--max-sec <s=0>]";
 const REREAD = "wake-protocol.md";
-
-export type WaitArgs = {
-  ensure: boolean;
-  intervalSec: number;
-  settleSec: number;
-  heartbeatSec?: number;
-  stopWhenIdle: boolean;
-  maxSec: number;
-};
-
-export function parseArgs(argv: string[]): WaitArgs | { error: string } {
-  const out: WaitArgs = {
-    ensure: false,
-    intervalSec: 5,
-    settleSec: 10,
-    stopWhenIdle: false,
-    maxSec: 0,
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i];
-    if (flag === "--help" || flag === "-h") return { error: "help" };
-    if (flag === "--ensure") out.ensure = true;
-    else if (flag === "--stop-when-idle") out.stopWhenIdle = true;
-    else if (
-      flag === "--interval" ||
-      flag === "--settle" ||
-      flag === "--heartbeat" ||
-      flag === "--max-sec"
-    ) {
-      const v = argv[++i];
-      const n = v === undefined ? NaN : Number(v);
-      const floor = flag === "--max-sec" || flag === "--settle" ? 0 : 1;
-      if (!Number.isInteger(n) || n < floor) {
-        return { error: `${flag} needs an integer >= ${floor}, got '${v}'` };
-      }
-      if (flag === "--interval") out.intervalSec = n;
-      else if (flag === "--settle") out.settleSec = n;
-      else if (flag === "--heartbeat") out.heartbeatSec = n;
-      else out.maxSec = n;
-    } else return { error: `unknown flag: ${flag}` };
-  }
-  return out;
-}
 
 export type WaitDeps = {
   now?: () => number;
@@ -140,18 +104,19 @@ export type WaitDeps = {
   alive?: (pid: number) => boolean;
   /** True only when the manager's tmux window is known to be gone. */
   windowGone?: (name: string) => boolean;
+  /** The queue pass: reap landed or dead decisions, start the queued ones the rule now allows. */
+  reap?: (home: string) => void;
 };
 
-// The manager is tmux-only by hard gate (`flow manage` refuses without tmux),
-// so its window vanishing means the manager is gone. When tmux itself cannot
-// be run, absence is unknowable and the waiter keeps waiting.
+// The orchestrator is tmux-only by hard gate (`flow manage` refuses without
+// tmux), so its window vanishing means it is gone. When tmux itself cannot be
+// run, absence is unknowable and the waiter keeps waiting.
 const defaultWindowGone = (name: string): boolean =>
   tmuxAvailable() && !windowExists(name);
 
-/** One stable proposal id per stale pipeline, in the generator's `p-<6 hex>` shape, so re-adding replaces it. */
-function staleProposalId(slug: string): string {
-  return `p-${createHash("sha1").update(`stale-cancel:${slug}`).digest("hex").slice(0, 6)}`;
-}
+const defaultReap = (home: string): void => {
+  reapStale(home, defaultExecDeps());
+};
 
 const hhmm = (d: Date): string =>
   `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -171,14 +136,20 @@ export async function run(
   const args = parseArgs(argv);
   if ("error" in args) {
     if (args.error === "help") {
-      console.log(HELP);
+      console.log(WAIT_HELP);
       return 0;
     }
     console.error(`flow-manager-wait: ${args.error}`);
-    console.error(HELP);
+    console.error(WAIT_HELP);
     return 2;
   }
-  const home = deps.home ?? managerHome();
+  const home = deps.home ?? windowHome();
+  if (home === null) {
+    console.error(
+      "flow-manager-wait: FLOW_MANAGER_REPO is not set; run it from an orchestrator window",
+    );
+    return 2;
+  }
   const nowMs = deps.now ?? (() => Date.now());
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -186,6 +157,7 @@ export async function run(
   const notify = deps.notify ?? defaultNotify;
   const exec = deps.exec ?? defaultExec;
   const record = deps.record ?? ((e, a) => recordEvent(e, a));
+  const reap = deps.reap ?? defaultReap;
   const wakeFile = wakePath(home);
   const emit = (outcome: string, events: WakeEvent[] = []): void =>
     out(JSON.stringify({ outcome, events, wakeFile, reread: REREAD }));
@@ -237,7 +209,7 @@ export async function run(
     );
   stamp(startedAt);
 
-  // The manager's `claude` can crash while its pane survives; `ppid === 1`
+  // The orchestrator's `claude` can crash while its pane survives; `ppid === 1`
   // never fires then because the `zsh` wrapper stays the waiter's parent, so
   // watch the recorded `claude` itself. With no `claude` ancestor found, fall
   // back to the reparent-to-PID-1 signal.
@@ -252,9 +224,7 @@ export async function run(
   // One failed `tmux list-windows` reads as "window gone", so only a window
   // missing on two consecutive ticks ends the waiter.
   let windowMisses = 0;
-  const managerGone = (): boolean => {
-    const rec = readManagerRecord(home);
-    if (rec === null) return true;
+  const managerGone = (rec: ManagerRecord): boolean => {
     if ((deps.windowGone ?? defaultWindowGone)(rec.window)) {
       windowMisses += 1;
       if (windowMisses >= 2) return true;
@@ -277,12 +247,12 @@ export async function run(
 
   let pending: WakeEvent[] = [];
   let firstEventMs = 0;
-  let reminderDay = "";
   let budgetStamp = -1;
   let budgetLine: string | undefined;
   let lastSeenJson = "";
-  let rulingLog: ManagerLogEntry[] = [];
-  let rulingStamp = -1;
+  let lastCursorJson = "";
+  let cursor = readFeedCursor(home);
+  let lastPassMs = startMs;
 
   try {
     for (;;) {
@@ -294,7 +264,8 @@ export async function run(
         emit("superseded");
         return 0;
       }
-      if (managerGone()) {
+      const rec = readManagerRecord(home);
+      if (rec === null || managerGone(rec)) {
         emit("manager-gone");
         return 0;
       }
@@ -302,49 +273,57 @@ export async function run(
 
       const states = listStates(deps.stateDir ?? flowStateDir());
       const scope = readScope(home);
-      const inScope = (s: PipelineState): boolean => stateInScope(s, scope);
+      const inScope = (s: PipelineState): boolean =>
+        repoNameForPath(s.repo) === rec.repo && stateInScope(s, scope);
       const scoped = states.filter(inScope);
-
-      const logStamp = mtime(logPath(home));
-      if (logStamp !== rulingStamp) {
-        rulingStamp = logStamp;
-        rulingLog = readManagerLog({}, home).filter((e) =>
-          e.kind.startsWith("ruling-"),
-        );
-      }
-      const unpicked = unpickedRulings(rulingLog, states, now);
 
       const diff = diffSnapshot(readSeen(home), states, now, {
         inScope,
         scope,
         stopWhenIdle: args.stopWhenIdle || stopWhenIdle,
-        unpicked,
       });
       const bySlug = new Map(states.map((s) => [s.slug, s]));
-      let events = diff.events.filter((e) => {
-        if (e.kind !== "stale") return true;
+      const events: WakeEvent[] = [];
+      for (const e of diff.events) {
         const s = e.slug ? bySlug.get(e.slug) : undefined;
-        if (!s) return false;
-        if (OWNER_NEEDED_PHASES.has(s.phase)) return false;
-        addProposal(
-          {
-            id: staleProposalId(s.slug),
-            kind: "stale-cancel",
-            repo: e.repo ?? "unknown",
-            slug: s.slug,
-            ...(s.epic ? { epic: s.epic.slug } : {}),
-            text: `${s.slug} has had no activity for 7+ days (phase ${s.phase}); cancel it?`,
-            recommendation: "cancel",
-            createdAt: now.toISOString(),
-          },
-          home,
-        );
-        return true;
+        if (e.kind === "stale" && (!s || OWNER_NEEDED_PHASES.has(s.phase))) {
+          continue;
+        }
+        if (e.kind === "transition" && e.to === "merged" && e.slug) {
+          claimManagerLogKey(
+            e.slug,
+            {
+              ts: now.toISOString(),
+              kind: "merged-observed",
+              repo: rec.repo,
+              slug: e.slug,
+              phase: "merged",
+              key: `merged:${e.slug}`,
+            },
+            { home },
+          );
+          continue;
+        }
+        events.push(e);
+      }
+
+      const feed = collectFeed({
+        home,
+        repo: rec.repo,
+        mode: rec.mode,
+        slugs: scoped.map((s) => s.slug),
+        cursor,
       });
+      cursor = feed.cursor;
+      events.push(...feed.events);
 
       if (ms - heartbeatAt >= heartbeatMs) {
         heartbeatAt = ms;
         stamp(now.toISOString());
+        updateManagerRecord(home, (r) => ({
+          ...r,
+          lastSeenAt: now.toISOString(),
+        }));
         const prStates: Map<string, PrState> = await fetchPrStates(
           scoped,
           exec,
@@ -369,12 +348,7 @@ export async function run(
       }
       notifyOwnerNeeded(events, states, notify, now, home);
 
-      const day = now.toDateString();
-      if (reminderDay !== day) {
-        const r = sendDailyReminder(now, scoped, notify, home);
-        if (r !== "not-due") reminderDay = day;
-      }
-
+      const logStamp = mtime(logPath(home));
       if (logStamp !== budgetStamp) {
         budgetStamp = logStamp;
         const b = budgetReached(now, { home });
@@ -388,13 +362,10 @@ export async function run(
         states,
         now,
         {
-          openProposals: readProposals(home).length,
-          liveNotes: readNotes(home).length,
+          openProposals: 0,
+          liveNotes: 0,
           aliveAt: hhmm(now),
           ...(budgetLine ? { budgetLine } : {}),
-          ...(unpicked.length > 0
-            ? { unpicked: unpicked.map((u) => u.slug) }
-            : {}),
         },
         home,
       );
@@ -405,7 +376,22 @@ export async function run(
         if (pending.length === 0) firstEventMs = ms;
         pending = mergeEvents(pending, events);
       }
-      events = [];
+      const cursorJson = JSON.stringify(cursor);
+      if (cursorJson !== lastCursorJson) {
+        writeFeedCursor(home, cursor);
+        lastCursorJson = cursorJson;
+      }
+
+      if (ms - lastPassMs >= QUEUE_PASS_SEC * 1000) {
+        lastPassMs = ms;
+        try {
+          reap(home);
+        } catch (err) {
+          console.error(
+            `flow-manager-wait: queue pass failed: ${(err as Error).message}`,
+          );
+        }
+      }
 
       if (pending.length > 0 && ms - firstEventMs >= args.settleSec * 1000) {
         const all = readWake(home)?.events ?? pending;

@@ -1,6 +1,6 @@
 /**
  * The two lists `flow ls` prints after its table: the pipelines waiting on
- * the owner, and the watchers (manager waiter, epic sequencers) that would
+ * the owner, and the watchers (orchestrator waiters, epic sequencers) that would
  * notice a pause. Pure — callers pass the records already read, so the table
  * rows, recovery footer and sort order are untouched.
  */
@@ -52,8 +52,10 @@ export function waitingLines(
 
 export function watcherLines(
   input: {
-    managerRecord: ManagerRecord | null;
-    waiter: WaiterRecord | null;
+    orchestrators: Array<{
+      record: ManagerRecord;
+      waiter: WaiterRecord | null;
+    }>;
     sequencers: ManagerState[];
   },
   nowMs: number,
@@ -63,13 +65,13 @@ export function watcherLines(
   } = {},
 ): WatcherLine[] {
   const lines: WatcherLine[] = [];
-  if (input.managerRecord) {
-    const live = (deps.waiterLive ?? waiterLive)(input.waiter, nowMs);
+  for (const { record, waiter } of input.orchestrators) {
+    const live = (deps.waiterLive ?? waiterLive)(waiter, nowMs);
     lines.push({
-      name: "manager waiter",
+      name: `${record.window} waiter`,
       kind: "manager-waiter",
       state: live ? "live" : "stopped",
-      heartbeatAgeMs: ageSince(input.waiter?.aliveAt, nowMs),
+      heartbeatAgeMs: ageSince(waiter?.aliveAt, nowMs),
     });
   }
   for (const m of input.sequencers) {

@@ -93,4 +93,34 @@ describe("the reaper", () => {
     expect(state(b.decisionId)).toBe("running");
     expect(e.spawns).toHaveLength(1);
   });
+
+  it("finishes a decision left at landed with its verdict written, in one pass, and starts the queued plan", () => {
+    const shared = planWith(["src/shared.ts"]);
+    e.addPipeline("feat", {}, shared);
+    e.addPipeline("other", {}, shared);
+    const a = running();
+    e.alive.add(4242);
+    const b = prepareDecision({ slug: "other", kind: "plan" }, e.deps());
+    expect(b.state).toBe("queued");
+    e.spawns.length = 0;
+    fs.writeFileSync(
+      path.join(e.repoHome, "decisions", a, "verdict.json"),
+      JSON.stringify(goodVerdict()),
+    );
+    fs.writeFileSync(
+      judgeFile(a),
+      JSON.stringify({
+        exitCode: 0,
+        costUsd: 0.1,
+        ms: 1,
+        verdictReturned: true,
+        timedOut: false,
+      }),
+    );
+    updateDecisionMeta(e.repoHome, a, { state: "landed" });
+    reapStale(e.repoHome, e.deps());
+    expect(state(a)).toBe("finished");
+    expect(readDecisionMeta(e.repoHome, a)?.result?.action).toBe("approve");
+    expect(state(b.decisionId)).toBe("running");
+  });
 });

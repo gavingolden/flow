@@ -33,6 +33,7 @@ import { knownRepos, mainCheckoutOf, resolveRepo } from "./manage-repo";
 import { readManagerConfig } from "./manager-config";
 import { managerFile, managerHome, repoManagerHome } from "./manager-home";
 import { MEDIAN_RUN_COST_USD } from "./manager-limits";
+import { defaultRearmDeps, rearmIfDead } from "./manager-rearm";
 import {
   managerRecordPath,
   readManagerRecord,
@@ -91,6 +92,8 @@ export type ManageOptions = {
   tmuxOnPath?: () => boolean;
   windowExists?: (name: string) => boolean;
   killWindow?: (name: string) => boolean;
+  /** Re-arm seam for an orchestrator whose waiter died (default: type the resume line into its window). */
+  rearm?: (home: string, record: ManagerRecord) => unknown;
   setPaneKind?: (name: string, kind: "manager") => unknown;
   launch?: (command: string[], cwd: string) => VerifiedLaunchResult;
   retrySleepMs?: number;
@@ -184,6 +187,18 @@ export function runManageCli(
   }
 
   if (exists(window)) {
+    const open = readManagerRecord(home);
+    if (open) {
+      (
+        options.rearm ??
+        ((h, r) =>
+          rearmIfDead(h, r, {
+            ...defaultRearmDeps(),
+            now: () => now.getTime(),
+            windowExists: exists,
+          }))
+      )(home, open);
+    }
     return rerun({
       p,
       home,

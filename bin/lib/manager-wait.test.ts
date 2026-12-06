@@ -3,12 +3,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stateInScope, type ScopeFile } from "./manager-scope";
-import type { ManagerLogEntry } from "./manager-log";
 import {
   diffSnapshot,
+  QUEUE_PASS_SEC,
   readSeen,
-  RULING_PICKUP_MS,
-  unpickedRulings,
   writeSeen,
   type SeenStore,
 } from "./manager-wait";
@@ -182,7 +180,7 @@ describe("diffSnapshot", () => {
     expect(diffSnapshot(seen, [st(), o], NOW, opts()).events).toEqual([]);
   });
 
-  it("emits checkpoint-idle once per phase entry after 10 minutes, and no transition for entering it", () => {
+  it("emits nothing for a pipeline sitting in checkpoint-pending-clear, however long", () => {
     const seen = baseline([st()]);
     const pending = st({
       phase: "checkpoint-pending-clear",
@@ -190,12 +188,14 @@ describe("diffSnapshot", () => {
         { phase: "checkpoint-pending-clear", at: "2026-11-12T00:55:00.000Z" },
       ],
     });
-    const early = diffSnapshot(seen, [pending], NOW, opts());
-    expect(kinds(early)).toEqual([]);
-    const later = new Date("2026-11-12T01:06:00.000Z");
-    const r = diffSnapshot(early.next, [pending], later, opts());
-    expect(kinds(r)).toEqual(["checkpoint-idle"]);
+    const later = new Date("2026-11-12T03:00:00.000Z");
+    const r = diffSnapshot(seen, [pending], later, opts());
+    expect(kinds(r)).toEqual([]);
     expect(kinds(diffSnapshot(r.next, [pending], later, opts()))).toEqual([]);
+  });
+
+  it("runs the queue pass every minute", () => {
+    expect(QUEUE_PASS_SEC).toBe(60);
   });
 
   it("emits idle only under stopWhenIdle when every in-scope pipeline waits on the owner or is finished", () => {
@@ -246,106 +246,6 @@ describe("idle with an empty scope", () => {
     expect(kinds(diffSnapshot(seen, [], NOW, idleOpts(scope)))).toContain(
       "idle",
     );
-  });
-});
-
-describe("unaccepted rulings", () => {
-  const WRITTEN = "2026-11-12T00:30:00.000Z";
-  const paused = (over: Partial<PipelineState> = {}) =>
-    st({
-      phase: "plan-pending-review",
-      phaseLog: [{ phase: "plan-pending-review", at: T0 }],
-      ...over,
-    });
-  const written = (
-    id = "r-1",
-    over: Partial<ManagerLogEntry> = {},
-  ): ManagerLogEntry => ({
-    ts: WRITTEN,
-    kind: "ruling-written",
-    repo: "flow",
-    slug: "a",
-    phase: "plan-pending-review",
-    key: `ruling:${id}`,
-    ...over,
-  });
-  const accepted = (id = "r-1"): ManagerLogEntry => ({
-    ...written(id),
-    kind: "ruling-accepted",
-  });
-  const at = (ms: number) => new Date(Date.parse(WRITTEN) + ms);
-
-  it("is quiet before 15 minutes and lists the ruling after", () => {
-    expect(
-      unpickedRulings([written()], [paused()], at(RULING_PICKUP_MS - 1)),
-    ).toEqual([]);
-    expect(
-      unpickedRulings([written()], [paused()], at(RULING_PICKUP_MS)),
-    ).toEqual([{ id: "r-1", slug: "a" }]);
-  });
-
-  it("drops an accepted ruling, a moved-on pipeline and a re-entered phase", () => {
-    const later = at(RULING_PICKUP_MS);
-    expect(unpickedRulings([written(), accepted()], [paused()], later)).toEqual(
-      [],
-    );
-    expect(
-      unpickedRulings([written()], [st({ phase: "implementing" })], later),
-    ).toEqual([]);
-    expect(
-      unpickedRulings(
-        [written()],
-        [
-          paused({
-            phaseLog: [
-              { phase: "plan-pending-review", at: "2026-11-12T00:45:00.000Z" },
-            ],
-          }),
-        ],
-        at(60 * 60_000),
-      ),
-    ).toEqual([]);
-  });
-
-  it("emits one ruling-unpicked event per ruling id for an in-scope pipeline, never twice", () => {
-    const states = [paused()];
-    const seen = baseline(states);
-    const unpicked = [{ id: "r-1", slug: "a" }];
-    const first = diffSnapshot(seen, states, NOW, { ...opts(), unpicked });
-    expect(first.events).toEqual([
-      { kind: "ruling-unpicked", slug: "a", repo: "flow", ruling: "r-1" },
-    ]);
-    expect(first.next.rulingsFired).toEqual(["r-1"]);
-    const again = diffSnapshot(first.next, states, NOW, {
-      ...opts(),
-      unpicked,
-    });
-    expect(again.events).toEqual([]);
-    const dropped = diffSnapshot(first.next, states, NOW, opts());
-    expect(dropped.next.rulingsFired).toEqual(["r-1"]);
-    expect(
-      diffSnapshot(dropped.next, states, NOW, { ...opts(), unpicked }).events,
-    ).toEqual([]);
-  });
-
-  it("stays silent for an out-of-scope pipeline and on the baseline pass", () => {
-    const out = other({
-      phase: "plan-pending-review",
-      phaseLog: [{ phase: "plan-pending-review", at: T0 }],
-    });
-    const seen = baseline([out]);
-    expect(
-      diffSnapshot(seen, [out], NOW, {
-        ...opts(),
-        unpicked: [{ id: "r-9", slug: "o" }],
-      }).events,
-    ).toEqual([]);
-    const base = diffSnapshot(null, [paused()], NOW, {
-      ...opts(),
-      unpicked: [{ id: "r-1", slug: "a" }],
-    });
-    expect(base.events).toEqual([]);
-    expect(base.next.rulingsFired).toEqual(["r-1"]);
   });
 });
 

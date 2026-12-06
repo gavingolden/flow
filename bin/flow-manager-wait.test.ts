@@ -1,17 +1,27 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { run, parseArgs, type WaitDeps } from "./flow-manager-wait";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { run, type WaitDeps } from "./flow-manager-wait";
+import { reapStale } from "./lib/exec-review-finish";
+import { prepareDecision } from "./lib/exec-review-plan";
+import { makeEnv, planWith } from "./lib/exec-review-test-deps";
+import { readDecisionMeta, updateDecisionMeta } from "./lib/decision-store";
 import { readManagerConfig } from "./lib/manager-config";
-import { appendManagerLog } from "./lib/manager-log";
-import { readProposals } from "./lib/manager-proposals";
-import { writeManagerRecord, type ManagerRecord } from "./lib/manager-record";
+import { appendManagerLog, readManagerLog } from "./lib/manager-log";
+import {
+  updateManagerRecord,
+  writeManagerRecord,
+  type ManagerRecord,
+} from "./lib/manager-record";
 import { updateScope } from "./lib/manager-scope";
+import { appendThread } from "./lib/manager-thread";
+import { parseArgs } from "./lib/manager-wait-args";
 import { ackWake, readWaiter, writeWaiter } from "./lib/manager-waiter";
 import { writeState, type PipelineState } from "./lib/state";
 
 const T0 = Date.parse("2026-11-12T10:00:00.000Z");
+const LONG = { timeout: 30_000 };
 let dir: string;
 let home: string;
 let stateDir: string;
@@ -21,23 +31,26 @@ beforeEach(() => {
   stateDir = path.join(dir, "state");
   fs.mkdirSync(stateDir, { recursive: true });
   writeManagerRecord(liveRecord(), home);
+  scopeTo(["repo:flow"]);
+});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const scopeTo = (scopes: string[]) =>
   updateScope(
     () => ({
       version: 1,
-      scopes: ["repo:flow"],
+      scopes,
       updatedAt: new Date(T0).toISOString(),
       source: "owner-words",
     }),
     home,
   );
-});
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const liveRecord = (over: Partial<ManagerRecord> = {}): ManagerRecord => ({
   version: 2,
   repo: "flow",
   repoPath: "/r/flow",
-  window: "manager",
+  window: "manager-flow",
   mode: "drive",
   startedAt: new Date(T0 - 3_600_000).toISOString(),
   model: "opus",
@@ -59,13 +72,34 @@ const put = (slug: string, phase: string, repo = "/r/flow", at = T0) =>
     stateDir,
   );
 
+/** One decision Finish ended: its folder holds `file`, and one `decision` line is logged. */
+function finishDecision(
+  id: string,
+  file: "message.md" | "escalation.md" | "verdict.json",
+  slug = "a",
+) {
+  const folder = path.join(home, "decisions", id);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, file), "text");
+  appendManagerLog(
+    {
+      ts: new Date(T0).toISOString(),
+      kind: "decision",
+      repo: "flow",
+      slug,
+      decision: { decisionId: id } as never,
+    },
+    { home },
+  );
+}
+
 type Harness = {
   deps: WaitDeps;
   lines: string[];
   notified: string[][];
   recorded: Array<[string, Record<string, unknown>]>;
+  reaps: number[];
   tick: number;
-  onSleep: Array<(n: number) => void>;
 };
 function harness(onSleep: (n: number) => void = () => {}, start = T0): Harness {
   let t = start;
@@ -73,8 +107,8 @@ function harness(onSleep: (n: number) => void = () => {}, start = T0): Harness {
     lines: [],
     notified: [],
     recorded: [],
+    reaps: [],
     tick: 0,
-    onSleep: [onSleep],
     deps: {
       home,
       stateDir,
@@ -84,7 +118,7 @@ function harness(onSleep: (n: number) => void = () => {}, start = T0): Harness {
       sleep: async (ms) => {
         t += ms;
         h.tick++;
-        h.onSleep.forEach((f) => f(h.tick));
+        onSleep(h.tick);
       },
       out: (l) => h.lines.push(l),
       notify: (a) => h.notified.push(a),
@@ -92,6 +126,7 @@ function harness(onSleep: (n: number) => void = () => {}, start = T0): Harness {
       record: (e, a) => h.recorded.push([e, a]),
       procs: () => undefined,
       windowGone: () => false,
+      reap: () => h.reaps.push(t),
     },
   };
   return h;
@@ -172,18 +207,10 @@ describe("flow-manager-wait", () => {
 
   it("--ensure does not count a waiter that started before this manager launched", async () => {
     writeManagerRecord(
-      {
-        version: 2,
-        repo: "flow",
-        repoPath: "/r/flow",
-        window: "manager",
-        mode: "drive",
+      liveRecord({
         startedAt: new Date(T0 + 1000).toISOString(),
-        model: "opus",
-        effort: "high",
         heartbeatSec: 900,
-        stopWhenIdle: false,
-      },
+      }),
       home,
     );
     writeWaiter(
@@ -198,6 +225,22 @@ describe("flow-manager-wait", () => {
     const h = harness();
     await run(["--ensure"], h.deps);
     expect(result(h).outcome).toBe("start-needed");
+  });
+
+  it("exits 2 with one line when it runs outside an orchestrator window", async () => {
+    const saved = process.env.FLOW_MANAGER_REPO;
+    delete process.env.FLOW_MANAGER_REPO;
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const h = harness();
+      const { home: _unused, ...noHome } = h.deps;
+      expect(await run([], noHome)).toBe(2);
+      expect(err).toHaveBeenCalledTimes(1);
+      expect(h.lines).toEqual([]);
+    } finally {
+      err.mockRestore();
+      if (saved !== undefined) process.env.FLOW_MANAGER_REPO = saved;
+    }
   });
 
   it("resumes the heartbeat clock from the previous waiter process", async () => {
@@ -258,59 +301,74 @@ describe("flow-manager-wait", () => {
     expect(generated[0]).toMatch(/watcher last alive at \d\d:\d\d/);
   });
 
-  it("wakes once when a heartbeat finds an in-scope PR merged out of band, and not again after the ack", async () => {
-    writeState(
-      {
-        slug: "a",
-        phase: "ci-waiting",
-        repo: "/r/flow",
-        pr: 7,
-        prUrl: "https://github.com/acme/flow/pull/7",
-        updatedAt: new Date(T0).toISOString(),
-        phaseLog: [{ phase: "ci-waiting", at: new Date(T0).toISOString() }],
-      } as PipelineState,
-      stateDir,
-    );
-    const merged = async () => ({
-      exitCode: 0,
-      stdout: JSON.stringify({
-        data: {
-          r0: {
-            nameWithOwner: "acme/flow",
-            p7: { number: 7, state: "MERGED" },
+  it(
+    "wakes once when a heartbeat finds an in-scope PR merged out of band, and not again after the ack",
+    LONG,
+    async () => {
+      writeState(
+        {
+          slug: "a",
+          phase: "ci-waiting",
+          repo: "/r/flow",
+          pr: 7,
+          prUrl: "https://github.com/acme/flow/pull/7",
+          updatedAt: new Date(T0).toISOString(),
+          phaseLog: [{ phase: "ci-waiting", at: new Date(T0).toISOString() }],
+        } as PipelineState,
+        stateDir,
+      );
+      const merged = async () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          data: {
+            r0: {
+              nameWithOwner: "acme/flow",
+              p7: { number: 7, state: "MERGED" },
+            },
           },
-        },
-      }),
-      stderr: "",
-    });
-    const h = harness();
-    h.deps.exec = merged;
-    await run(
-      ["--heartbeat", "60", "--settle", "0", "--max-sec", "130"],
-      h.deps,
-    );
-    expect(result(h).outcome).toBe("wake");
-    expect(result(h).events).toEqual([
-      { kind: "merged-out-of-band", slug: "a", repo: "flow", to: "MERGED" },
-    ]);
-    ackWake(home);
-    const h2 = harness(() => {}, T0 + 10_000);
-    h2.deps.exec = merged;
-    await run(
-      ["--heartbeat", "60", "--settle", "0", "--max-sec", "130"],
-      h2.deps,
-    );
-    expect(result(h2).outcome).toBe("timeout");
-  });
+        }),
+        stderr: "",
+      });
+      const args = [
+        "--heartbeat",
+        "60",
+        "--settle",
+        "0",
+        "--max-sec",
+        "130",
+        "--interval",
+        "10",
+      ];
+      const h = harness();
+      h.deps.exec = merged;
+      await run(args, h.deps);
+      expect(result(h).outcome).toBe("wake");
+      expect(result(h).events).toEqual([
+        { kind: "merged-out-of-band", slug: "a", repo: "flow", to: "MERGED" },
+      ]);
+      ackWake(home);
+      const h2 = harness(() => {}, T0 + 10_000);
+      h2.deps.exec = merged;
+      await run(args, h2.deps);
+      expect(result(h2).outcome).toBe("timeout");
+    },
+  );
 
-  it("records a heartbeat event each time the heartbeat query runs", async () => {
-    put("a", "implementing");
-    const h = harness();
-    await run(["--max-sec", "130", "--heartbeat", "60"], h.deps);
-    expect(h.recorded.filter(([e]) => e === "manager.heartbeat")).toHaveLength(
-      2,
-    );
-  });
+  it(
+    "records a heartbeat event each time the heartbeat query runs",
+    LONG,
+    async () => {
+      put("a", "implementing");
+      const h = harness();
+      await run(
+        ["--max-sec", "130", "--heartbeat", "60", "--interval", "10"],
+        h.deps,
+      );
+      expect(
+        h.recorded.filter(([e]) => e === "manager.heartbeat"),
+      ).toHaveLength(2);
+    },
+  );
 
   it("neither wake.json nor stdout names an out-of-scope slug", async () => {
     put("a", "implementing");
@@ -324,7 +382,7 @@ describe("flow-manager-wait", () => {
     expect(fs.existsSync(path.join(home, "wake.json"))).toBe(false);
   });
 
-  it("proposes a stale pipeline once without touching its state, and not an owner-needed one", async () => {
+  it("wakes once for a stale pipeline without touching its state, and not for an owner-needed one", async () => {
     const old = T0 - 8 * 86_400_000;
     put("stale-one", "implementing", "/r/flow", old);
     put("stale-gated", "gated", "/r/flow", old);
@@ -332,12 +390,16 @@ describe("flow-manager-wait", () => {
       path.join(stateDir, "stale-one.json"),
       "utf8",
     );
-    const h = harness();
-    await run(["--max-sec", "20"], h.deps);
+    await run(["--max-sec", "20"], harness().deps);
     const h2 = harness();
-    await run(["--max-sec", "10"], h2.deps);
-    const props = readProposals(home);
-    expect(props.map((p) => p.slug)).toEqual(["stale-one"]);
+    await run(["--max-sec", "10", "--settle", "0"], h2.deps);
+    expect(result(h2).events).toEqual([
+      { kind: "stale", slug: "stale-one", repo: "flow", to: "implementing" },
+    ]);
+    ackWake(home);
+    const h3 = harness();
+    await run(["--max-sec", "10", "--settle", "0"], h3.deps);
+    expect(result(h3).outcome).toBe("timeout");
     expect(fs.readFileSync(path.join(home, "status.md"), "utf8")).toMatch(
       /\| stale-gated \|.*waited 7\+ days on you/,
     );
@@ -361,45 +423,8 @@ describe("flow-manager-wait", () => {
     expect(sends[0]).toContain("a");
   });
 
-  it("puts a pipeline back in the needs-you list when its ruling goes unaccepted for 15 minutes, once", async () => {
-    put("a", "plan-pending-review");
-    appendManagerLog(
-      {
-        ts: new Date(T0 + 1000).toISOString(),
-        kind: "ruling-written",
-        repo: "flow",
-        slug: "a",
-        phase: "plan-pending-review",
-        key: "ruling:r-1",
-      },
-      { home },
-    );
-    const h = harness();
-    await run(["--max-sec", "1200", "--settle", "0"], h.deps);
-    const r = result(h);
-    expect(r.outcome).toBe("wake");
-    expect(r.events).toEqual([
-      { kind: "ruling-unpicked", slug: "a", repo: "flow", ruling: "r-1" },
-    ]);
-    const status = fs.readFileSync(path.join(home, "status.md"), "utf8");
-    expect(status).toContain("approval not picked up — answer in window a");
-    h.lines.length = 0;
-    fs.rmSync(path.join(home, "wake.json"));
-    const again = harness(() => {}, T0 + 1_300_000);
-    await run(["--max-sec", "30", "--settle", "0"], again.deps);
-    expect(result(again).outcome).toBe("timeout");
-  });
-
   it("--stop-when-idle with an empty scope never reports idle", async () => {
-    updateScope(
-      () => ({
-        version: 1,
-        scopes: [],
-        updatedAt: new Date(T0).toISOString(),
-        source: "owner-words",
-      }),
-      home,
-    );
+    scopeTo([]);
     put("a", "gated");
     const h = harness();
     await run(["--stop-when-idle", "--max-sec", "30"], h.deps);
@@ -408,18 +433,7 @@ describe("flow-manager-wait", () => {
 
   it("honours the manager record's stopWhenIdle without the flag", async () => {
     writeManagerRecord(
-      {
-        version: 2,
-        repo: "flow",
-        repoPath: "/r/flow",
-        window: "manager",
-        mode: "drive",
-        startedAt: new Date(T0).toISOString(),
-        model: "opus",
-        effort: "high",
-        heartbeatSec: 900,
-        stopWhenIdle: true,
-      },
+      liveRecord({ startedAt: new Date(T0).toISOString(), stopWhenIdle: true }),
       home,
     );
     put("a", "implementing");
@@ -429,6 +443,205 @@ describe("flow-manager-wait", () => {
     await run(["--settle", "0"], h.deps);
     const kinds = result(h).events.map((e: { kind: string }) => e.kind);
     expect(kinds).toContain("idle");
+  });
+
+  it("--stop-when-idle ignores another repo's busy pipelines, even when the scope names that repo", async () => {
+    scopeTo(["repo:flow", "repo:other"]);
+    writeManagerRecord(
+      liveRecord({ startedAt: new Date(T0).toISOString(), stopWhenIdle: true }),
+      home,
+    );
+    put("a", "implementing");
+    put("busy-o", "implementing", "/r/other");
+    const h = harness((n) => {
+      if (n === 1) put("a", "gated", "/r/flow", T0 + 6000);
+    });
+    await run(["--settle", "0"], h.deps);
+    const kinds = result(h).events.map((e: { kind: string }) => e.kind);
+    expect(kinds).toContain("idle");
+    expect(h.lines.join("")).not.toContain("busy-o");
+  });
+});
+
+describe("flow-manager-wait decisions, replies and the queue pass", () => {
+  it("two decisions finishing within the settle period exit once with two decision-ready events", async () => {
+    put("a", "plan-pending-review");
+    const h = harness((n) => {
+      if (n === 1) finishDecision("d-1", "message.md");
+      if (n === 2) finishDecision("d-2", "escalation.md");
+    });
+    await run([], h.deps);
+    expect(h.lines).toHaveLength(1);
+    expect(result(h).events).toEqual([
+      {
+        kind: "decision-ready",
+        slug: "a",
+        repo: "flow",
+        decisionId: "d-1",
+        outcome: "message",
+      },
+      {
+        kind: "decision-ready",
+        slug: "a",
+        repo: "flow",
+        decisionId: "d-2",
+        outcome: "escalation",
+      },
+    ]);
+  });
+
+  it("a decision folder with only verdict.json wakes nothing", async () => {
+    put("a", "plan-pending-review");
+    const h = harness((n) => {
+      if (n === 1) finishDecision("d-1", "verdict.json");
+    });
+    await run(["--max-sec", "30"], h.deps);
+    expect(result(h).outcome).toBe("timeout");
+    expect(fs.existsSync(path.join(home, "wake.json"))).toBe(false);
+  });
+
+  it("a decision that finished while no waiter ran wakes the next waiter, and an old one does not", async () => {
+    put("a", "plan-pending-review");
+    finishDecision("d-old", "message.md");
+    await run(["--max-sec", "10"], harness().deps);
+    finishDecision("d-new", "message.md");
+    const h = harness();
+    await run(["--settle", "0"], h.deps);
+    expect(result(h).events).toMatchObject([{ decisionId: "d-new" }]);
+  });
+
+  it("a pipeline reply in a thread wakes with reply", async () => {
+    put("a", "plan-pending-review");
+    const h = harness((n) => {
+      if (n === 1) {
+        appendThread(home, "a", "plan-approval", {
+          ts: new Date(T0).toISOString(),
+          from: "manager",
+          text: "go on",
+        });
+      }
+      if (n === 2) {
+        appendThread(home, "a", "plan-approval", {
+          ts: new Date(T0).toISOString(),
+          from: "pipeline",
+          decisionId: "d-1",
+          text: "done",
+        });
+      }
+    });
+    await run([], h.deps);
+    expect(result(h).events).toEqual([
+      {
+        kind: "reply",
+        slug: "a",
+        repo: "flow",
+        to: "plan-approval",
+        decisionId: "d-1",
+      },
+    ]);
+  });
+
+  it("a mode change and a limit alert wake with their own kinds", async () => {
+    put("a", "implementing");
+    const h = harness((n) => {
+      if (n === 1) {
+        updateManagerRecord(home, (r) => ({ ...r, mode: "watch" }));
+        appendManagerLog(
+          {
+            ts: new Date(T0).toISOString(),
+            kind: "limit-alert",
+            repo: "flow",
+            key: "budget:2026-11-12",
+          },
+          { home },
+        );
+      }
+    });
+    await run([], h.deps);
+    expect(result(h).events).toEqual([
+      { kind: "limit-reached", repo: "flow", to: "budget:2026-11-12" },
+      { kind: "mode-changed", repo: "flow", from: "drive", to: "watch" },
+    ]);
+  });
+
+  it("an auto-merge logs one line and wakes nothing", async () => {
+    put("a", "merging");
+    const h = harness((n) => {
+      if (n === 1) put("a", "merged", "/r/flow", T0 + 6000);
+    });
+    await run(["--max-sec", "30"], h.deps);
+    expect(result(h).outcome).toBe("timeout");
+    expect(fs.existsSync(path.join(home, "wake.json"))).toBe(false);
+    const lines = readManagerLog({ slug: "a" }, home).filter(
+      (e) => e.kind === "merged-observed",
+    );
+    expect(lines).toHaveLength(1);
+  });
+
+  it("runs the queue pass at 60 s of fake time and not before", async () => {
+    put("a", "implementing");
+    const early = harness();
+    await run(["--max-sec", "55"], early.deps);
+    expect(early.reaps).toEqual([]);
+    const h = harness();
+    await run(["--max-sec", "130"], h.deps);
+    expect(h.reaps).toEqual([T0 + 60_000, T0 + 120_000]);
+    expect(h.lines.map((l) => JSON.parse(l).outcome)).toEqual(["timeout"]);
+  });
+
+  it("a queue pass that throws does not end the waiter", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const h = harness();
+      h.deps.reap = () => {
+        throw new Error("lock busy");
+      };
+      await run(["--max-sec", "70"], h.deps);
+      expect(result(h).outcome).toBe("timeout");
+      expect(err).toHaveBeenCalledTimes(1);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it("the queue pass clears a decision a crash left at landed, with no wake", async () => {
+    const e = makeEnv();
+    try {
+      const shared = planWith(["src/shared.ts"]);
+      e.addPipeline("feat", {}, shared);
+      e.addPipeline("other", {}, shared);
+      const a = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
+      e.alive.add(4242);
+      const b = prepareDecision({ slug: "other", kind: "plan" }, e.deps());
+      expect(b.state).toBe("queued");
+      fs.writeFileSync(
+        path.join(e.repoHome, "decisions", a.decisionId, "judge.json"),
+        JSON.stringify({
+          exitCode: 0,
+          costUsd: 0.1,
+          ms: 1,
+          verdictReturned: false,
+          timedOut: false,
+        }),
+      );
+      updateDecisionMeta(e.repoHome, a.decisionId, { state: "landed" });
+      writeManagerRecord(
+        liveRecord({ repo: e.repoName, repoPath: e.root }),
+        e.repoHome,
+      );
+      const h = harness();
+      h.deps.home = e.repoHome;
+      h.deps.stateDir = e.stateDir;
+      h.deps.reap = (at) => void reapStale(at, e.deps());
+      await run(["--max-sec", "70"], h.deps);
+      expect(result(h).outcome).toBe("timeout");
+      expect(readDecisionMeta(e.repoHome, a.decisionId)?.state).toBe(
+        "finished",
+      );
+      expect(readDecisionMeta(e.repoHome, b.decisionId)?.state).toBe("running");
+    } finally {
+      e.cleanup();
+    }
   });
 });
 
@@ -468,6 +681,14 @@ describe("flow-manager-wait manager-gone", () => {
     h.deps.windowGone = () => gone;
     await run([], h.deps);
     expect(result(h).outcome).toBe("manager-gone");
+  });
+
+  it("asks about the record's own window", async () => {
+    const asked: string[] = [];
+    const h = harness();
+    h.deps.windowGone = (name) => (asked.push(name), false);
+    await run(["--max-sec", "5"], h.deps);
+    expect(new Set(asked)).toEqual(new Set(["manager-flow"]));
   });
 
   it("keeps waiting through a single failed tmux probe", async () => {
