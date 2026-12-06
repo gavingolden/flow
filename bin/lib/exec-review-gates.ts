@@ -19,6 +19,7 @@ import {
 } from "./manager-limits";
 import { readManagerLog } from "./manager-log";
 import { names, readOwnerWords } from "./manager-owner-words";
+import { readStandingRecords } from "./manager-standing";
 import { alertBudgetOnce, dailySpendUsd } from "./manager-spend";
 import { phaseEnteredAt, type PipelineState } from "./state";
 
@@ -119,10 +120,23 @@ export function gateRefusal(a: {
     if (!woken) return { failed: "parked", finalExchange: false };
   }
   const log = readManagerLog({ repo: a.repo }, home);
-  const used = Math.max(
-    exchangeCount({ log, ownerPrompts, state, pauseKey: a.pauseKey }),
-    callCount({ log, ownerPrompts, state, pauseKey: a.pauseKey }),
-  );
+  const escalations = readStandingRecords(home)
+    .filter((r) => r.kind === "escalation" && r.slug !== undefined)
+    .map((r) => ({
+      id: r.id,
+      slug: r.slug as string,
+      ...(r.pr === undefined ? {} : { pr: r.pr }),
+      ...(r.shownAt === undefined ? {} : { shownAt: r.shownAt }),
+      ...(r.closedAt === undefined ? {} : { closedAt: r.closedAt }),
+    }));
+  const counted = {
+    log,
+    ownerPrompts,
+    escalations,
+    state,
+    pauseKey: a.pauseKey,
+  };
+  const used = Math.max(exchangeCount(counted), callCount(counted));
   if (used >= cfg.maxExchangesPerPause) {
     return { failed: "exchange-limit", finalExchange: false };
   }

@@ -1,6 +1,7 @@
 /**
  * Reader for the owner's standing instructions, holds and escalations,
- * `<home>/standing.jsonl`. Reader only; the record `text` is never altered.
+ * `<home>/standing.jsonl`. The writer appends an update as a new line, so the
+ * reader folds lines by id (last wins). The record `text` is never altered.
  */
 
 import * as fs from "node:fs";
@@ -15,6 +16,11 @@ export type StandingRecord = {
   ts: string;
   slug?: string;
   revokedAt?: string;
+  decisionId?: string;
+  pr?: number;
+  shownAt?: string;
+  closedAt?: string;
+  answerPromptId?: string;
 };
 
 export function standingPath(home: string): string {
@@ -39,19 +45,21 @@ export function readStandingRecords(home: string): StandingRecord[] {
   } catch {
     return [];
   }
-  const out: StandingRecord[] = [];
+  const byId = new Map<string, StandingRecord>();
   for (const line of raw.split("\n")) {
     if (line.trim() === "") continue;
     try {
       const v: unknown = JSON.parse(line);
-      if (isRecord(v)) out.push(v);
+      if (isRecord(v)) byId.set(v.id, v);
     } catch {
       // skip a torn line
     }
   }
-  return out;
+  return [...byId.values()];
 }
 
 export function activeRecords(all: StandingRecord[]): StandingRecord[] {
-  return all.filter((r) => r.revokedAt === undefined);
+  return all.filter(
+    (r) => r.revokedAt === undefined && r.closedAt === undefined,
+  );
 }

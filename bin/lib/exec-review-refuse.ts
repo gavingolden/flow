@@ -16,6 +16,8 @@ import { refusalText } from "./exec-review-skip-text";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { PrepareResult, RefusalId } from "./exec-review-types";
 import { appendManagerLog, type DecisionLogPayload } from "./manager-log";
+import { openEscalation } from "./manager-standing-write";
+import { readState } from "./state";
 
 export type RefusalContext = {
   id: string;
@@ -110,18 +112,30 @@ function writeEscalation(
     evidenceKey: ctx.evidenceKey ?? "",
   };
   createDecision(home, meta);
+  const text = [
+    `# Needs you: ${ctx.slug} (${ctx.kind}, decision ${ctx.id})`,
+    "",
+    `**Check that stopped it:** ${failed}`,
+    "",
+    `**Why:** ${skipText}`,
+    ...(detail ? ["", `**Line:** ${detail}`] : []),
+    "",
+    "**What to do:** fix what is named above, then run the decision again. Nothing was sent to the pipeline and no call was made.",
+    "",
+  ].join("\n");
   deps.writeFile(
     path.join(decisionDir(home, ctx.id), DECISION_FILES.escalation),
-    [
-      `# Needs you: ${ctx.slug} (${ctx.kind}, decision ${ctx.id})`,
-      "",
-      `**Check that stopped it:** ${failed}`,
-      "",
-      `**Why:** ${skipText}`,
-      ...(detail ? ["", `**Line:** ${detail}`] : []),
-      "",
-      "**What to do:** fix what is named above, then run the decision again. Nothing was sent to the pipeline and no call was made.",
-      "",
-    ].join("\n"),
+    text,
+  );
+  const pr = readState(ctx.slug, deps.stateDir)?.pr;
+  openEscalation(
+    home,
+    {
+      decisionId: ctx.id,
+      slug: ctx.slug,
+      text,
+      ...(pr === undefined ? {} : { pr }),
+    },
+    deps.now(),
   );
 }

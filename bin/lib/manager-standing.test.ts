@@ -62,3 +62,22 @@ describe("activeRecords", () => {
     expect(activeRecords(all).map((r) => r.id)).toEqual(["a"]);
   });
 });
+
+describe("fold and closed filter", () => {
+  it("should return one entry per id, the last line winning, in first-seen order", () => {
+    fs.writeFileSync(
+      standingPath(home),
+      [rec("a"), rec("b"), rec("a", { shownAt: "2026-12-02T00:00:00.000Z" })]
+        .map((r) => JSON.stringify(r))
+        .join("\n") + "\n",
+    );
+    const all = readStandingRecords(home);
+    expect(all.map((r) => r.id)).toEqual(["a", "b"]);
+    expect(all[0]?.shownAt).toBe("2026-12-02T00:00:00.000Z");
+  });
+
+  it("should drop records that carry closedAt", () => {
+    const all = [rec("a"), rec("b", { closedAt: "2026-12-02T00:00:00.000Z" })];
+    expect(activeRecords(all).map((r) => r.id)).toEqual(["a"]);
+  });
+});

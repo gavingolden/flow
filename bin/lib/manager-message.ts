@@ -7,7 +7,14 @@
 import { createHash } from "node:crypto";
 import type { NormalizedDecision } from "./exec-review-envelope";
 
-export const MESSAGE_KINDS = ["approve", "redirect", "answer", "ask"] as const;
+export const MESSAGE_KINDS = [
+  "approve",
+  "redirect",
+  "answer",
+  "ask",
+  "cancel",
+  "note",
+] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 export const UNDO_LINES: Record<MessageKind, string> = {
@@ -18,7 +25,16 @@ export const UNDO_LINES: Record<MessageKind, string> = {
   answer:
     "send this pipeline a redirect with the corrected answer; nothing is merged by this message.",
   ask: "answer the question yourself in this window, or tell the pipeline to carry on without one.",
+  cancel:
+    "start the work again as a new pipeline; this message only stops the one it names.",
+  note: "tell this pipeline to ignore the note; nothing is merged by this message.",
 };
+
+/** The one sentence a plan-review request carries; fixed here so the model never words it. */
+export const REVIEW_REQUEST_POINT =
+  "Run the cross-model plan review on this plan, fold in what it finds, and pause for approval again.";
+
+export type Prepared = { kind: MessageKind; text: string; sha256: string };
 
 const HEAD = new RegExp(
   `^flow-manager (${MESSAGE_KINDS.join("|")}) decision=(\\S+) stamp=(\\S+) by=(manager|owner)$`,
@@ -27,7 +43,9 @@ const HEAD = new RegExp(
 const numbered = (items: string[]) =>
   items.map((item, i) => `${i + 1}. ${item}`).join("\n");
 
-function body(d: NormalizedDecision & { action: MessageKind }): string {
+function body(
+  d: NormalizedDecision & { action: "approve" | "redirect" | "answer" | "ask" },
+): string {
   switch (d.action) {
     case "approve":
       return d.conditions.length > 0
@@ -41,8 +59,78 @@ function body(d: NormalizedDecision & { action: MessageKind }): string {
   }
 }
 
+/** Trailing spaces on a line and trailing blank lines do not change what a message says. */
+export function canonicalMessage(text: string): string {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  while (lines.length > 0 && lines[lines.length - 1].trim() === "") {
+    lines.pop();
+  }
+  return lines.map((l) => l.trimEnd()).join("\n");
+}
+
 export function messageSha256(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
+  return createHash("sha256").update(canonicalMessage(text)).digest("hex");
+}
+
+function assemble(
+  kind: MessageKind,
+  a: { decisionId: string; stamp: string; by: "manager" | "owner" },
+  why: string,
+  bodyText: string,
+): Prepared {
+  if (/\s/.test(a.decisionId) || /\s/.test(a.stamp)) {
+    throw new Error("decisionId and stamp must not contain whitespace");
+  }
+  const text = [
+    `flow-manager ${kind} decision=${a.decisionId} stamp=${a.stamp} by=${a.by}`,
+    `Why: ${why.replace(/\s+/g, " ").trim()}`,
+    `Undo: ${UNDO_LINES[kind]}`,
+    "",
+    bodyText,
+  ].join("\n");
+  return { kind, text, sha256: messageSha256(text) };
+}
+
+const OWNER_LEAD: Record<"approve" | "redirect" | "answer" | "cancel", string> =
+  {
+    approve: "The owner approves. Go ahead.",
+    redirect: "The owner asks for a change. Make the change they name.",
+    answer: "The owner answers your question.",
+    cancel: "The owner cancels this pipeline. Stop work on it.",
+  };
+
+export function prepareOwnerMessage(a: {
+  kind: "approve" | "redirect" | "answer" | "cancel";
+  decisionId: string;
+  stamp: string;
+  ownerLine: string;
+  why: string;
+}): Prepared {
+  return assemble(
+    a.kind,
+    { decisionId: a.decisionId, stamp: a.stamp, by: "owner" },
+    a.why,
+    [
+      OWNER_LEAD[a.kind],
+      "The owner's words, unchanged:",
+      "<<<",
+      a.ownerLine,
+      ">>>",
+    ].join("\n"),
+  );
+}
+
+export function prepareNote(a: {
+  decisionId: string;
+  stamp: string;
+  by: "manager" | "owner";
+  text: string;
+}): Prepared {
+  const why =
+    a.by === "owner"
+      ? "the owner's own words, passed on unchanged"
+      : "an instruction the owner gave that applies to this pipeline";
+  return assemble("note", a, why, a.text);
 }
 
 export function prepareMessage(a: {
@@ -51,24 +139,12 @@ export function prepareMessage(a: {
   stamp: string;
   by: "manager" | "owner";
   slug: string;
-}): { kind: MessageKind; text: string; sha256: string } {
+}): Prepared {
   const d = a.decision;
   if (d.action === "escalate") {
     throw new Error("no message is prepared for an escalate decision");
   }
-  if (/\s/.test(a.decisionId) || /\s/.test(a.stamp)) {
-    throw new Error("decisionId and stamp must not contain whitespace");
-  }
-  const kind: MessageKind = d.action;
-  const why = d.reason.replace(/\s+/g, " ").trim();
-  const text = [
-    `flow-manager ${kind} decision=${a.decisionId} stamp=${a.stamp} by=${a.by}`,
-    `Why: ${why}`,
-    `Undo: ${UNDO_LINES[kind]}`,
-    "",
-    body({ ...d, action: kind }),
-  ].join("\n");
-  return { kind, text, sha256: messageSha256(text) };
+  return assemble(d.action, a, d.reason, body({ ...d, action: d.action }));
 }
 
 export function parseMessageHead(text: string): {

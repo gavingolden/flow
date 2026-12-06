@@ -7,7 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { withFileLockSync } from "./lock";
-import { writeJsonAtomic } from "./manager-home";
+import { writeJsonAtomic, writeTextAtomic } from "./manager-home";
 import { phaseEnteredAt, type PipelineState } from "./state";
 
 export type PauseKey =
@@ -58,7 +58,15 @@ export type DecisionPrep = {
 
 /** How Finish ended a decision, so a second Finish can report it unchanged. */
 export type DecisionResult = {
-  action: "approve" | "redirect" | "answer" | "ask" | "escalate" | "no-verdict";
+  action:
+    | "approve"
+    | "redirect"
+    | "answer"
+    | "ask"
+    | "cancel"
+    | "note"
+    | "escalate"
+    | "no-verdict";
   messagePath?: string;
   messageKind?: string;
   messageSha256?: string;
@@ -70,7 +78,8 @@ export type DecisionMeta = {
   repo: string;
   slug: string;
   kind: "plan" | "interview";
-  pauseKey: PauseKey;
+  /** Absent only on a `note` prepared for a pipeline that is not at a pause. */
+  pauseKey?: PauseKey;
   stamp: string;
   state: DecisionState;
   createdAt: string;
@@ -108,6 +117,23 @@ export function decisionDir(home: string, id: string): string {
     throw new Error(`decision id "${id}" is not a valid folder name`);
   }
   return path.join(decisionsRoot(home), id);
+}
+
+export function readMessage(home: string, id: string): string | null {
+  try {
+    return fs.readFileSync(
+      path.join(decisionDir(home, id), DECISION_FILES.message),
+      "utf8",
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function writeMessage(home: string, id: string, text: string): string {
+  const file = path.join(decisionDir(home, id), DECISION_FILES.message);
+  writeTextAtomic(file, text);
+  return file;
 }
 
 export function siblingPlanPath(

@@ -494,3 +494,78 @@ describe("ruling write", () => {
     expect(r.err).toContain("needs --text");
   });
 });
+
+describe("standing, hold and unhold", () => {
+  const typed = (id: string, text: string) => {
+    fs.mkdirSync(home, { recursive: true });
+    fs.appendFileSync(
+      path.join(home, "owner-words.jsonl"),
+      `${JSON.stringify({ id, ts: NOW.toISOString(), text })}\n`,
+    );
+  };
+
+  it("adds a standing instruction with the owner's text and lists it", async () => {
+    typed("w1", "  always use bun\n");
+    const added = await ctl("standing", "add", "--label", "runtime");
+    expect(added.code).toBe(0);
+    const listed = await ctl("standing", "list");
+    expect(listed.code).toBe(0);
+    expect(listed.out).toMatch(
+      /^s-[0-9a-f]{6} standing - runtime\n {2} {2}always use bun/,
+    );
+  });
+
+  it("holds a pipeline and unholds it by slug", async () => {
+    typed("w1", "hold alpha");
+    expect((await ctl("hold", "--slug", "alpha", "--label", "wait")).code).toBe(
+      0,
+    );
+    expect((await ctl("standing", "list")).out).toContain("hold alpha - wait");
+    const r = await ctl("unhold", "--slug", "alpha");
+    expect(r.out).toBe("released 1 hold on alpha");
+    expect((await ctl("standing", "list")).out).toBe(
+      "no standing instructions or holds",
+    );
+  });
+
+  it("revokes a standing instruction by id", async () => {
+    typed("w1", "words");
+    await ctl("standing", "add", "--label", "x");
+    const id = (await ctl("standing", "list")).out.split(" ")[0];
+    expect((await ctl("standing", "revoke", id)).code).toBe(0);
+    expect((await ctl("standing", "revoke", id)).code).toBe(2);
+  });
+
+  it("exits 2 with one line for a long label, no prompt, or no slug", async () => {
+    const noPrompt = await ctl("standing", "add", "--label", "x");
+    expect(noPrompt.code).toBe(2);
+    expect(noPrompt.err.split("\n")).toHaveLength(1);
+    typed("w1", "words");
+    const long = await ctl("standing", "add", "--label", "x".repeat(81));
+    expect(long.code).toBe(2);
+    expect(long.err).toContain("80");
+    expect((await ctl("hold", "--label", "x")).code).toBe(2);
+    expect((await ctl("unhold")).code).toBe(2);
+  });
+});
+
+describe("outbox, owner-reply, note and reverse", () => {
+  it("prints nothing to send, and exits 2 with the reason when nothing is open", async () => {
+    expect((await ctl("outbox")).out).toBe("nothing to send");
+    expect(JSON.parse((await ctl("outbox", "--json")).out)).toEqual({
+      messages: [],
+      escalations: [],
+      dropped: [],
+      noReply: [],
+    });
+    const r = await ctl("owner-reply", "--kind", "approve");
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("no line from you");
+  });
+
+  it("exits 2 on bad arguments", async () => {
+    expect((await ctl("owner-reply", "--kind", "merge")).code).toBe(2);
+    expect((await ctl("note", "--slug", "a")).code).toBe(2);
+    expect((await ctl("reverse", "--decision", "d")).code).toBe(2);
+  });
+});

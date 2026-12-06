@@ -15,6 +15,12 @@
  *                prints the peer-message text `RULING <id>` to send the pipeline
  *   scope set|add|remove [--scope <s>]… [--focus <text>]… [--drop-focus <id>]… [--resolved]
  *   scope show | scope candidates
+ *   standing add --label <l> [--prompt <id>] [--slug <s>] | standing list | standing revoke <id>
+ *   hold --slug <s> --label <l> [--prompt <id>] | unhold <id>|--slug <s>
+ *   outbox [--json]            prepared messages, open escalations, what went stale
+ *   owner-reply --kind approve|redirect|answer|cancel   prepares the owner's answer
+ *   note --slug <s> (--standing <id> | --prompt <id>)   prepares a copied note
+ *   reverse --decision <id> --kind redirect|cancel      prepares the owner's reversal
  *   mode watch|drive           drive needs an owner prompt since the wake
  *   ack                        the manager has handled the last wake
  *
@@ -28,6 +34,8 @@ import { buildBrief } from "./lib/manager-brief";
 import { digestSince, markSeen, readDigestSeen } from "./lib/manager-digest";
 import { windowHome } from "./lib/manager-home";
 import { appendManagerLog } from "./lib/manager-log";
+import { runOwnerVerb } from "./lib/manager-ctl-owner";
+import { runRecordsVerb } from "./lib/manager-ctl-records";
 import { ownerTypedSinceWake } from "./lib/manager-owner-gate";
 import {
   addProposal,
@@ -53,7 +61,7 @@ import { ackWake } from "./lib/manager-waiter";
 import { readState, listStates } from "./lib/state";
 
 const MULTI = new Set(["scope", "focus", "drop-focus"]);
-const BOOL = new Set(["mark-seen", "resolved"]);
+const BOOL = new Set(["mark-seen", "resolved", "json"]);
 const KINDS = ["epic-change", "stale-cancel", "interview-draft"];
 
 export type CtlDeps = {
@@ -231,6 +239,23 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
       out(`mode ${next.mode}`);
       return 0;
     }
+    case "standing":
+    case "hold":
+    case "unhold":
+      return runRecordsVerb(verb, p, { home, now: now(), out, err });
+    case "outbox":
+    case "owner-reply":
+    case "note":
+    case "reverse":
+      return runOwnerVerb(verb, p, {
+        home,
+        repo,
+        stateDir,
+        now: now(),
+        slugInScope,
+        out,
+        err,
+      });
     case "ack":
       ackWake(home);
       updateManagerRecord(home, (r) => ({
@@ -241,7 +266,7 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
       return 0;
     default:
       return bad(
-        "usage: flow-manager-ctl brief|digest|proposal|ruling|scope|mode|ack …",
+        "usage: flow-manager-ctl brief|digest|proposal|ruling|scope|standing|hold|unhold|outbox|owner-reply|note|reverse|mode|ack …",
       );
   }
 }

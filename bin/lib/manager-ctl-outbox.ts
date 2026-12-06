@@ -1,0 +1,148 @@
+/**
+ * `flow-manager-ctl outbox`: what the window may send now. The decision
+ * folders are denied to the window's shell, so this is the only way it reads
+ * a prepared message, and it prints the text byte for byte between delimiter
+ * lines. It sends nothing.
+ */
+
+import {
+  listDecisions,
+  pauseStamp,
+  readMessage,
+  type DecisionMeta,
+} from "./decision-store";
+import { splitEscalations } from "./manager-escalations";
+import { readManagerLog } from "./manager-log";
+import { parseMessageHead, type MessageKind } from "./manager-message";
+import { markShown } from "./manager-standing-write";
+import { readThread } from "./manager-thread";
+import { readState } from "./state";
+
+export const SENT_NO_REPLY_SEC = 900;
+
+/** A stale prepared message older than this is forgotten rather than listed on every call. */
+const DROPPED_LISTED_MS = 86_400_000;
+
+export type OutboxDeps = {
+  now: Date;
+  stateDir?: string;
+  slugInScope: (slug: string) => boolean;
+};
+
+export type OutboxResult = {
+  messages: Array<{
+    slug: string;
+    decisionId: string;
+    kind: MessageKind;
+    by: string;
+    text: string;
+  }>;
+  escalations: Array<{ id: string; slug: string; pr?: number; text: string }>;
+  dropped: Array<{ decisionId: string; reason: string }>;
+  noReply: Array<{ slug: string; decisionId: string; sentAt: string }>;
+};
+
+function stampCurrent(meta: DecisionMeta, stateDir?: string): string | null {
+  const state = readState(meta.slug, stateDir);
+  if (state === null) return "the pipeline's state is gone";
+  return pauseStamp(state) === meta.stamp
+    ? null
+    : `the pipeline moved on to ${state.phase}`;
+}
+
+export function outbox(home: string, deps: OutboxDeps): OutboxResult {
+  const now = deps.now.getTime();
+  const sent = new Map<string, string>();
+  for (const e of readManagerLog({}, home)) {
+    if (e.kind === "manager-send" && e.decisionId) {
+      sent.set(e.decisionId, e.ts);
+    }
+  }
+  const out: OutboxResult = {
+    messages: [],
+    escalations: [],
+    dropped: [],
+    noReply: [],
+  };
+  for (const meta of listDecisions(home)) {
+    if (!deps.slugInScope(meta.slug)) continue;
+    const text = readMessage(home, meta.id);
+    const head = text === null ? null : parseMessageHead(text);
+    if (text === null || head === null) continue;
+    const stale = stampCurrent(meta, deps.stateDir);
+    const sentAt = sent.get(meta.id);
+    if (sentAt !== undefined) {
+      const quiet =
+        now - Date.parse(sentAt) > SENT_NO_REPLY_SEC * 1000 &&
+        meta.pauseKey !== undefined &&
+        !readThread(home, meta.slug, meta.pauseKey).some(
+          (t) => t.from === "pipeline" && Date.parse(t.ts) > Date.parse(sentAt),
+        );
+      if (stale === null && quiet) {
+        out.noReply.push({ slug: meta.slug, decisionId: meta.id, sentAt });
+      }
+    } else if (stale === null) {
+      out.messages.push({
+        slug: meta.slug,
+        decisionId: meta.id,
+        kind: head.kind,
+        by: head.by,
+        text,
+      });
+    } else if (now - Date.parse(meta.createdAt) < DROPPED_LISTED_MS) {
+      out.dropped.push({ decisionId: meta.id, reason: stale });
+    }
+  }
+  const { live, gone } = splitEscalations(home, deps.stateDir);
+  for (const r of live) {
+    if (!deps.slugInScope(r.slug as string)) continue;
+    markShown(home, r.id, deps.now);
+    out.escalations.push({
+      id: r.id,
+      slug: r.slug as string,
+      ...(r.pr === undefined ? {} : { pr: r.pr }),
+      text: r.text,
+    });
+  }
+  for (const r of gone) {
+    if (!deps.slugInScope(r.slug as string)) continue;
+    if (now - Date.parse(r.ts) >= DROPPED_LISTED_MS) continue;
+    out.dropped.push({
+      decisionId: r.decisionId ?? r.id,
+      reason: `escalation ${r.id}: the pipeline moved past that pause`,
+    });
+  }
+  return out;
+}
+
+export function renderOutbox(r: OutboxResult): string {
+  const lines: string[] = [];
+  for (const m of r.messages) {
+    lines.push(
+      `MESSAGE to ${m.slug} - decision ${m.decisionId}, kind ${m.kind}, by ${m.by}`,
+      `=== begin message ${m.decisionId} ===`,
+      m.text,
+      `=== end message ${m.decisionId} ===`,
+      "",
+    );
+  }
+  for (const e of r.escalations) {
+    lines.push(
+      `ESCALATION ${e.id} - ${e.slug}${e.pr === undefined ? "" : ` #${e.pr}`}`,
+      e.text,
+    );
+  }
+  if (r.dropped.length > 0) {
+    lines.push("DROPPED as stale:");
+    for (const d of r.dropped) lines.push(`- ${d.decisionId}: ${d.reason}`);
+    lines.push("");
+  }
+  if (r.noReply.length > 0) {
+    lines.push(`SENT over ${SENT_NO_REPLY_SEC} s ago with no reply yet:`);
+    for (const n of r.noReply) {
+      lines.push(`- ${n.slug}, decision ${n.decisionId}, sent ${n.sentAt}`);
+    }
+    lines.push("");
+  }
+  return lines.length > 0 ? lines.join("\n").trimEnd() : "nothing to send";
+}

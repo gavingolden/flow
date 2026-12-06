@@ -27,6 +27,7 @@ import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult } from "./exec-review-types";
 import { appendManagerLog } from "./manager-log";
 import { prepareMessage, type MessageKind } from "./manager-message";
+import { openEscalation } from "./manager-standing-write";
 import { appendThread } from "./manager-thread";
 import { readState } from "./state";
 
@@ -85,18 +86,31 @@ export function writeOutcome(
     });
     result.messagePath = path.join(dir, DECISION_FILES.message);
     deps.writeFile(result.messagePath, m.text);
-    appendThread(home, meta.slug, meta.pauseKey, {
-      ts,
-      from: "manager",
-      decisionId: id,
-      text: m.text,
-    });
+    if (meta.pauseKey) {
+      appendThread(home, meta.slug, meta.pauseKey, {
+        ts,
+        from: "manager",
+        decisionId: id,
+        text: m.text,
+      });
+    }
     result.messageKind = m.kind;
     result.messageSha256 = m.sha256;
     message = { kind: m.kind, sha256: m.sha256 };
   } else {
     result.escalationPath = path.join(dir, DECISION_FILES.escalation);
-    deps.writeFile(result.escalationPath, escalationText(meta, i, "judge"));
+    const text = escalationText(meta, i, "judge");
+    deps.writeFile(result.escalationPath, text);
+    openEscalation(
+      home,
+      {
+        decisionId: id,
+        slug: meta.slug,
+        text,
+        ...(state?.pr === undefined ? {} : { pr: state.pr }),
+      },
+      deps.now(),
+    );
   }
   const payload = logPayload({
     home,

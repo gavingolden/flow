@@ -7,7 +7,12 @@
 import type { PauseKey } from "./decision-store";
 import { EXEC_MAX_BUDGET_USD } from "./exec-review-shared";
 import type { ManagerLogEntry } from "./manager-log";
-import { names, type OwnerWords } from "./manager-owner-words";
+import {
+  escalationAnswered,
+  names,
+  type OpenEscalation,
+  type OwnerWords,
+} from "./manager-owner-words";
 import { phaseEnteredAt, type PipelineState } from "./state";
 
 /** Median dollars one pipeline run costs; the first-start line multiplies it by the run ceiling. */
@@ -130,9 +135,13 @@ export function movedPast(
   return lastMovedPastAt(state, pauseKey, sinceTs) !== null;
 }
 
-type CountArgs = {
+/** Every escalation record of the repo, open or closed; a closed one still counts as answered for the prompts typed before it closed. */
+export type LimitEscalation = OpenEscalation & { closedAt?: string };
+
+export type CountArgs = {
   log: ManagerLogEntry[];
   ownerPrompts: OwnerWords[];
+  escalations: LimitEscalation[];
   state: PipelineState;
   pauseKey: PauseKey;
 };
@@ -145,26 +154,21 @@ function sortedPrompts(prompts: OwnerWords[]): OwnerWords[] {
 
 /** Timestamp of this pause's last reset: an owner prompt that names it or answers its escalation, or the pipeline moving past it. */
 function lastExchangeReset(a: CountArgs): string {
-  const slug = a.state.slug;
-  const escalations = a.log.filter(
-    (e) =>
-      e.slug === slug &&
-      e.decision?.pauseKey === a.pauseKey &&
-      e.decision.action === "escalate",
-  );
-  const prompts = sortedPrompts(a.ownerPrompts);
-  const answering = new Set<string>();
-  for (const esc of escalations) {
-    const first = prompts.find((p) => at(p.ts) > at(esc.ts));
-    if (first && !isQuestion(first.text)) answering.add(first.id);
-  }
+  const { slug, pr } = a.state;
   let reset = EPOCH;
-  for (const p of prompts) {
+  for (const p of sortedPrompts(a.ownerPrompts)) {
+    const open = a.escalations.filter(
+      (e) => e.closedAt === undefined || at(e.closedAt) >= at(p.ts),
+    );
+    const answered = escalationAnswered(p, open);
     const hit = shouldReset("exchange", {
       kind: "owner-prompt",
       text: p.text,
-      namesTarget: names(p.text, slug),
-      answersEscalation: answering.has(p.id),
+      namesTarget:
+        names(p.text, slug) || (pr !== undefined && names(p.text, `#${pr}`)),
+      answersEscalation:
+        "id" in answered &&
+        open.find((e) => e.id === answered.id)?.slug === slug,
     });
     if (hit) reset = p.ts;
   }
@@ -204,17 +208,16 @@ export function reservedSpendUsd(running: number): number {
   return running * EXEC_MAX_BUDGET_USD;
 }
 
+/** A send commits the orchestrator only when its own decision was an approve it made itself. */
 function sentApprove(log: ManagerLogEntry[], send: ManagerLogEntry): boolean {
-  if (send.pauseKey === undefined) return false;
-  const before = log.filter(
+  if (send.decisionId === undefined) return false;
+  const d = log.find(
     (e) =>
       e.kind === "decision" &&
       e.slug === send.slug &&
-      e.decision?.pauseKey === send.pauseKey &&
-      at(e.ts) <= at(send.ts),
-  );
-  const last = before.sort((x, y) => at(y.ts) - at(x.ts))[0];
-  return last?.decision?.action === "approve";
+      e.decision?.decisionId === send.decisionId,
+  )?.decision;
+  return d?.action === "approve" && d.by !== "owner";
 }
 
 export function commitmentCount(a: {

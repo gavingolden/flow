@@ -113,10 +113,12 @@ export function writePacket(
     prompt,
     charter: charter.text,
     brief: repoBrief(state, deps),
-    standing: activeRecords(readStandingRecords(home)),
+    standing: activeRecords(readStandingRecords(home)).filter(
+      (r) => r.kind !== "escalation",
+    ),
     judged: judgedDocuments(meta.kind, state, deps),
     extracts: extracts.sections,
-    thread: readThread(home, meta.slug, meta.pauseKey),
+    thread: meta.pauseKey ? readThread(home, meta.slug, meta.pauseKey) : [],
     ownerPrompts: readOwnerWords(home).filter(
       (o) => since === null || o.ts > since,
     ),
