@@ -438,7 +438,7 @@ describe("run costs", () => {
 });
 
 describe("rendered samples", () => {
-  it("pins the status table, the commitment-limit summary and the escalation wording", () => {
+  it("pins the status table, both limit summaries, the exchange-limit hand-back and the escalation wording", () => {
     expect(renderSamples()).toMatchSnapshot();
   });
 });

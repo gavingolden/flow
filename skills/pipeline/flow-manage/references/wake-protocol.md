@@ -106,7 +106,7 @@ approve|redirect|answer|cancel`. It prepares the owner's own line for the
 - The owner's words are for one pipeline → `flow-manager-ctl note --slug <slug>
 --standing <id>` or `--prompt <id>`. It prepares a note that carries the
   words unchanged.
-- `flow-manager-ctl mode watch` stops all sending; `flow-manager-ctl mode
+- `flow-manager-ctl mode watch` stops every send except a note; `flow-manager-ctl mode
 drive` needs an owner prompt typed since the last wake, and is refused
   otherwise.
 - A sentence about what to watch → `flow-manager-ctl scope set|add|remove
@@ -123,9 +123,11 @@ with outbox`; read it there and send it as in "One wake".
 
 A `limit-reached` event means the exchange, commitment or daily-spend limit was
 reached. Stop acting on pipelines, keep waking and tracking, and tell the owner
-in one line. The helper has already notified the owner with the summary: do not
-write another. The commitment limit lifts when the owner types anything that is
-not a question; the daily budget lifts the next day.
+in one line which limit stopped you. The helper sends the summary (the count,
+the dollars committed and what to type) as a desktop notice only when the owner
+has `FLOW_NOTIFY=1` on macOS, so do not assume the owner saw it: name the limit
+and, for the commitment limit, say that typing anything that is not a question
+(for example `continue`) lifts it. The daily budget lifts the next day.
 
 ## After /clear
 

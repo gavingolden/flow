@@ -74,9 +74,8 @@ Usage:
                                         --watch only watches
   flow grant <scope> --autonomy high|off [--delegate-ui] [--expires <n>h|d|w]
   flow grant <scope> --relay [--expires <n>h|d|w]
-                                        force a cross-model plan review on a pipeline (--relay: only
-                                        pass on answers you type in the manager window to the
-                                        paused pipeline; no forced review)
+                                        record a grant; it forces no review and relays no answers
+                                        now (the repo's orchestrator does both; removed later)
                                         (scope: pipeline:<slug>, epic:<slug> or repo:<name>);
                                         'flow grant --list' shows live and expired grants
   flow config all [--slug <name>] [--json]
@@ -545,8 +544,9 @@ name. With none of those, flow manage lists the repos it knows and exits 2.
 It drives by default: it answers paused pipelines within the ceilings it prints
 on the first start. --watch starts it without sending anything, or switches a
 running one to watching only. Run flow manage again to change the words or the
-mode; that never opens a second window. Only you, in a plain terminal outside a
-Claude session, can switch a watching window back to drive or widen its scope.
+mode; that never opens a second window. Only you can switch a watching window
+back to drive or widen its scope: from a plain terminal with flow manage, or by typing it in
+the orchestrator's window.
 
 Scope (default: repo:<name>; there is no "all"):
   pipeline:<slug>   one pipeline
@@ -567,7 +567,7 @@ Options:
   --stop-when-idle    wake the orchestrator to wind down once only you can move any pipeline
   --stop              remove this repo's record and close its window (and an old global 'manager' window)`,
 
-  grant: `flow grant — force a cross-model plan review and let the manager pass on your answers
+  grant: `flow grant — record an autonomy grant (it forces no review and relays no answers now)
 
 Usage:
   flow grant <scope> --autonomy high|off [--delegate-ui] [--expires <n>h|d|w]
@@ -582,8 +582,8 @@ Scope (the widest is one repo; there is no "all"):
 Options:
   --autonomy high   write the grant (plain terminal only, never inside a Claude session)
   --autonomy off    withdraw the grant (allowed from anywhere)
-  --relay           let what you type in the manager window answer paused pipelines in
-                    this scope; never forces a cross-model review (plain terminal only)
+  --relay           record a relay grant; the repo's orchestrator carries your typed
+                    answers without it (plain terminal only)
   --delegate-ui     recorded for a parked delegated UI sign-off; inactive today (high only)
   --expires <n>h|d|w
                     the grant lapses after n hours, days or weeks (high or --relay)

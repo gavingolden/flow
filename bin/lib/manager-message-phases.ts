@@ -1,6 +1,7 @@
 /**
  * Which kind of message, from whom, is legal at which pipeline phase. Pure;
- * the send guard and the pipeline's receipt check both call it.
+ * the send guard and the owner actions call it; the pipeline's receipt check
+ * relies on the stamp matching the pause the guard checked.
  */
 
 import type { MessageKind } from "./manager-message";

@@ -564,6 +564,25 @@ describe("flow-manager-wait decisions, replies and the queue pass", () => {
     ]);
   });
 
+  it("a spent day notifies the repo's orchestrator window once, with the per-repo summary", async () => {
+    put("a", "implementing");
+    appendManagerLog(
+      {
+        ts: new Date(T0).toISOString(),
+        kind: "decision",
+        repo: "flow",
+        slug: "a",
+        decision: { decisionId: "d-big", costUsd: 100000 } as never,
+      },
+      { home },
+    );
+    const h = harness();
+    await run(["--max-sec", "30"], h.deps);
+    const alerts = h.notified.filter((a) => a.includes("--slug"));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0][alerts[0].indexOf("--slug") + 1]).toBe("manager-flow");
+  });
+
   it("an auto-merge logs one line and wakes nothing", async () => {
     put("a", "merging");
     const h = harness((n) => {

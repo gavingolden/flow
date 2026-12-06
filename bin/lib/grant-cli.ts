@@ -280,7 +280,7 @@ export function runGrantCli(args: string[], deps: GrantCliDeps = {}): number {
       `${hadGrant ? "Refreshed" : "Granted"} answer relay for ${scopeText}.`,
     );
     console.log(
-      '  What you type in the manager window ("yes #3") is relayed to the paused pipeline in this scope. It does not switch on the executive.',
+      "  This records the grant only: it does not switch on the executive, and nothing reads it yet. The repo's orchestrator carries your typed answers without it.",
     );
     if (expiresMs !== undefined) {
       console.log(

@@ -50,7 +50,8 @@ import {
   type ManagerRecord,
 } from "./lib/manager-record";
 import { readScope, repoNameForPath, stateInScope } from "./lib/manager-scope";
-import { alertBudgetOnce, budgetReached } from "./lib/manager-spend";
+import { alertBudgetReached } from "./lib/exec-review-gates";
+import { budgetReached } from "./lib/manager-spend";
 import { writeManagerStatus } from "./lib/manager-status";
 import {
   collectFeed,
@@ -353,7 +354,11 @@ export async function run(
         budgetStamp = logStamp;
         const b = budgetReached(now, { home });
         if (b.reached) {
-          alertBudgetOnce(now, notify, home);
+          alertBudgetReached(home, rec.repo, {
+            ...defaultExecDeps(),
+            notify,
+            now: () => now,
+          });
           budgetLine = `Executive reviews are paused: today's $${b.capUsd.toFixed(2)} limit is reached ($${b.spentUsd.toFixed(2)} spent).`;
         } else budgetLine = undefined;
       }

@@ -285,7 +285,12 @@ On a prepared orchestrator `redirect` whose single point is the review request
 (`Run the cross-model plan review on this plan, fold in what it finds, and
 pause for approval again.`; see `references/manager-messages.md`), run the
 review ladder above only, with `--require-review`: no re-plan and no new
-research. Then pause again at plan approval.
+research. If the plan already carries a `<!-- flow-plan-review-hash: ... -->`
+marker that matches, `flow-plan-review --start` answers
+`decision-analysis-unchanged` even with `--require-review` (that flag bypasses
+only the Decision-analysis part) and nothing is reviewed; delete that one marker
+line from plan.md first so the review runs, then embed the fresh marker as
+above. Then pause again at plan approval.
 
 This is a **bounded single-pass per step-3 pass** — at most one review
 and one revision, not an unbounded loop. On re-entry the helper re-fires
