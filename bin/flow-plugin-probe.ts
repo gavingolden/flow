@@ -33,6 +33,7 @@ import { spawn as spawnAsync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { AGENT_MEMORY_DIRNAME, resolveFlowSource } from "./lib/paths";
 import { ensurePluginRoot } from "./lib/plugin-root";
+import { classifyStrictValidate } from "./lib/plugin-validate-report";
 
 export type ProbeId =
   | "add-dir-discovery"
@@ -281,9 +282,12 @@ async function probeSymlinkMaterialization(
       .some((name) =>
         fs.lstatSync(path.join(root, "bin", name)).isSymbolicLink(),
       );
-  const result = await runClaude(["plugin", "validate", "--strict", root], {
-    home: fixtureHome,
-  });
+  const result = await runClaude(
+    ["plugin", "validate", "--strict", "--json", root],
+    {
+      home: fixtureHome,
+    },
+  );
   const notRun = unrunnable(result);
   if (notRun) {
     return {
@@ -295,17 +299,18 @@ async function probeSymlinkMaterialization(
       fallback: "route helpers through ~/.local/bin PATH symlinks only",
     };
   }
-  if (result.exitCode === 0) {
+  const strict = classifyStrictValidate(result);
+  if (strict.ok) {
     return {
       id,
       verdict: "confirmed",
-      evidence: `ensurePluginRoot's own materialization shape (a real root directory with symlinked bin/ entries${hasSymlinkedBin ? "" : " — none present for module 'core'"}) passes \`claude plugin validate --strict\` — exit 0. This fixture carries no symlinked skills/ or agents/ COMPONENT directories (skills/ is a real mkdirSync'd empty dir, agents/ is absent entirely), so this rung covers the root/manifest shape only — see bin/flow-plugin-contract-lint.ts for shipped-shape (symlinked components) coverage`,
+      evidence: `ensurePluginRoot's own materialization shape (a real root directory with symlinked bin/ entries${hasSymlinkedBin ? "" : " — none present for module 'core'"}) passes \`claude plugin validate --strict\` — exit ${result.exitCode}${strict.tolerated.length > 0 ? " (tolerating only the claude.ai publish-only bin/ warning)" : ""}. This fixture carries no symlinked skills/ or agents/ COMPONENT directories (skills/ is a real mkdirSync'd empty dir, agents/ is absent entirely), so this rung covers the root/manifest shape only — see bin/flow-plugin-contract-lint.ts for shipped-shape (symlinked components) coverage`,
     };
   }
   return {
     id,
     verdict: "refuted",
-    evidence: `claude plugin validate --strict exited ${result.exitCode} against a root containing symlinked bin/ entries`,
+    evidence: `claude plugin validate --strict ${strict.detail} against a root containing symlinked bin/ entries`,
     fallback: "route helpers through ~/.local/bin PATH symlinks only",
   };
 }
