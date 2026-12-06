@@ -15,7 +15,7 @@ export type ValidateFinding = { path: string; message: string };
 
 export type StrictValidateVerdict =
   | { ok: true; tolerated: ValidateFinding[] }
-  | { ok: false; detail: string };
+  | { ok: false; kind: "findings" | "inconclusive"; detail: string };
 
 const MAX_MESSAGE_CHARS = 200;
 
@@ -75,11 +75,12 @@ export function classifyStrictValidate(run: {
           `${kind} ${f.path}: ${f.message.slice(0, MAX_MESSAGE_CHARS)}`,
       )
       .join("; ");
-    return { ok: false, detail: `${prefix}: ${detail}` };
+    return { ok: false, kind: "findings", detail: `${prefix}: ${detail}` };
   }
   if (tolerated.length === 0) {
     return {
       ok: false,
+      kind: "inconclusive",
       detail: `${prefix}: --json report names no error or warning to explain the failure`,
     };
   }
@@ -89,6 +90,7 @@ export function classifyStrictValidate(run: {
 function unparseable(prefix: string, err: unknown): StrictValidateVerdict {
   return {
     ok: false,
+    kind: "inconclusive",
     detail: `${prefix}: could not parse --json report (${String(err)}) — a Claude Code older than 2.1.337 may lack \`plugin validate --json\`; upgrade Claude Code`,
   };
 }

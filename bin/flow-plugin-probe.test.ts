@@ -417,6 +417,22 @@ describe("symlink-materialization strict classification", () => {
     expect(v?.verdict).toBe("refuted");
     expect(v?.evidence).toContain("bogusField");
   });
+
+  it("should be inconclusive, not refuted, when the --json report is unparseable", async () => {
+    spawnMock.mockImplementation((_cmd: string, args: string[]) =>
+      args.includes("--strict")
+        ? fakeChild("", "error: unknown option '--json'", 1)
+        : fakeChild("", "", 1),
+    );
+
+    const verdicts = await runProbesFiltered(["symlink-materialization"], {
+      claudeOnPath: () => true,
+    });
+
+    const v = verdicts.find((x) => x.id === "symlink-materialization");
+    expect(v?.verdict).toBe("inconclusive");
+    expect(v?.evidence).toContain("could not parse");
+  });
 });
 
 describe("plugin-eval-availability", () => {

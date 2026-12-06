@@ -72,6 +72,41 @@ describe(classifyStrictValidate, () => {
     expect(v.ok).toBe(false);
   });
 
+  it("should fail on the claude.ai wording at a non-bin path", () => {
+    const v = classifyStrictValidate({
+      stdout: report({
+        contents: [
+          {
+            warnings: [
+              {
+                path: "skills",
+                message: `${CLAUDE_AI_BIN_WARNING_PREFIX} (reworded tail)`,
+              },
+            ],
+          },
+        ],
+      }),
+      exitCode: 1,
+    });
+    expect(v.ok).toBe(false);
+  });
+
+  it("should never tolerate the claude.ai wording as an error", () => {
+    const v = classifyStrictValidate({
+      stdout: report({
+        contents: [
+          {
+            errors: [
+              { path: "bin", message: `${CLAUDE_AI_BIN_WARNING_PREFIX}.` },
+            ],
+          },
+        ],
+      }),
+      exitCode: 1,
+    });
+    expect(v.ok).toBe(false);
+  });
+
   it("should fail on empty stdout with an upgrade hint", () => {
     const v = classifyStrictValidate({ stdout: "", exitCode: 1 });
     expect(v.ok).toBe(false);

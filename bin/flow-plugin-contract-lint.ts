@@ -400,12 +400,20 @@ export async function checkPluginContract(
         });
         continue;
       }
+      if (result.spawnError) {
+        failures.push({
+          root,
+          phase: "validate-strict-deref",
+          detail: `claude plugin validate --strict exited ${result.exitCode} (spawn error: ${result.spawnError})`,
+        });
+        continue;
+      }
       const verdict = classifyStrictValidate(result);
       if (!verdict.ok) {
         failures.push({
           root,
           phase: "validate-strict-deref",
-          detail: `claude plugin validate --strict ${verdict.detail}${result.spawnError ? ` (spawn error: ${result.spawnError})` : ""}`,
+          detail: `claude plugin validate --strict ${verdict.detail}`,
         });
         continue;
       }

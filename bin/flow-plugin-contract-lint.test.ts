@@ -333,6 +333,34 @@ describe(checkPluginContract, () => {
     ).toBe(false);
   });
 
+  it("a strict-deref spawn failure surfaces the spawn error, not an upgrade hint (injected runClaude)", async () => {
+    const result = await checkPluginContract({
+      tmpRoot,
+      claudeOnPath: () => true,
+      runClaude: async (args) =>
+        args.includes("--strict")
+          ? {
+              stdout: "",
+              exitCode: -1,
+              timedOut: false,
+              spawnError: "EAGAIN: spawn claude EAGAIN",
+            }
+          : { stdout: "[]", exitCode: 0, timedOut: false },
+    });
+    const strict = result.failures.filter(
+      (f) => f.phase === "validate-strict-deref",
+    );
+    expect(strict).toHaveLength(moduleIds().length);
+    expect(
+      strict.every(
+        (f) =>
+          f.detail.includes("EAGAIN") &&
+          !f.detail.includes("could not parse") &&
+          !f.detail.includes("upgrade Claude Code"),
+      ),
+    ).toBe(true);
+  });
+
   it("a dereferenceRoot failure produces a materialize-phase entry and drops that root from the strict pass, without poisoning any other root (injected dereference)", async () => {
     const firstModuleRoot = { id: moduleIds()[0] };
     const result = await checkPluginContract({

@@ -309,8 +309,11 @@ async function probeSymlinkMaterialization(
   }
   return {
     id,
-    verdict: "refuted",
-    evidence: `claude plugin validate --strict ${strict.detail} against a root containing symlinked bin/ entries`,
+    verdict: strict.kind === "findings" ? "refuted" : "inconclusive",
+    evidence:
+      strict.kind === "findings"
+        ? `claude plugin validate --strict ${strict.detail} against a root containing symlinked bin/ entries`
+        : `claude plugin validate --strict ${strict.detail}`,
     fallback: "route helpers through ~/.local/bin PATH symlinks only",
   };
 }
