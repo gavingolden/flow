@@ -117,6 +117,7 @@ export function ownerReply(
       why: `the owner answered the escalation for ${slug}`,
     }),
     by: "owner",
+    origin: "owner-reply",
     reason: `the owner chose ${a.kind} on the escalation ${esc.id}`,
     ownerPromptId: line.id,
     oneWay: origin?.oneWay,
@@ -192,6 +193,7 @@ export function prepareNoteFor(
     decisionId,
     prepared: prepareNote({ decisionId, stamp: pauseStamp(state), by, text }),
     by,
+    origin: "note",
     reason: `a note carrying ${source}, copied word for word`,
     ownerPromptId,
   });
@@ -251,6 +253,7 @@ export function reverseDecision(
       why: `the owner reversed decision ${a.decisionId}`,
     }),
     by: "owner",
+    origin: "reverse",
     reason: `the owner reversed decision ${a.decisionId} with a ${a.kind}`,
     ownerPromptId: line.id,
   });

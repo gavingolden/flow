@@ -3,26 +3,21 @@
  * message's line, and the exchange and commitment limits.
  */
 
-import type { DecisionMeta } from "./decision-store";
+import type { DecisionMeta, DecisionOrigin } from "./decision-store";
 import { limitEscalations } from "./manager-escalations";
 import { commitmentCount, exchangeCount } from "./manager-limits";
 import type { DecisionLogPayload, ManagerLogEntry } from "./manager-log";
-import { canonicalMessage } from "./manager-message";
+import { canonicalMessage, ownerLineOf } from "./manager-message";
 import { escalationAnswered, names } from "./manager-owner-words";
 import { no, type Ctx, type Head, type Row } from "./manager-send-ctx";
 import { activeRecords } from "./manager-standing";
 import type { PipelineState } from "./state";
 
-/** The owner's words as the prepared message carries them. */
-function quoted(c: Ctx, head: Head): string | null {
-  const lines = c.canonical.split("\n");
-  if (head.kind === "note") return lines.slice(4).join("\n");
-  const open = lines.indexOf("<<<");
-  const close = lines.lastIndexOf(">>>");
-  return open < 0 || close < open
-    ? null
-    : lines.slice(open + 1, close).join("\n");
-}
+const ORIGIN_KINDS: Record<DecisionOrigin, readonly string[]> = {
+  "owner-reply": ["approve", "redirect", "answer", "cancel"],
+  reverse: ["redirect", "cancel"],
+  note: ["note"],
+};
 
 const noNewerOwnerLine: Row = {
   id: "owner-line-since",
@@ -58,12 +53,21 @@ const ownerLine: Row = {
     const head = c.head as Head;
     if (head.by !== "owner") return null;
     const bad = (why: string) => no("owner-line-invalid", why);
+    const origin = c.logged?.origin;
+    if (origin === undefined || !(origin in ORIGIN_KINDS)) {
+      return bad(
+        "the decision records no origin, so the line cannot be judged",
+      );
+    }
+    if (!ORIGIN_KINDS[origin].includes(head.kind)) {
+      return bad(`a ${head.kind} cannot come from a ${origin}`);
+    }
     const id = c.logged?.ownerPromptId;
     const prompt = c.deps.readOwnerWords().find((p) => p.id === id);
     if (id === undefined || prompt === undefined) {
       return bad("the owner prompt behind this message is not on record");
     }
-    const text = quoted(c, head);
+    const text = ownerLineOf(c.canonical, head.kind);
     if (
       text === null ||
       canonicalMessage(text) !== canonicalMessage(prompt.text)
@@ -71,6 +75,16 @@ const ownerLine: Row = {
       return bad(`the message does not quote owner prompt ${id} word for word`);
     }
     c.ownerPromptId = id;
+    if (origin !== "owner-reply") {
+      const pr = (c.state as PipelineState).pr;
+      const namesIt =
+        !prompt.text.includes("?") &&
+        (names(prompt.text, c.slug) ||
+          (pr !== undefined && names(prompt.text, `#${pr}`)));
+      return namesIt
+        ? null
+        : bad(`the line does not name ${c.slug}, so it cannot ${origin}`);
+    }
     const open = activeRecords(c.deps.readEscalations()).filter(
       (r) => r.kind === "escalation" && r.slug !== undefined,
     );
@@ -90,16 +104,9 @@ const ownerLine: Row = {
       c.answeredEscalation = answered.id;
       return null;
     }
-    const pr = (c.state as PipelineState).pr;
-    const namesIt =
-      !prompt.text.includes("?") &&
-      (names(prompt.text, c.slug) ||
-        (pr !== undefined && names(prompt.text, `#${pr}`)));
-    return namesIt && ["redirect", "cancel", "note"].includes(head.kind)
-      ? null
-      : bad(
-          "the line does not answer an open escalation shown before it was typed, or name the pipeline",
-        );
+    return bad(
+      "the line does not answer an open escalation shown before it was typed",
+    );
   },
 };
 

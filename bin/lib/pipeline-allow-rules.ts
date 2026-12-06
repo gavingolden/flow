@@ -94,6 +94,7 @@ export const FLOW_ROUTINE_HELPERS: readonly string[] = [
   "flow-safeguards",
   "flow-fix-applier-bundle-check",
   "flow-epic-self-mark",
+  "flow-manager-msg",
 ];
 
 export const FLOW_NEVER_ALLOW_HELPERS: readonly string[] = [

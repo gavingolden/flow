@@ -141,6 +141,10 @@ export function writeOutcome(
     ms: judge?.ms ?? 0,
     verdict_returned: payload.verdictReturned,
   });
-  updateDecisionMeta(home, id, { state: "finished", result });
+  const conditions = message && i.normalized ? i.normalized.conditions : [];
+  updateDecisionMeta(home, id, {
+    state: "finished",
+    result: { ...result, ...(conditions.length > 0 ? { conditions } : {}) },
+  });
   return { decisionId: id, ...result, already: false };
 }

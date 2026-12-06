@@ -25,6 +25,10 @@ const PAUSE_KEY_BY_PHASE: Record<string, PauseKey> = {
   gated: "gate",
 };
 
+/** How an owner-carried decision came about; the send check judges the owner's line by it. */
+export const DECISION_ORIGINS = ["owner-reply", "reverse", "note"] as const;
+export type DecisionOrigin = (typeof DECISION_ORIGINS)[number];
+
 export function pauseKeyForPhase(phase: string): PauseKey | null {
   return PAUSE_KEY_BY_PHASE[phase] ?? null;
 }
@@ -70,6 +74,8 @@ export type DecisionResult = {
   messagePath?: string;
   messageKind?: string;
   messageSha256?: string;
+  /** The numbered conditions of an approve, word for word, so the pipeline's receipt check never parses the message body. */
+  conditions?: string[];
   escalationPath?: string;
 };
 
@@ -80,6 +86,8 @@ export type DecisionMeta = {
   kind: "plan" | "interview";
   /** Absent only on a `note` prepared for a pipeline that is not at a pause. */
   pauseKey?: PauseKey;
+  /** Set on an owner-driven action's decision; absent on a judged one. */
+  origin?: DecisionOrigin;
   stamp: string;
   state: DecisionState;
   createdAt: string;

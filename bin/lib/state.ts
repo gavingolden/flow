@@ -376,6 +376,16 @@ export type PipelineState = {
    * resume, and a wiped `.flow-tmp/` (worktree-scoped, unlike this file).
    */
   loops?: { ciFix: number; reviewFix: number };
+  /**
+   * Decision ids of orchestrator messages this pipeline already applied, so a
+   * repeated message changes nothing. Written by `flow-manager-msg check`.
+   */
+  appliedDecisions?: string[];
+  /**
+   * The numbered conditions of an approve this pipeline accepted (`C1`, `C2`,
+   * ...), kept beside the plan's `# Approval conditions` section.
+   */
+  approvalConditions?: Array<{ id: string; text: string; decisionId: string }>;
   updatedAt: string;
 };
 
@@ -973,6 +983,27 @@ function isPhaseLog(
   return true;
 }
 
+function isStringList(x: unknown): x is string[] {
+  return Array.isArray(x) && x.every((e) => typeof e === "string");
+}
+
+function isApprovalConditions(
+  x: unknown,
+): x is NonNullable<PipelineState["approvalConditions"]> {
+  return (
+    Array.isArray(x) &&
+    x.every((e) => {
+      if (typeof e !== "object" || e === null || Array.isArray(e)) return false;
+      const o = e as Record<string, unknown>;
+      return (
+        typeof o.id === "string" &&
+        typeof o.text === "string" &&
+        typeof o.decisionId === "string"
+      );
+    })
+  );
+}
+
 function isUntrackedList(x: unknown): x is UntrackedItem[] {
   if (!Array.isArray(x)) return false;
   for (const e of x) {
@@ -1068,6 +1099,13 @@ function isPipelineState(x: unknown): x is PipelineState {
   if (o.planReview !== undefined && !isPlanReviewRecord(o.planReview))
     return false;
   if (o.untracked !== undefined && !isUntrackedList(o.untracked)) return false;
+  if (o.appliedDecisions !== undefined && !isStringList(o.appliedDecisions))
+    return false;
+  if (
+    o.approvalConditions !== undefined &&
+    !isApprovalConditions(o.approvalConditions)
+  )
+    return false;
   if (o.seed !== undefined && typeof o.seed !== "string") return false;
   if (o.seedIngest !== undefined && !isSeedIngest(o.seedIngest)) return false;
   if (o.pid !== undefined && typeof o.pid !== "number") return false;

@@ -17,7 +17,25 @@ import { readScope, repoNameForPath, stateInScope } from "./manager-scope";
 import type { SendCheckDeps } from "./manager-send-check";
 import { readStandingRecords } from "./manager-standing";
 import type { ReadConfigFile } from "./modules-config";
-import { FINISHED_PHASE_SET, readState } from "./state";
+import { FINISHED_PHASE_SET, readState, type PipelineState } from "./state";
+
+/** Whether a pipeline is one this repo's orchestrator window may act on: unfinished, in its repo and in its scope (a pipeline with no state is in scope only when named). */
+export function inScopeFor(
+  home: string,
+  repo: string,
+): (slug: string, state: PipelineState | null) => boolean {
+  return (slug, state) => {
+    const scope = readScope(home);
+    if (state === null) {
+      return scope?.scopes.includes(`pipeline:${slug}`) ?? false;
+    }
+    return (
+      !FINISHED_PHASE_SET.has(state.phase) &&
+      repoNameForPath(state.repo) === repo &&
+      stateInScope(state, scope)
+    );
+  };
+}
 
 export function sendCheckDeps(a: {
   home: string;
@@ -34,16 +52,7 @@ export function sendCheckDeps(a: {
   });
   return {
     readState: (slug) => readState(slug, stateDir),
-    inScope: (slug, state) => {
-      const scope = readScope(home);
-      if (state === null)
-        return scope?.scopes.includes(`pipeline:${slug}`) ?? false;
-      return (
-        !FINISHED_PHASE_SET.has(state.phase) &&
-        repoNameForPath(state.repo) === repo &&
-        stateInScope(state, scope)
-      );
-    },
+    inScope: inScopeFor(home, repo),
     mode: () => readManagerRecord(home)?.mode ?? null,
     readLog: () => readManagerLog({ repo }, home),
     readMeta: (id) => readDecisionMeta(home, id),

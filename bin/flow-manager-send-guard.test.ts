@@ -121,6 +121,7 @@ function record(
     decisionId: id,
     prepared: p,
     by,
+    origin: "owner-reply",
     reason: "test",
     ownerPromptId,
   });

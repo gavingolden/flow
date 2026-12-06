@@ -300,6 +300,32 @@ describe("flow-stop-guard saves the last pause block", () => {
     expect(errLines).toEqual([]);
   });
 
+  it("hands the turn's message to recordReply at a legitimate end phase", async () => {
+    const { deps } = makeDeps({
+      stdin: JSON.stringify({ last_assistant_message: MESSAGE }),
+      slug: "demo",
+      state: fakeState("plan-pending-review"),
+    });
+    const calls: unknown[][] = [];
+    deps.recordReply = (slug, state, message) =>
+      void calls.push([slug, state.phase, message]);
+    expect(await run(deps)).toBe(0);
+    expect(calls).toEqual([["demo", "plan-pending-review", MESSAGE]]);
+  });
+
+  it("keeps exit code and stderr unchanged when recordReply throws", async () => {
+    const { deps, errLines } = makeDeps({
+      stdin: JSON.stringify({ last_assistant_message: MESSAGE }),
+      slug: "demo",
+      state: fakeState("gated"),
+    });
+    deps.recordReply = () => {
+      throw new Error("thread unwritable");
+    };
+    expect(await run(deps)).toBe(0);
+    expect(errLines).toEqual([]);
+  });
+
   it("writes a synthetic needs-human block from the outcome when the stagnation pause lands", async () => {
     const saved: Array<[string, string, string | undefined]> = [];
     const { pauses } = await replayStops({

@@ -8,7 +8,7 @@
  */
 
 import * as fs from "node:fs";
-import type { PauseKey } from "./decision-store";
+import type { DecisionOrigin, PauseKey } from "./decision-store";
 import { withFileLockSync, type LockOptions } from "./lock";
 import { managerFile, managerHome, managerLockPath } from "./manager-home";
 
@@ -117,6 +117,8 @@ export type DecisionLogPayload = {
   messageSha256?: string;
   /** Who decided: absent means the orchestrator; `owner` for an owner-carried message. */
   by?: "manager" | "owner";
+  /** Set on an owner-driven action's decision: how the message came about. */
+  origin?: DecisionOrigin;
   ownerPromptId?: string;
   model?: string;
   effort?: string;

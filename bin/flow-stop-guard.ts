@@ -84,6 +84,7 @@ import {
   type RepoState,
 } from "./lib/epic-metadata-commit";
 import { defaultGit } from "./lib/resume-probes";
+import { recordPipelineReply } from "./lib/manager-thread-reply";
 
 type HookInput = {
   stop_hook_active?: boolean;
@@ -157,6 +158,17 @@ export type Deps = {
   recordPause?: (
     slug: string,
     phase: string,
+    message: string | undefined,
+  ) => void;
+  /**
+   * Appends the turn's message to the orchestrator thread when an exchange is
+   * open (production: `recordPipelineReply`). Optional so tests never touch the
+   * real manager home. A throw is swallowed: the stop decision is independent
+   * of it.
+   */
+  recordReply?: (
+    slug: string,
+    state: PipelineState,
     message: string | undefined,
   ) => void;
   /** Parses the turn's message into pause slots (production: `parsePauseSlots`). */
@@ -324,6 +336,19 @@ function savePause(
 ): void {
   try {
     deps.recordPause?.(slug, phase, message);
+  } catch {
+    // best-effort only
+  }
+}
+
+function saveReply(
+  deps: Deps,
+  slug: string,
+  state: PipelineState,
+  message: string | undefined,
+): void {
+  try {
+    deps.recordReply?.(slug, state, message);
   } catch {
     // best-effort only
   }
@@ -635,6 +660,7 @@ async function runCore(
     tracking = { ...tracking, lastStopAt: now };
     deps.writeTurn(tracking);
     savePause(deps, slug, state.phase, input.last_assistant_message);
+    saveReply(deps, slug, state, input.last_assistant_message);
     closeVerdictHook(deps, slug, state, input.last_assistant_message);
     return 0;
   }
@@ -840,6 +866,8 @@ if (import.meta.main) {
     recordStops: (slug, n) => recordOrphanStops(slug, n),
     recordPause: (slug, phase, message) =>
       recordLastPause(slug, phase, message),
+    recordReply: (slug, state, message) =>
+      void recordPipelineReply({ slug, state, message, now: new Date() }),
     readGatePause: (slug, phase) => {
       const r = readLastPause(slug);
       return r && r.source === "gate" && r.phase === phase ? r : null;

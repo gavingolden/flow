@@ -43,6 +43,7 @@ export const TELEMETRY_EVENTS = [
   "manager.wake",
   "manager.heartbeat",
   "manager.send",
+  "manager.msg",
   "playwright.install",
 ] as const;
 

@@ -72,6 +72,7 @@ function prepare(slug: string, text = "  yes, go ahead  ") {
       why: "test",
     }),
     by: "owner",
+    origin: "owner-reply",
     reason: "test",
     ownerPromptId: "w1",
   });

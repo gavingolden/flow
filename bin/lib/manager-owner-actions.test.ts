@@ -136,8 +136,10 @@ describe("ownerReply", () => {
       stamp: `plan-pending-review@${ENTERED}`,
     });
     expect(readDecisionMeta(home, r.decisionId)?.state).toBe("finished");
+    expect(readDecisionMeta(home, r.decisionId)?.origin).toBe("owner-reply");
     const decided = log().find((x) => x.decision?.decisionId === r.decisionId);
     expect(decided?.decision).toMatchObject({
+      origin: "owner-reply",
       by: "owner",
       ownerPromptId: "w1",
       action: "approve",
@@ -219,6 +221,11 @@ describe("prepareNoteFor", () => {
       by: "manager",
     });
     expect(readDecisionMeta(home, r.decisionId)?.pauseKey).toBeUndefined();
+    expect(readDecisionMeta(home, r.decisionId)?.origin).toBe("note");
+    expect(
+      log().find((x) => x.decision?.decisionId === r.decisionId)?.decision
+        ?.origin,
+    ).toBe("note");
   });
 
   it("should copy an owner prompt's text", () => {
@@ -301,6 +308,11 @@ describe("reverseDecision", () => {
       stamp: `plan-pending-review@${ENTERED}`,
     });
     expect(text).toContain("redirect alpha: use the small plan");
+    expect(readDecisionMeta(home, r.decisionId)?.origin).toBe("reverse");
+    expect(
+      log().find((x) => x.decision?.decisionId === r.decisionId)?.decision
+        ?.origin,
+    ).toBe("reverse");
   });
 
   it("should refuse an unknown decision", () => {

@@ -162,3 +162,17 @@ export function parseMessageHead(text: string): {
     by: m[4] as "manager" | "owner",
   };
 }
+
+/** The owner's words as an owner-carried message holds them: between `<<<` and `>>>`, or the whole body of a note. */
+export function ownerLineOf(
+  canonical: string,
+  kind: MessageKind,
+): string | null {
+  const lines = canonical.split("\n");
+  if (kind === "note") return lines.slice(4).join("\n");
+  const open = lines.indexOf("<<<");
+  const close = lines.lastIndexOf(">>>");
+  return open < 0 || close < open
+    ? null
+    : lines.slice(open + 1, close).join("\n");
+}

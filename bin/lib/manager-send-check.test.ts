@@ -1,7 +1,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pauseStamp, readDecisionMeta, readMessage } from "./decision-store";
+import {
+  pauseStamp,
+  readDecisionMeta,
+  readMessage,
+  type DecisionOrigin,
+} from "./decision-store";
 import { finishDecision } from "./exec-review-finish";
 import { prepareDecision } from "./exec-review-plan";
 import {
@@ -130,6 +135,7 @@ function prepared(
     slug?: string;
     kind?: "redirect" | "answer" | "approve" | "cancel" | "note";
     by?: "manager" | "owner";
+    origin?: DecisionOrigin;
     ownerLine?: string;
     ownerPromptId?: string;
   } = {},
@@ -179,6 +185,7 @@ function prepared(
     decisionId: id,
     prepared: p,
     by,
+    origin: o.origin ?? (kind === "note" ? "note" : "owner-reply"),
     reason: "test",
     ownerPromptId: o.ownerPromptId ?? "p1",
   });
@@ -449,10 +456,69 @@ describe("what is allowed", () => {
     const d = prepared({
       by: "owner",
       kind: "cancel",
+      origin: "reverse",
       ownerPromptId: "p5",
       ownerLine: "cancel feat please",
     });
     expect(check(d.text).allow).toBe(true);
+  });
+
+  it("refuses an owner-reply redirect that names the pipeline but answers no shown escalation (owner-line-invalid)", () => {
+    typed("p7", "redirect feat please", "2026-10-26T00:30:00.000Z");
+    const d = prepared({
+      by: "owner",
+      kind: "redirect",
+      origin: "owner-reply",
+      ownerPromptId: "p7",
+      ownerLine: "redirect feat please",
+    });
+    expect(refusal(check(d.text))).toBe("owner-line-invalid");
+  });
+
+  it("refuses a reverse whose owner line does not name the pipeline (owner-line-invalid)", () => {
+    typed("p8", "cancel it please", "2026-10-26T00:30:00.000Z");
+    const d = prepared({
+      by: "owner",
+      kind: "cancel",
+      origin: "reverse",
+      ownerPromptId: "p8",
+      ownerLine: "cancel it please",
+    });
+    expect(refusal(check(d.text))).toBe("owner-line-invalid");
+  });
+
+  it("refuses an owner-carried decision with no origin, and a kind its origin cannot produce (owner-line-invalid)", () => {
+    typed("p9", "cancel feat please", "2026-10-26T00:30:00.000Z");
+    const d = prepared({
+      by: "owner",
+      kind: "cancel",
+      origin: "reverse",
+      ownerPromptId: "p9",
+      ownerLine: "cancel feat please",
+    });
+    expect(check(d.text).allow).toBe(true);
+    const noOrigin = (v: ReturnType<typeof deps>) => ({
+      ...v,
+      readLog: () =>
+        v
+          .readLog()
+          .map((l) =>
+            l.decision === undefined
+              ? l
+              : { ...l, decision: { ...l.decision, origin: undefined } },
+          ),
+    });
+    expect(refusal(checkSend(call(d.text), noOrigin(deps())))).toBe(
+      "owner-line-invalid",
+    );
+    const wrongKind = prepared({
+      by: "owner",
+      kind: "cancel",
+      origin: "note",
+      ownerPromptId: "p9",
+      ownerLine: "cancel feat please",
+    });
+    expect(refusal(check(wrongKind.text))).toBe("owner-line-invalid");
   });
 
   it("allows an owner-carried note that names the pipeline", () => {
@@ -475,6 +541,7 @@ describe("what is allowed", () => {
       decisionId: id,
       prepared: p,
       by: "owner",
+      origin: "note",
       reason: "t",
       ownerPromptId: "p6",
     });

@@ -12,6 +12,7 @@ import {
   updateDecisionMeta,
   writeMessage,
   type DecisionMeta,
+  type DecisionOrigin,
 } from "./decision-store";
 import { appendManagerLog } from "./manager-log";
 import type { Prepared } from "./manager-message";
@@ -46,6 +47,7 @@ export function recordPrepared(
     decisionId: string;
     prepared: Prepared;
     by: "manager" | "owner";
+    origin: DecisionOrigin;
     reason: string;
     ownerPromptId: string;
     oneWay?: {
@@ -70,6 +72,7 @@ export function recordPrepared(
         ? "plan"
         : "interview",
     ...(pauseKey ? { pauseKey } : {}),
+    origin: a.origin,
     stamp: pauseStamp(state),
     state: "finished",
     createdAt: ts,
@@ -118,6 +121,7 @@ export function recordPrepared(
         messageKind: prepared.kind,
         messageSha256: prepared.sha256,
         by: a.by,
+        origin: a.origin,
         ownerPromptId: a.ownerPromptId,
       },
     },
