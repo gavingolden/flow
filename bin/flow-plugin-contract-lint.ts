@@ -12,7 +12,9 @@
  * THAT `--strict` (the CLI's own escape hatch for validating the real
  * paths separately); 1b validates the actual shipped symlinked root,
  * non-strict. Before this split the strict pass inspected ZERO of flow's
- * skills and agents. Phase 2 asserts `claude plugin list --json`
+ * skills and agents. The single strict finding tolerated is Claude Code
+ * 2.1.337's claude.ai publish-only `bin/` warning
+ * (bin/lib/plugin-validate-report.ts). Phase 2 asserts `claude plugin list --json`
  * reports each root enabled with no errors. A third phase then proves
  * repeated `--plugin-dir <root>` is not merely ACCEPTED but actually
  * HONOURED: two dedicated fixture roots outside the skills-dir fixture are
@@ -58,6 +60,7 @@ import {
 } from "./lib/plugin-root";
 import { moduleIds, type ModuleId } from "./lib/modules";
 import { pluginRootName } from "./lib/plugin-manifest";
+import { classifyStrictValidate } from "./lib/plugin-validate-report";
 
 export type ContractLintPhase =
   | "materialize"
@@ -383,7 +386,7 @@ export async function checkPluginContract(
     const derefValidatedRoots: string[] = [];
     const strictDerefResults = await Promise.all(
       derefTwins.map(({ root, twin }) =>
-        runClaudeFn(["plugin", "validate", "--strict", twin], {
+        runClaudeFn(["plugin", "validate", "--strict", "--json", twin], {
           home: fixtureHome,
         }).then((result) => ({ root, result })),
       ),
@@ -397,11 +400,20 @@ export async function checkPluginContract(
         });
         continue;
       }
-      if (result.exitCode !== 0) {
+      if (result.spawnError) {
         failures.push({
           root,
           phase: "validate-strict-deref",
-          detail: `claude plugin validate --strict exited ${result.exitCode}${result.spawnError ? ` (spawn error: ${result.spawnError})` : ""}`,
+          detail: `claude plugin validate --strict exited ${result.exitCode} (spawn error: ${result.spawnError})`,
+        });
+        continue;
+      }
+      const verdict = classifyStrictValidate(result);
+      if (!verdict.ok) {
+        failures.push({
+          root,
+          phase: "validate-strict-deref",
+          detail: `claude plugin validate --strict ${verdict.detail}`,
         });
         continue;
       }

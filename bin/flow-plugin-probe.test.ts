@@ -351,6 +351,90 @@ describe(runClaude, () => {
   );
 });
 
+describe("symlink-materialization strict classification", () => {
+  const BIN_WARNING = {
+    path: "bin",
+    message:
+      "claude.ai refuses a plugin with files in its bin/ folder, though Claude Code loads it.",
+  };
+
+  function mockStrict(warnings: Array<{ path: string; message: string }>) {
+    const strictArgv: string[][] = [];
+    spawnMock.mockImplementation((_cmd: string, args: string[]) => {
+      if (args.includes("--strict")) {
+        strictArgv.push(args);
+        return fakeChild(
+          JSON.stringify({
+            manifest: {
+              errors: [],
+              warnings: warnings.filter((w) => w.path !== "bin"),
+            },
+            contents: [
+              {
+                path: "bin",
+                errors: [],
+                warnings: warnings.filter((w) => w.path === "bin"),
+              },
+            ],
+          }),
+          "",
+          1,
+        );
+      }
+      return fakeChild("", "", 1);
+    });
+    return strictArgv;
+  }
+
+  it("should confirm when only the claude.ai bin/ warning is reported", async () => {
+    const strictArgv = mockStrict([BIN_WARNING]);
+
+    const verdicts = await runProbesFiltered(["symlink-materialization"], {
+      claudeOnPath: () => true,
+    });
+
+    const v = verdicts.find((x) => x.id === "symlink-materialization");
+    expect(v?.verdict).toBe("confirmed");
+    expect(v?.evidence).toContain("bin/ warning");
+    expect(strictArgv[0]).toContain("--json");
+  });
+
+  it("should refute naming an additional manifest warning", async () => {
+    mockStrict([
+      BIN_WARNING,
+      {
+        path: "bogusField",
+        message:
+          "Unknown field 'bogusField'. Claude Code ignores it at load time.",
+      },
+    ]);
+
+    const verdicts = await runProbesFiltered(["symlink-materialization"], {
+      claudeOnPath: () => true,
+    });
+
+    const v = verdicts.find((x) => x.id === "symlink-materialization");
+    expect(v?.verdict).toBe("refuted");
+    expect(v?.evidence).toContain("bogusField");
+  });
+
+  it("should be inconclusive, not refuted, when the --json report is unparseable", async () => {
+    spawnMock.mockImplementation((_cmd: string, args: string[]) =>
+      args.includes("--strict")
+        ? fakeChild("", "error: unknown option '--json'", 1)
+        : fakeChild("", "", 1),
+    );
+
+    const verdicts = await runProbesFiltered(["symlink-materialization"], {
+      claudeOnPath: () => true,
+    });
+
+    const v = verdicts.find((x) => x.id === "symlink-materialization");
+    expect(v?.verdict).toBe("inconclusive");
+    expect(v?.evidence).toContain("could not parse");
+  });
+});
+
 describe("plugin-eval-availability", () => {
   function mockEvalGate(opts: {
     helpExit?: number;

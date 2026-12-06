@@ -162,6 +162,69 @@ describe(checkPluginContract, () => {
     expect(result.probedPluginDirRoots).toHaveLength(2);
   });
 
+  describe("Phase 1a strict --json classification (injected runClaude)", () => {
+    const BIN_WARNING = {
+      path: "bin",
+      message:
+        "claude.ai refuses a plugin with files in its bin/ folder, though Claude Code loads it.",
+    };
+
+    async function runWithStrictReport(
+      warnings: Array<{ path: string; message: string }>,
+    ) {
+      const strictArgv: string[][] = [];
+      const result = await checkPluginContract({
+        tmpRoot,
+        claudeOnPath: () => true,
+        runClaude: async (args) => {
+          if (args.includes("--strict")) {
+            strictArgv.push(args);
+            return {
+              stdout: JSON.stringify({
+                manifest: { errors: [], warnings: [] },
+                contents: [{ path: "bin", errors: [], warnings }],
+              }),
+              exitCode: 1,
+              timedOut: false,
+            };
+          }
+          return { stdout: "[]", exitCode: 0, timedOut: false };
+        },
+      });
+      return { result, strictArgv };
+    }
+
+    it("should tolerate a bin-only claude.ai warning and pass --json", async () => {
+      const { result, strictArgv } = await runWithStrictReport([BIN_WARNING]);
+
+      expect(
+        result.failures.filter((f) => f.phase === "validate-strict-deref"),
+      ).toEqual([]);
+      expect(result.derefValidatedRoots).toHaveLength(moduleIds().length);
+      expect(strictArgv.length).toBeGreaterThan(0);
+      expect(strictArgv.every((a) => a.includes("--json"))).toBe(true);
+    });
+
+    it("should fail every root naming an extra manifest warning", async () => {
+      const { result } = await runWithStrictReport([
+        BIN_WARNING,
+        {
+          path: "bogusField",
+          message:
+            "Unknown field 'bogusField'. Claude Code ignores it at load time.",
+        },
+      ]);
+
+      const strictFailures = result.failures.filter(
+        (f) => f.phase === "validate-strict-deref",
+      );
+      expect(strictFailures).toHaveLength(moduleIds().length);
+      expect(strictFailures.every((f) => f.detail.includes("bogusField"))).toBe(
+        true,
+      );
+    });
+  });
+
   it("a Phase-1b shipped-root validate failure is isolated to its own phase and never leaks into Phase 1a/2/3 (injected runClaude, no real claude needed)", async () => {
     const result = await checkPluginContract({
       tmpRoot,
@@ -268,6 +331,34 @@ describe(checkPluginContract, () => {
         (f) => f.detail === "not reported by claude plugin list --json",
       ),
     ).toBe(false);
+  });
+
+  it("a strict-deref spawn failure surfaces the spawn error, not an upgrade hint (injected runClaude)", async () => {
+    const result = await checkPluginContract({
+      tmpRoot,
+      claudeOnPath: () => true,
+      runClaude: async (args) =>
+        args.includes("--strict")
+          ? {
+              stdout: "",
+              exitCode: -1,
+              timedOut: false,
+              spawnError: "EAGAIN: spawn claude EAGAIN",
+            }
+          : { stdout: "[]", exitCode: 0, timedOut: false },
+    });
+    const strict = result.failures.filter(
+      (f) => f.phase === "validate-strict-deref",
+    );
+    expect(strict).toHaveLength(moduleIds().length);
+    expect(
+      strict.every(
+        (f) =>
+          f.detail.includes("EAGAIN") &&
+          !f.detail.includes("could not parse") &&
+          !f.detail.includes("upgrade Claude Code"),
+      ),
+    ).toBe(true);
   });
 
   it("a dereferenceRoot failure produces a materialize-phase entry and drops that root from the strict pass, without poisoning any other root (injected dereference)", async () => {
