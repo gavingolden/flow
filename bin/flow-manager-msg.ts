@@ -69,8 +69,12 @@ export function run(argv: string[], deps: MsgCliDeps = {}): number {
     out(`${JSON.stringify(covered(slug, coverDeps(slug, options)))}\n`);
     return 0;
   }
-  if (env.FLOW_MANAGER === "1") {
+  if (env.FLOW_MANAGER === "1" || env.FLOW_MANAGER_REPO) {
     return usage("check does not run in an orchestrator window");
+  }
+  const ambient = resolveSlugFromEnv(env);
+  if (f.slug && ambient && f.slug !== ambient) {
+    return usage(`--slug ${f.slug} is not this pipeline (${ambient})`);
   }
   if (!slug) return usage("no slug given and no FLOW_SLUG in the environment");
   if (!f.from || !f.id || !f.stamp) {

@@ -361,6 +361,32 @@ describe("flow-manager-msg", () => {
     expect(err.join("")).toContain("orchestrator window");
   });
 
+  it.each([
+    ["FLOW_MANAGER_REPO", { FLOW_MANAGER_REPO: "flow" }, "orchestrator window"],
+    ["another pipeline's slug", { FLOW_SLUG: "other" }, "is not this pipeline"],
+  ])("check exits 2 and consumes nothing under %s", (_n, env, said) => {
+    e.addPipeline("feat");
+    const err: string[] = [];
+    const out: string[] = [];
+    const code = run(
+      [
+        "check",
+        "--from",
+        "manager-x",
+        "--id",
+        "d-1",
+        "--stamp",
+        "s",
+        "--slug",
+        "feat",
+      ],
+      { env, out: (s) => void out.push(s), err: (s) => void err.push(s) },
+    );
+    expect(code).toBe(2);
+    expect(out).toEqual([]);
+    expect(err.join("")).toContain(said);
+  });
+
   it("check exits 2 with no slug, and prints JSON and exits 0 for a refusal", () => {
     const out: string[] = [];
     const base = ["check", "--from", "manager-x", "--id", "d", "--stamp", "s"];

@@ -6,6 +6,7 @@ import { prepareDecision } from "./exec-review-plan";
 import { makeEnv, planWith, type Env } from "./exec-review-test-deps";
 import { appendManagerLog, readManagerLog } from "./manager-log";
 import { parseMessageHead, REVIEW_REQUEST_POINT } from "./manager-message";
+import { addRecord, openEscalation } from "./manager-standing-write";
 import { readThread } from "./manager-thread";
 
 let e: Env;
@@ -97,6 +98,28 @@ describe("owner prompts at a second call", () => {
     const packet = packetOf(plan().decisionId);
     expect(packet).toContain("AFTER-THE-LAST-CALL");
     expect(packet).not.toContain("BEFORE-THE-LAST-CALL");
+  });
+});
+
+describe("the standing records in the packet", () => {
+  it("carries a standing record and leaves an escalation's text out", () => {
+    ownerPrompt("o1", "2026-10-26T00:10:00.000Z", "STANDING-TEXT");
+    const added = addRecord(
+      e.repoHome,
+      { kind: "standing", label: "keep it small", ownerPromptId: "o1" },
+      new Date("2026-10-26T00:11:00.000Z"),
+    );
+    expect("error" in added).toBe(false);
+    openEscalation(
+      e.repoHome,
+      { decisionId: "d-x", slug: "feat", text: "ESCALATION-ONLY-TEXT" },
+      new Date("2026-10-26T00:12:00.000Z"),
+    );
+
+    const packet = packetOf(plan().decisionId);
+
+    expect(packet).toContain("STANDING-TEXT");
+    expect(packet).not.toContain("ESCALATION-ONLY-TEXT");
   });
 });
 

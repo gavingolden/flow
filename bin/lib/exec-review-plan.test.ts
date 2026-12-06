@@ -570,6 +570,20 @@ describe("a repeat decide after Finish prepared a message", () => {
     expect(plan().state).toBe("started");
   });
 
+  it("keeps the decision when the pipeline replied between the message and its send", () => {
+    const id = judged();
+    reply("2026-10-26T02:00:00.000Z");
+    logLine({
+      kind: "manager-send",
+      pauseKey: "plan-approval",
+      decisionId: id,
+      ts: "2026-10-26T03:00:00.000Z",
+    });
+
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+    expect(e.spawns).toHaveLength(1);
+  });
+
   it("judges again when the owner typed after the packet was built", () => {
     judged();
     ownerPrompt("o9", "2026-10-26T04:00:00.000Z", "one more thing");

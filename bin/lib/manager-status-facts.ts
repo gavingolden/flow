@@ -17,7 +17,7 @@ import { readManagerLog, type ManagerLogEntry } from "./manager-log";
 import { readOwnerWords } from "./manager-owner-words";
 import { limitEscalations } from "./manager-escalations";
 import { readStandingRecords } from "./manager-standing";
-import { dailySpendUsd } from "./manager-spend";
+import { dailySpendFrom } from "./manager-spend";
 import type { ReadConfigFile } from "./modules-config";
 import { FINISHED_PHASE_SET, type PipelineState } from "./state";
 
@@ -115,7 +115,7 @@ export function statusFacts(
       atExchangeLimit: atExchangeLimit.sort(),
       commitments: commitmentCount({ log, ownerPrompts }),
       commitmentCap: cfg.maxCommitments,
-      spentUsd: dailySpendUsd(now, home),
+      spentUsd: dailySpendFrom(log, now),
       budgetUsd: cfg.dailyBudgetUsd,
     },
     reversals: reversedApprovals(log, states),

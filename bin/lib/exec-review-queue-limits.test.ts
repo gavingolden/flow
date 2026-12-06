@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readDecisionMeta } from "./decision-store";
 import { reapStale } from "./exec-review-finish";
+import { startJudge } from "./exec-review-judge";
 import { makeEnv, type Env } from "./exec-review-test-deps";
 import { appendManagerLog } from "./manager-log";
 import { readStandingRecords } from "./manager-standing";
@@ -84,6 +85,60 @@ describe("a judgment queued when the commitment limit is reached", () => {
     expect(fs.readFileSync(path.join(e.repoHome, "log.jsonl"), "utf8")).toBe(
       before,
     );
+  });
+});
+
+describe("the claim itself", () => {
+  it("blocks at the commitment limit with no spawn", () => {
+    launch("other");
+    e.seed({ id: "plan-q" });
+
+    const r = startJudge(
+      e.repoHome,
+      "plan-q",
+      e.deps({ readConfig: config({ maxCommitments: 1 }) }),
+    );
+
+    expect(r).toEqual({ kind: "blocked", blockedBy: "commitment-limit" });
+    expect(e.spawns).toHaveLength(0);
+    expect(state("plan-q")).toBe("queued");
+  });
+
+  it("blocks at the exchange limit with no spawn", () => {
+    exchange();
+    e.seed({ id: "plan-q" });
+
+    const r = startJudge(
+      e.repoHome,
+      "plan-q",
+      e.deps({ readConfig: config({ maxExchangesPerPause: 1 }) }),
+    );
+
+    expect(r).toEqual({ kind: "blocked", blockedBy: "exchange-limit" });
+    expect(e.spawns).toHaveLength(0);
+    expect(state("plan-q")).toBe("queued");
+  });
+});
+
+describe("a judgment held by the commitment limit on a day whose budget is spent", () => {
+  it("stays queued rather than being refused as budget-reached", () => {
+    launch("other");
+    appendManagerLog(
+      {
+        ts: "2026-10-26T00:20:00.000Z",
+        kind: "decision",
+        repo: e.repoName,
+        slug: "other",
+        decision: { decisionId: "d-spent", costUsd: 50 } as never,
+      },
+      { home: e.repoHome },
+    );
+    e.seed({ id: "plan-q" });
+
+    pass({ maxCommitments: 1, dailyBudgetUsd: 1 });
+
+    expect(state("plan-q")).toBe("queued");
+    expect(e.spawns).toHaveLength(0);
   });
 });
 
