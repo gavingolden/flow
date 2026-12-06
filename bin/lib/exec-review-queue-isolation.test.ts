@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readDecisionMeta } from "./decision-store";
+import { readDecisionMeta, updateDecisionMeta } from "./decision-store";
 import { PASS_FAILURE_LIMIT, startQueued } from "./exec-review-finish";
 import { taskPaths } from "./exec-review-overlap";
 import { prepareDecision } from "./exec-review-plan";
@@ -109,5 +109,20 @@ describe("a queue pass with one decision failing", () => {
     startQueued(e.repoHome, deps);
 
     expect(state("plan-bad")).toBe("queued");
+  });
+
+  it("counts a neighbour's failed pass once when an escalation runs a nested pass", () => {
+    e.addPipeline("one", {}, planWith(["src/one.ts"]));
+    e.addPipeline("two", {}, planWith(["src/two.ts"]));
+    e.seed({ id: "plan-one", slug: "one" });
+    e.seed({ id: "plan-two", slug: "two" });
+    updateDecisionMeta(e.repoHome, "plan-one", {
+      passFailures: PASS_FAILURE_LIMIT - 1,
+    });
+
+    startQueued(e.repoHome, failing(["plan-one", "plan-two"]));
+
+    expect(state("plan-one")).toBe("finished");
+    expect(readDecisionMeta(e.repoHome, "plan-two")?.passFailures).toBe(1);
   });
 });

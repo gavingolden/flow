@@ -32,7 +32,11 @@ export type { FinishResult };
 export const PASS_FAILURE_LIMIT = 3;
 
 /** Starts, earliest first, every queued decision the start rule now allows. One decision's error is written to stderr and leaves it queued for the next pass; it never ends the pass for the others. */
-export function startQueued(home: string, deps: ExecReviewDeps): string[] {
+export function startQueued(
+  home: string,
+  deps: ExecReviewDeps,
+  counted: Set<string> = new Set(),
+): string[] {
   const started: string[] = [];
   for (const queued of listDecisions(home).filter(
     (d) => d.state === "queued",
@@ -46,7 +50,10 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
       process.stderr.write(
         `exec-review: could not start decision ${queued.id}: ${message}\n`,
       );
-      countFailedPass(home, queued.id, message, deps);
+      if (!counted.has(queued.id)) {
+        counted.add(queued.id);
+        countFailedPass(home, queued.id, message, deps, counted);
+      }
     }
   }
   return started;
@@ -86,6 +93,7 @@ function countFailedPass(
   id: string,
   message: string,
   deps: ExecReviewDeps,
+  counted: Set<string>,
 ): void {
   try {
     const failures = (readDecisionMeta(home, id)?.passFailures ?? 0) + 1;
@@ -93,9 +101,14 @@ function countFailedPass(
       updateDecisionMeta(home, id, { passFailures: failures });
       return;
     }
-    escalated(home, id, deps, `the judgment could not be started: ${message}`, [
-      "queued",
-    ]);
+    escalated(
+      home,
+      id,
+      deps,
+      `the judgment could not be started: ${message}`,
+      ["queued"],
+      counted,
+    );
   } catch {
     // the next pass counts again
   }
@@ -115,9 +128,10 @@ function escalated(
   deps: ExecReviewDeps,
   note: string,
   from: DecisionState[],
+  counted?: Set<string>,
 ): PrepareResult {
   const ended = noVerdict(home, id, deps, note, from);
-  if (ended) startQueued(home, deps);
+  if (ended) startQueued(home, deps, counted);
   const meta = readDecisionMeta(home, id);
   return {
     state: ended ? "escalated" : "existing",
