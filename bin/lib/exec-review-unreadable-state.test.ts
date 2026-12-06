@@ -20,7 +20,11 @@ const refusals = () =>
   readManagerLog({ repo: e.repoName }, e.repoHome).filter(
     (l) => l.decision?.action === "refused",
   );
-const tear = () => fs.writeFileSync(stateFile(), '{"slug":"feat","phase":"pla');
+const tear = (ageMs = 30_000) => {
+  fs.writeFileSync(stateFile(), '{"slug":"feat","phase":"pla');
+  const t = new Date(e.deps().now().getTime() - ageMs);
+  fs.utimesSync(stateFile(), t, t);
+};
 
 describe("a pipeline state file caught mid-write", () => {
   it("leaves the queued decision alone: no refusal, no escalation, no start", () => {

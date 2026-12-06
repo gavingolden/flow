@@ -129,6 +129,19 @@ describe("a queued decision whose Prepare died before its snapshot", () => {
     expect(e.spawns).toHaveLength(0);
   });
 
+  it("is refused once its preparing process has seemed alive past the ceiling, and the one behind it starts", () => {
+    orphan({ createdAt: "2026-10-26T00:30:00.000Z", preparePid: 4242 });
+    e.alive.add(4242);
+    e.seed({
+      id: "plan-later",
+      slug: "other",
+      taskPaths: taskPaths(shared),
+      createdAt: "2026-10-26T01:02:01.000Z",
+    });
+    expect(startQueued(e.repoHome, e.deps())).toEqual(["plan-later"]);
+    expect(state("plan-orphan")).toBe("refused");
+  });
+
   it("is left alone, and still blocks, while younger than the grace when no process was recorded", () => {
     orphan({ createdAt: "2026-10-26T01:02:00.000Z" });
     e.seed({

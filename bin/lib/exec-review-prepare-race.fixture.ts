@@ -49,20 +49,18 @@ if (mode === "prepare") {
   const home = repoManagerHome(target, managerHome);
   const deadline = Date.now() + 10_000;
   const skew = Number(extra);
+  const waiting = () =>
+    fs.existsSync(decisionsRoot(home)) &&
+    listDecisions(home).some((d) => d.snapshotAt === undefined);
   // Run the pass while a decision is waiting on its snapshot.
-  while (
-    Date.now() < deadline &&
-    !(
-      fs.existsSync(decisionsRoot(home)) &&
-      listDecisions(home).some((d) => d.snapshotAt === undefined)
-    )
-  ) {
+  while (Date.now() < deadline && !waiting()) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
   }
+  const sawWindow = waiting();
   const reaped = reapStale(home, {
     ...deps,
     now: () => new Date(Date.now() + skew),
   });
   const states = listDecisions(home).map((d) => [d.id, d.state]);
-  process.stdout.write(`${JSON.stringify({ reaped, states })}\n`);
+  process.stdout.write(`${JSON.stringify({ sawWindow, reaped, states })}\n`);
 }

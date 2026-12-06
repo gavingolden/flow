@@ -58,7 +58,7 @@ describe("a queue pass with one decision failing", () => {
     expect(stderrText()).toContain("plan-landed");
   });
 
-  it("ends a decision whose start fails three passes running, with the error as its reason, and starts its neighbour", () => {
+  it("ends a decision whose start fails three passes in a row, with the error as its reason, and starts its neighbour", () => {
     const files = taskPaths(planWith(["src/shared.ts"]));
     e.addPipeline("bad", {}, planWith(["src/shared.ts"]));
     e.addPipeline("next", {}, planWith(["src/shared.ts"]));
@@ -81,5 +81,33 @@ describe("a queue pass with one decision failing", () => {
       ),
     ).toContain("disk trouble for plan-bad");
     expect(state("plan-next")).toBe("running");
+  });
+
+  it("does not end a decision whose failed passes are broken up by a clean one", () => {
+    const files = taskPaths(planWith(["src/shared.ts"]));
+    e.addPipeline("bad", {}, planWith(["src/shared.ts"]));
+    e.addPipeline("busy", {}, planWith(["src/shared.ts"]));
+    e.seed({ id: "plan-bad", slug: "bad", taskPaths: files });
+    const deps = failing(["plan-bad"]);
+    const clean = e.deps();
+
+    startQueued(e.repoHome, deps);
+    startQueued(e.repoHome, deps);
+    expect(readDecisionMeta(e.repoHome, "plan-bad")?.passFailures).toBe(2);
+    e.seed({
+      id: "plan-busy",
+      slug: "busy",
+      state: "running",
+      taskPaths: files,
+    });
+    startQueued(e.repoHome, clean);
+    expect(readDecisionMeta(e.repoHome, "plan-bad")?.passFailures).toBe(0);
+    fs.rmSync(path.join(e.repoHome, "decisions", "plan-busy"), {
+      recursive: true,
+    });
+    startQueued(e.repoHome, deps);
+    startQueued(e.repoHome, deps);
+
+    expect(state("plan-bad")).toBe("queued");
   });
 });

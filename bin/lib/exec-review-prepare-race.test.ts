@@ -58,6 +58,7 @@ describe("a real preparation against a real queue pass", () => {
         ];
 
         expect(["started", "queued"]).toContain(prepared.state);
+        expect(passed.sawWindow).toBe(true);
         expect(passed.reaped).toEqual([]);
         expect(
           readDecisionMeta(e.repoHome, prepared.decisionId)?.state,

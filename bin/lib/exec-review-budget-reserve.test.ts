@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prepareDecision } from "./exec-review-plan";
+import { startQueued } from "./exec-review-finish";
 import { startJudge } from "./exec-review-judge";
 import { makeEnv, planWith, type Env } from "./exec-review-test-deps";
 import { appendManagerLog } from "./manager-log";
@@ -84,6 +85,22 @@ describe("the daily limit counts the call that is starting", () => {
     );
 
     expect(r).toMatchObject({ state: "queued", blockedBy: "budget" });
+  });
+
+  it("refuses a queued decision once its running neighbour lands and today's spend leaves no room", () => {
+    e.seed({ id: "plan-q" });
+    spent(2.5);
+
+    startQueued(e.repoHome, e.deps({ readConfig: limit(5) }));
+
+    expect(
+      JSON.parse(
+        fs.readFileSync(
+          path.join(e.repoHome, "decisions", "plan-q", "meta.json"),
+          "utf8",
+        ),
+      ).state,
+    ).toBe("refused");
   });
 });
 

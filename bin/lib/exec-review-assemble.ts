@@ -31,7 +31,7 @@ import { buildExtracts, PACKET_MOVE_OUT_CHARS } from "./exec-review-extracts";
 import { buildDecisionPacket } from "./exec-review-decision-packet";
 import { loadReviewPrompt } from "./exec-review-packet";
 import type { ExecReviewDeps } from "./exec-review-shared";
-import { withFileLockSync } from "./lock";
+import { promote } from "./exec-review-promote";
 import { readManagerLog } from "./manager-log";
 import { readOwnerWords } from "./manager-owner-words";
 import { activeRecords, readStandingRecords } from "./manager-standing";
@@ -79,46 +79,7 @@ function lastDecisionAt(home: string, meta: DecisionMeta): string | null {
   );
 }
 
-const PROMOTE_LOCK = { timeoutMs: 5000, pollMs: 25 };
 let builds = 0;
-
-/** Moves one finished build into place under the start lock, which also guards the claim; false (nothing moved) when the decision has already started. */
-function promote(
-  home: string,
-  id: string,
-  staging: string,
-  moved: string[],
-  prep: PacketPrep,
-): boolean {
-  return withFileLockSync(
-    path.join(home, "start.lock"),
-    () => {
-      const cur = readDecisionMeta(home, id);
-      if (cur === null || !["queued", "watched"].includes(cur.state)) {
-        return false;
-      }
-      for (const name of moved) {
-        const final = movedPath(home, id, name);
-        fs.mkdirSync(path.dirname(final), { recursive: true });
-        fs.renameSync(path.join(staging, `${name}.md`), final);
-      }
-      fs.renameSync(path.join(staging, DECISION_FILES.packet), prep.packetPath);
-      const next = {
-        settle: [],
-        finalExchange: false,
-        oneWay: { words: [], paths: [] },
-        ...cur.prep,
-        ...prep,
-      };
-      return (
-        transitionDecision(home, id, ["queued", "watched"], {
-          prep: next,
-        }) !== null
-      );
-    },
-    PROMOTE_LOCK,
-  );
-}
 
 type Built =
   | { ok: true; prep: PacketPrep }

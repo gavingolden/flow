@@ -15,7 +15,11 @@ import {
 } from "./decision-store";
 import { writePacket } from "./exec-review-assemble";
 import { budgetReached } from "./exec-review-gates";
-import { dropIfInterrupted, dropIfPauseChanged } from "./exec-review-recheck";
+import {
+  dropIfInterrupted,
+  dropIfPauseChanged,
+  dropIfSpendExhausted,
+} from "./exec-review-recheck";
 import { canStart, startJudge } from "./exec-review-queue";
 import { conclude, noVerdict, reapOnly } from "./exec-review-reap";
 import type { ExecReviewDeps } from "./exec-review-shared";
@@ -24,7 +28,7 @@ import { repoManagerHome } from "./manager-home";
 
 export type { FinishResult };
 
-/** A queued decision whose start fails in this many queue passes is ended with the error as its reason. */
+/** A queued decision whose start fails in this many queue passes in a row is ended with the error as its reason. */
 export const PASS_FAILURE_LIMIT = 3;
 
 /** Starts, earliest first, every queued decision the start rule now allows. One decision's error is written to stderr and leaves it queued for the next pass; it never ends the pass for the others. */
@@ -34,16 +38,9 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
     (d) => d.state === "queued",
   )) {
     try {
-      const meta = readDecisionMeta(home, queued.id);
-      if (meta === null || meta.state !== "queued") continue;
-      if (dropIfInterrupted(home, meta, deps)) continue;
-      if (meta.snapshotAt === undefined) continue;
-      if (dropIfPauseChanged(home, meta, deps)) continue;
-      if (!canStart(meta, listDecisions(home), deps.pidAlive).ok) continue;
-      if (budgetReached(home, deps, meta.id)) continue;
-      if (startPrepared(home, meta.id, deps).state === "started") {
-        started.push(meta.id);
-      }
+      const startedId = passOne(home, queued.id, deps);
+      if (startedId) started.push(startedId);
+      clearFailedPasses(home, queued.id);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       process.stderr.write(
@@ -53,6 +50,34 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
     }
   }
   return started;
+}
+
+/** One decision's queue pass: the id when it started, else null (dropped, blocked or skipped). */
+function passOne(
+  home: string,
+  id: string,
+  deps: ExecReviewDeps,
+): string | null {
+  const meta = readDecisionMeta(home, id);
+  if (meta === null || meta.state !== "queued") return null;
+  if (dropIfInterrupted(home, meta, deps)) return null;
+  if (meta.snapshotAt === undefined) return null;
+  if (dropIfPauseChanged(home, meta, deps)) return null;
+  if (dropIfSpendExhausted(home, meta, deps)) return null;
+  if (!canStart(meta, listDecisions(home), deps.pidAlive).ok) return null;
+  if (budgetReached(home, deps, meta.id)) return null;
+  return startPrepared(home, meta.id, deps).state === "started" ? id : null;
+}
+
+/** A pass that did not throw breaks the run of failures, so only consecutive failed passes escalate. Best effort. */
+function clearFailedPasses(home: string, id: string): void {
+  try {
+    if (readDecisionMeta(home, id)?.passFailures) {
+      updateDecisionMeta(home, id, { passFailures: 0 });
+    }
+  } catch {
+    // the next clean pass clears it
+  }
 }
 
 /** Best effort, never throws: counts the failed pass, and ends the decision at the limit so a start that always fails stops holding its neighbours. */

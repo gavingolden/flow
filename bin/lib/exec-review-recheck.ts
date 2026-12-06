@@ -12,9 +12,11 @@ import {
   type DecisionMeta,
 } from "./decision-store";
 import { judgedDigest } from "./exec-review-docs";
+import { budgetReached } from "./exec-review-gates";
 import { refuse } from "./exec-review-refuse";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
+import { alertBudgetOnce } from "./manager-spend";
 import { readState, statePath, type PipelineState } from "./state";
 
 /** The snapshot is a few local file copies; a queued decision with no recorded Prepare process and no snapshot after this long lost its Prepare. A state file that does not parse and was written within it may be a write in progress. */
@@ -143,5 +145,22 @@ export function dropIfInterrupted(
     "prepare-interrupted",
     deps,
     (cur) => cur.snapshotAt === undefined,
+  );
+}
+
+/** True when the queued decision was refused because today's actual spend leaves no room for one more call: the decide-time rule, applied again once the calls that held it back have landed. A decision held only by other judgments' reservations keeps waiting. */
+export function dropIfSpendExhausted(
+  home: string,
+  meta: DecisionMeta,
+  deps: ExecReviewDeps,
+): boolean {
+  if (!budgetReached(home, deps)) return false;
+  alertBudgetOnce(deps.now(), deps.notify, home, deps.readConfig, meta.repo);
+  return refuseQueued(
+    home,
+    meta,
+    readState(meta.slug, deps.stateDir),
+    "budget-reached",
+    deps,
   );
 }

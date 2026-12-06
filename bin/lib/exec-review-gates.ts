@@ -20,7 +20,11 @@ import {
 } from "./manager-limits";
 import { readManagerLog } from "./manager-log";
 import { names, readOwnerWords } from "./manager-owner-words";
-import { alertBudgetOnce, dailySpendUsd } from "./manager-spend";
+import {
+  alertBudgetOnce,
+  dailySpendFrom,
+  dailySpendUsd,
+} from "./manager-spend";
 import { phaseEnteredAt, type PipelineState } from "./state";
 
 const DAY_MS = 86_400_000;
@@ -78,10 +82,13 @@ export function budgetReached(
   forId?: string,
 ): boolean {
   const cfg = readManagerConfig(deps.readConfig);
-  const spend = dailySpendUsd(deps.now(), home);
   if (forId === undefined) {
-    return spend + reservedSpendUsd(1) > cfg.dailyBudgetUsd;
+    return (
+      dailySpendUsd(deps.now(), home) + reservedSpendUsd(1) > cfg.dailyBudgetUsd
+    );
   }
+  const entries = readManagerLog({}, home);
+  const spend = dailySpendFrom(entries, deps.now());
   const all = listDecisions(home);
   const me = all.find((d) => d.id === forId);
   const calls = all.filter((d) => {
@@ -95,8 +102,8 @@ export function budgetReached(
   const logged = new Set(
     landed.length === 0
       ? []
-      : readManagerLog({ repo: landed[0].repo }, home)
-          .filter((l) => l.kind === "decision")
+      : entries
+          .filter((l) => l.kind === "decision" && l.repo === landed[0].repo)
           .map((l) => l.decision?.decisionId),
   );
   const unlogged = landed

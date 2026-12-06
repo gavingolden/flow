@@ -74,38 +74,39 @@ const START_LOCK = { timeoutMs: 5000, pollMs: 25 };
 
 type Claim = { kind: "claimed"; meta: DecisionMeta; worktree: string };
 
+/** Runs `fn` holding the one start lock per repo home that `claim` and a packet promotion share. */
+export function withStartLock<T>(home: string, fn: () => T): T {
+  return withFileLockSync(path.join(home, "start.lock"), fn, START_LOCK);
+}
+
 /** The start rule, the daily budget and the claim, as one step under one lock per repo home. */
 function claim(
   home: string,
   id: string,
   deps: ExecReviewDeps,
 ): Claim | Exclude<StartResult, { kind: "started" }> {
-  return withFileLockSync(
-    path.join(home, "start.lock"),
-    () => {
-      const meta = readDecisionMeta(home, id);
-      if (meta === null || meta.state !== "queued") return { kind: "lost" };
-      const read = readPipelineState(meta.slug, deps);
-      if (read.kind === "unreadable") {
-        return { kind: "blocked", blockedBy: "state-unreadable" };
-      }
-      const worktree = read.kind === "ok" ? read.state.worktree : undefined;
-      if (!worktree) return { kind: "spawn-failed" };
-      const start = canStart(meta, listDecisions(home), deps.pidAlive);
-      if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
-      if (budgetReached(home, deps, id)) {
-        return { kind: "blocked", blockedBy: "budget" };
-      }
-      const claimed = transitionDecision(home, id, ["queued"], {
-        state: "running",
-        startedAt: deps.now().toISOString(),
-      });
-      return claimed === null
-        ? { kind: "lost" }
-        : { kind: "claimed", meta, worktree };
-    },
-    START_LOCK,
-  );
+  return withStartLock(home, () => {
+    const meta = readDecisionMeta(home, id);
+    if (meta === null || meta.state !== "queued") return { kind: "lost" };
+    const read = readPipelineState(meta.slug, deps);
+    if (read.kind === "unreadable") {
+      return { kind: "blocked", blockedBy: "state-unreadable" };
+    }
+    const worktree = read.kind === "ok" ? read.state.worktree : undefined;
+    if (!worktree) return { kind: "spawn-failed" };
+    const start = canStart(meta, listDecisions(home), deps.pidAlive);
+    if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
+    if (budgetReached(home, deps, id)) {
+      return { kind: "blocked", blockedBy: "budget" };
+    }
+    const claimed = transitionDecision(home, id, ["queued"], {
+      state: "running",
+      startedAt: deps.now().toISOString(),
+    });
+    return claimed === null
+      ? { kind: "lost" }
+      : { kind: "claimed", meta, worktree };
+  });
 }
 
 /** Claims queued -> running under the start lock, then spawns the registered detached judge outside it. */

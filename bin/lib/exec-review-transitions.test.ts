@@ -240,7 +240,7 @@ describe("finishing once", () => {
 describe("the daily budget and the queue", () => {
   const cfg = { manager: { dailyBudgetUsd: 10 } };
 
-  it("holds a queued decision back when the day's spend has reached the budget", () => {
+  it("refuses a queued decision, with no call, when the day's spend has reached the budget", () => {
     appendManagerLog(
       {
         ts: "2026-10-26T01:00:00.000Z",
@@ -255,7 +255,7 @@ describe("the daily budget and the queue", () => {
     expect(startQueued(e.repoHome, e.deps({ readConfig: () => cfg }))).toEqual(
       [],
     );
-    expect(state("plan-q")).toBe("queued");
+    expect(state("plan-q")).toBe("refused");
     expect(e.spawns).toHaveLength(0);
   });
 
