@@ -13518,3 +13518,55 @@ describe("approval NEXT ACTION docs track approvalNextAction", () => {
     expect(step03).toMatch(/lead this slot with\s+`approve, then clear`/);
   });
 });
+
+describe("no caller of a removed manager command is left", () => {
+  const ROOT = path.resolve(HERE, "..");
+  const REMOVED = [
+    "RULING <",
+    "flow-exec-review status",
+    "flow-exec-review ruling",
+    "flow-manager-note",
+  ];
+  // Left for f3-retire-rulings: the ruling store, the ctl verbs that read it,
+  // and the window's belt-and-braces deny rule.
+  const ALLOWED = new Set([
+    "bin/lib/manager-rulings.ts",
+    "bin/flow-manager-ctl.ts",
+    "bin/lib/manager-settings.ts",
+  ]);
+  const walked: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules") walk(full);
+      } else if (
+        /\.(md|ts)$/.test(entry.name) &&
+        !entry.name.endsWith(".test.ts")
+      ) {
+        walked.push(path.relative(ROOT, full));
+      }
+    }
+  };
+  for (const dir of ["skills", "references", "docs", "bin"]) {
+    walk(path.join(ROOT, dir));
+  }
+
+  it("walks the skills, references, docs and bin trees", () => {
+    expect(walked).toContain("skills/pipeline/flow-manage/SKILL.md");
+    expect(walked).toContain("bin/flow-exec-review.ts");
+    expect(walked).toContain("docs/configuration.md");
+  });
+
+  it("names none of the removed commands outside the allow-list", () => {
+    const hits = walked
+      .filter((rel) => !ALLOWED.has(rel))
+      .flatMap((rel) => {
+        const text = fs.readFileSync(path.join(ROOT, rel), "utf8");
+        return REMOVED.filter((s) => text.includes(s)).map(
+          (s) => `${rel}: ${s}`,
+        );
+      });
+    expect(hits).toEqual([]);
+  });
+});
