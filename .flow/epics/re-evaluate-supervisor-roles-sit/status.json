@@ -11,7 +11,8 @@
       "pr": 1113
     },
     "f2b-orchestrator-window": {
-      "status": "not-started"
+      "status": "merged",
+      "pr": 1129
     },
     "f3-retire-rulings": {
       "status": "not-started"
