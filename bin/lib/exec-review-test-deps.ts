@@ -120,7 +120,7 @@ export function makeEnv(): Env {
     calls: [],
     spawns: [],
     events: [],
-    alive: new Set(),
+    alive: new Set([process.pid]),
     reply: { env: { ran: true, total_cost_usd: 0.3 }, result: undefined },
     spawn: { result: { pid: 4242 } },
     put: (p, c) => {

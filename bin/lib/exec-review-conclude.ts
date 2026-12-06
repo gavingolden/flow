@@ -25,9 +25,9 @@ import {
 import { screenedDocsUnchanged } from "./exec-review-recheck";
 import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult } from "./exec-review-types";
-import { appendManagerLog } from "./manager-log";
+import { claimManagerLogKey } from "./manager-log";
 import { prepareMessage, type MessageKind } from "./manager-message";
-import { appendThread } from "./manager-thread";
+import { appendThread, readThread } from "./manager-thread";
 import { readState } from "./state";
 
 type Core = Omit<FinishResult, "decisionId" | "started" | "already">;
@@ -85,12 +85,18 @@ export function writeOutcome(
     });
     result.messagePath = path.join(dir, DECISION_FILES.message);
     deps.writeFile(result.messagePath, m.text);
-    appendThread(home, meta.slug, meta.pauseKey, {
-      ts,
-      from: "manager",
-      decisionId: id,
-      text: m.text,
-    });
+    if (
+      !readThread(home, meta.slug, meta.pauseKey).some(
+        (t) => t.decisionId === id,
+      )
+    ) {
+      appendThread(home, meta.slug, meta.pauseKey, {
+        ts,
+        from: "manager",
+        decisionId: id,
+        text: m.text,
+      });
+    }
     result.messageKind = m.kind;
     result.messageSha256 = m.sha256;
     message = { kind: m.kind, sha256: m.sha256 };
@@ -108,25 +114,29 @@ export function writeOutcome(
     effort,
     message,
   });
-  appendManagerLog(
+  const logged = claimManagerLogKey(
+    meta.slug,
     {
       ts,
       kind: "decision",
       repo: meta.repo,
       slug: meta.slug,
       ...(state?.epic ? { epic: state.epic.slug } : {}),
+      key: `decision:${id}`,
       decision: payload,
     },
     { home },
   );
-  deps.recordEvent("exec.review", {
-    kind: meta.kind,
-    action: i.action,
-    packet_chars: meta.prep?.packetChars ?? 0,
-    cost_usd: judge?.costUsd ?? 0,
-    ms: judge?.ms ?? 0,
-    verdict_returned: payload.verdictReturned,
-  });
+  if (logged) {
+    deps.recordEvent("exec.review", {
+      kind: meta.kind,
+      action: i.action,
+      packet_chars: meta.prep?.packetChars ?? 0,
+      cost_usd: judge?.costUsd ?? 0,
+      ms: judge?.ms ?? 0,
+      verdict_returned: payload.verdictReturned,
+    });
+  }
   updateDecisionMeta(home, id, { state: "finished", result });
   return { decisionId: id, ...result, already: false };
 }

@@ -7,6 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { decisionOrder, listDecisions, type PauseKey } from "./decision-store";
+import { readJudgeRecord } from "./exec-review-outcome";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
 import { readManagerConfig } from "./manager-config";
@@ -62,11 +63,14 @@ export function firstSight(
 }
 
 /**
- * True when today's spend plus the reservation reaches the daily budget. With
- * no `forId` (a decision that does not exist yet) every running and queued
- * judgment is reserved. For an existing decision only the other running ones
- * and the queued ones ahead of it in line are, so the one first in line can
- * always start when there is room for one call.
+ * True when today's spend plus the reservation would pass the daily budget.
+ * With no `forId` (the decide-time gate, for a decision that does not exist
+ * yet) the reservation is the one arriving call: a judgment that fits today's
+ * actual spend is created and waits queued behind the running ones. For an
+ * existing decision it is its own call, the other running ones, the queued ones
+ * ahead of it in line, and each landed one whose log line is not written yet
+ * (at its recorded cost when it has one), so the one first in line can always
+ * start when there is room for one call.
  */
 export function budgetReached(
   home: string,
@@ -74,21 +78,36 @@ export function budgetReached(
   forId?: string,
 ): boolean {
   const cfg = readManagerConfig(deps.readConfig);
+  const spend = dailySpendUsd(deps.now(), home);
+  if (forId === undefined) {
+    return spend + reservedSpendUsd(1) > cfg.dailyBudgetUsd;
+  }
   const all = listDecisions(home);
-  const me = forId === undefined ? undefined : all.find((d) => d.id === forId);
-  const reserved = all.filter((d) => {
-    if (forId === undefined)
-      return d.state === "running" || d.state === "queued";
+  const me = all.find((d) => d.id === forId);
+  const calls = all.filter((d) => {
     if (d.id === forId) return false;
     if (d.state === "running") return true;
     return (
       d.state === "queued" && (me === undefined || decisionOrder(d, me) < 0)
     );
   }).length;
-  return (
-    dailySpendUsd(deps.now(), home) + reservedSpendUsd(reserved) >=
-    cfg.dailyBudgetUsd
+  const landed = all.filter((d) => d.state === "landed");
+  const logged = new Set(
+    landed.length === 0
+      ? []
+      : readManagerLog({ repo: landed[0].repo }, home)
+          .filter((l) => l.kind === "decision")
+          .map((l) => l.decision?.decisionId),
   );
+  const unlogged = landed
+    .filter((d) => !logged.has(d.id))
+    .reduce(
+      (sum, d) =>
+        sum +
+        (readJudgeRecord(home, d.id, deps)?.costUsd ?? reservedSpendUsd(1)),
+      0,
+    );
+  return spend + reservedSpendUsd(1 + calls) + unlogged > cfg.dailyBudgetUsd;
 }
 
 export function gateRefusal(a: {

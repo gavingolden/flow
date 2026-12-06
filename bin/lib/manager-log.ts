@@ -29,6 +29,7 @@ export type ManagerLogKind =
   | "exec-skip"
   | "exec-owner-reply"
   | "decision"
+  | "decision-cost"
   | "rollup"
   | "budget-alert"
   | "manager-send"

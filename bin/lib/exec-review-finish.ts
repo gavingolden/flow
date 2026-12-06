@@ -24,24 +24,56 @@ import { repoManagerHome } from "./manager-home";
 
 export type { FinishResult };
 
-/** Starts, earliest first, every queued decision the start rule now allows. */
+/** A queued decision whose start fails in this many queue passes is ended with the error as its reason. */
+export const PASS_FAILURE_LIMIT = 3;
+
+/** Starts, earliest first, every queued decision the start rule now allows. One decision's error is written to stderr and leaves it queued for the next pass; it never ends the pass for the others. */
 export function startQueued(home: string, deps: ExecReviewDeps): string[] {
   const started: string[] = [];
   for (const queued of listDecisions(home).filter(
     (d) => d.state === "queued",
   )) {
-    const meta = readDecisionMeta(home, queued.id);
-    if (meta === null || meta.state !== "queued") continue;
-    if (dropIfInterrupted(home, meta, deps)) continue;
-    if (meta.snapshotAt === undefined) continue;
-    if (dropIfPauseChanged(home, meta, deps)) continue;
-    if (!canStart(meta, listDecisions(home)).ok) continue;
-    if (budgetReached(home, deps, meta.id)) continue;
-    if (startPrepared(home, meta.id, deps).state === "started") {
-      started.push(meta.id);
+    try {
+      const meta = readDecisionMeta(home, queued.id);
+      if (meta === null || meta.state !== "queued") continue;
+      if (dropIfInterrupted(home, meta, deps)) continue;
+      if (meta.snapshotAt === undefined) continue;
+      if (dropIfPauseChanged(home, meta, deps)) continue;
+      if (!canStart(meta, listDecisions(home), deps.pidAlive).ok) continue;
+      if (budgetReached(home, deps, meta.id)) continue;
+      if (startPrepared(home, meta.id, deps).state === "started") {
+        started.push(meta.id);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      process.stderr.write(
+        `exec-review: could not start decision ${queued.id}: ${message}\n`,
+      );
+      countFailedPass(home, queued.id, message, deps);
     }
   }
   return started;
+}
+
+/** Best effort, never throws: counts the failed pass, and ends the decision at the limit so a start that always fails stops holding its neighbours. */
+function countFailedPass(
+  home: string,
+  id: string,
+  message: string,
+  deps: ExecReviewDeps,
+): void {
+  try {
+    const failures = (readDecisionMeta(home, id)?.passFailures ?? 0) + 1;
+    if (failures < PASS_FAILURE_LIMIT) {
+      updateDecisionMeta(home, id, { passFailures: failures });
+      return;
+    }
+    escalated(home, id, deps, `the judgment could not be started: ${message}`, [
+      "queued",
+    ]);
+  } catch {
+    // the next pass counts again
+  }
 }
 
 /** Concludes each landed decision nobody is finishing, and each running one whose process is gone (or, with no recorded process, past its time limit), as one with no verdict; then runs the queue pass whether or not it reaped anything. */
@@ -81,16 +113,13 @@ export function startPrepared(
   const base = { decisionId: id, repo: meta.repo };
   if (meta.state !== "queued") return { state: "existing", ...base };
   const built = writePacket(home, meta, deps);
-  if (!built.ok) return escalated(home, id, deps, built.reason, ["queued"]);
-  updateDecisionMeta(home, id, {
-    prep: {
-      settle: [],
-      finalExchange: false,
-      oneWay: { words: [], paths: [] },
-      ...meta.prep,
-      ...built.prep,
-    },
-  });
+  if (!built.ok) {
+    if (built.lost) return { state: "existing", ...base };
+    if (built.retry) {
+      return { state: "queued", ...base, blockedBy: "state-unreadable" };
+    }
+    return escalated(home, id, deps, built.reason, ["queued"]);
+  }
   const s = startJudge(home, id, deps);
   if (s.kind === "lost") return { state: "existing", ...base };
   if (s.kind === "blocked") {
