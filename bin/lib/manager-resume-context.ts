@@ -18,7 +18,7 @@ const HEADINGS: Array<[StandingRecord["kind"], string]> = [
 ];
 
 const INTRO =
-  "Your orchestrator state from before the clear, exactly as the owner gave it:";
+  "Your orchestrator state from before the clear (labels are yours, escalations the judge's):";
 
 function block(r: StandingRecord): string {
   const tag = r.kind === "escalation" && r.pr !== undefined ? ` #${r.pr}` : "";

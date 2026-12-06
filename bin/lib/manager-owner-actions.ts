@@ -13,7 +13,11 @@ import {
 } from "./manager-owner-words";
 import type { OpenEscalation } from "./manager-owner-words";
 import { splitEscalations } from "./manager-escalations";
-import { appendManagerLog, readManagerLog } from "./manager-log";
+import {
+  appendManagerLog,
+  claimManagerLogKey,
+  readManagerLog,
+} from "./manager-log";
 import {
   prepareNote,
   prepareOwnerMessage,
@@ -229,7 +233,33 @@ export function reverseDecision(
   }
   const illegal = stateLegal(state, a.kind);
   if (illegal) return illegal;
-  appendManagerLog(
+  const logged = readManagerLog({ slug }, home);
+  if (
+    !logged.some(
+      (e) =>
+        e.kind === "manager-send" &&
+        e.decisionId === a.decisionId &&
+        e.by === "manager",
+    )
+  ) {
+    return fail(
+      "decision-not-sent",
+      `decision ${a.decisionId} was never sent by the orchestrator, so there is nothing to reverse`,
+    );
+  }
+  const earlier = logged.find(
+    (e) =>
+      e.kind === "decision" &&
+      e.decision?.by === "owner" &&
+      e.decision.origin === "reverse" &&
+      e.decision.ownerPromptId === line.id &&
+      e.decision.action === a.kind,
+  );
+  if (earlier?.decision) {
+    return { ok: true, decisionId: earlier.decision.decisionId, slug };
+  }
+  claimManagerLogKey(
+    slug,
     {
       ts: deps.now.toISOString(),
       kind: "decision-reversed",
@@ -237,6 +267,7 @@ export function reverseDecision(
       slug,
       decisionId: a.decisionId,
       reason: `the owner reversed it with a ${a.kind}`,
+      key: `reverse:${a.decisionId}`,
     },
     { home },
   );

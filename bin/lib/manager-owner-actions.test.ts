@@ -275,6 +275,19 @@ describe("reverseDecision", () => {
       evidenceKey: "",
     };
     createDecision(home, meta);
+    appendManagerLog(
+      {
+        ts: ENTERED,
+        kind: "manager-send",
+        repo: "flow",
+        slug: "alpha",
+        decisionId: "d-approve",
+        messageKind: "approve",
+        by: "manager",
+        pauseKey: "plan-approval",
+      },
+      { home },
+    );
   }
 
   it("should refuse without an owner line naming the pipeline", () => {
@@ -313,6 +326,30 @@ describe("reverseDecision", () => {
       log().find((x) => x.decision?.decisionId === r.decisionId)?.decision
         ?.origin,
     ).toBe("reverse");
+  });
+
+  it("should log one reversal and return the same message when the same line reverses again", () => {
+    approved();
+    typed("w1", "redirect alpha: use the small plan");
+    const args = { decisionId: "d-approve", kind: "redirect" as const };
+    const first = reverseDecision(home, args, deps());
+    const second = reverseDecision(home, args, deps());
+    expect(first).toEqual(second);
+    expect(log().filter((x) => x.kind === "decision-reversed")).toHaveLength(1);
+  });
+
+  it("should refuse a decision the orchestrator never sent", () => {
+    approved();
+    fs.writeFileSync(path.join(home, "log.jsonl"), "");
+    typed("w1", "redirect alpha: use the small plan");
+    expect(
+      reverseDecision(
+        home,
+        { decisionId: "d-approve", kind: "redirect" },
+        deps(),
+      ),
+    ).toMatchObject({ ok: false, reason: "decision-not-sent" });
+    expect(log().some((x) => x.kind === "decision-reversed")).toBe(false);
   });
 
   it("should refuse an unknown decision", () => {

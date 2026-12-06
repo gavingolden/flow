@@ -23,6 +23,8 @@ Match the event's pipeline phase (from its brief), then act.
 | `new-candidate`                                                                            | A name only: ask the owner whether to add it to the scope                                                                                                                                                              |
 | `idle` (only under `flow manage --stop-when-idle`)                                         | Run `flow manage --stop`; say what finished                                                                                                                                                                            |
 
+At `approval-pending-clarification` an `approve` is not legal (only `plan-pending-review` takes one): the guard refuses it as `kind-not-legal`, so expect a `redirect` or `answer` there and do not retry an approve.
+
 ## Send what is prepared
 
 The judge is a fresh headless call behind `flow-exec-review decide`. This

@@ -83,8 +83,7 @@ export function buildDecisionPacket(input: {
 }): BuiltPacket {
   const standing = input.standing
     .map(
-      (r) =>
-        `- ${r.id} [${r.kind}] ${r.label}${r.slug ? ` (${r.slug})` : ""}: ${r.text}`,
+      (r) => `- ${r.id} [${r.kind}]${r.slug ? ` (${r.slug})` : ""}: ${r.text}`,
     )
     .join("\n");
   const thread = input.thread

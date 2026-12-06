@@ -119,6 +119,7 @@ describe("the standing records in the packet", () => {
     const packet = packetOf(plan().decisionId);
 
     expect(packet).toContain("STANDING-TEXT");
+    expect(packet).not.toContain("keep it small");
     expect(packet).not.toContain("ESCALATION-ONLY-TEXT");
   });
 });
