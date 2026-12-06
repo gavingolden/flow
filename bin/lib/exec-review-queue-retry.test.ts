@@ -27,10 +27,7 @@ describe("a queued decision with nothing running", () => {
   it("is started by the next Prepare for a different pipeline", () => {
     e.addPipeline("other", {}, planWith(["src/other.ts"]));
     e.seed({ id: "plan-orphan", evidenceKey: feat() });
-    const r = prepareDecision(
-      { slug: "other", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const r = prepareDecision({ slug: "other", kind: "plan" }, e.deps());
     expect(r.state).toBe("started");
     expect(state("plan-orphan")).toBe("running");
     expect(e.spawns).toHaveLength(2);
@@ -38,10 +35,7 @@ describe("a queued decision with nothing running", () => {
 
   it("is started, and returned as existing, by the Prepare for its own pause", () => {
     e.seed({ id: "plan-orphan", evidenceKey: feat() });
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
     expect(r).toMatchObject({ state: "existing", decisionId: "plan-orphan" });
     expect(state("plan-orphan")).toBe("running");
     expect(e.spawns).toHaveLength(1);

@@ -1,43 +1,59 @@
 /**
- * `flow manage`: the front door to the global manager. One tmux window named
- * `manager` runs a long-lived Claude session (`FLOW_MANAGER=1`, launched from
- * `~/.flow/manager`) that is woken only by `flow-manager-wait`. tmux only: the
- * window, the launch-line seed and the `@flow-kind` pane option all need it.
+ * `flow manage`: the front door to one repo's orchestrator. One tmux window
+ * named `manager-<repo>` runs a long-lived Claude session in the repo's main
+ * checkout (`FLOW_MANAGER=1 FLOW_MANAGER_REPO=<repo>`) that is woken only by
+ * `flow-manager-wait`; its state lives under `~/.flow/manager/<repo>/`. It
+ * drives by default, `--watch` starts it (or switches a running one) to
+ * watching only. A re-run changes the words or the mode and never opens a
+ * second window. tmux only: the window, the launch-line seed and the
+ * `@flow-kind` pane option all need it.
  *
- *   flow manage ["<what to cover>"] [--scope <scope>]…
+ *   flow manage ["<what to cover>"] [--repo <name>] [--watch] [--scope <scope>]…
  *               [--model <alias>] [--effort <level>] [--heartbeat <dur>]
  *               [--stop-when-idle]
- *   flow manage --stop
+ *   flow manage [--repo <name>] --stop
  */
 
 import * as fs from "node:fs";
 import { resolveManagerModelEffort } from "./epic-manager-model";
-import { dimStderr } from "./color";
 import { argsContainHelp, printVerbHelp } from "./help";
 import { resolveLauncherBackend } from "./launcher-config";
-import { readManagerConfig, validHeartbeatSec } from "./manager-config";
-import { resolveGrant } from "./manager-grants";
-import { managerFile, managerHome } from "./manager-home";
-import { ensureManagerSettings } from "./manager-settings";
-import { wakePath } from "./manager-waiter";
+import {
+  MANAGER_CHECKIN_TIMEOUT_MS,
+  awaitManagerCheckIn,
+  makeCheckInProgress,
+  managerAddDirs,
+  managerLaunchConsumed,
+  reportTrustDialog,
+} from "./manage-checkin";
+import { parseManageArgs } from "./manage-args";
+import { drivingLine, launchCommand, openIn } from "./manage-launch";
+import { rerun } from "./manage-rerun";
+import { knownRepos, mainCheckoutOf, resolveRepo } from "./manage-repo";
+import { readManagerConfig } from "./manager-config";
+import { managerFile, managerHome, repoManagerHome } from "./manager-home";
+import { MEDIAN_RUN_COST_USD } from "./manager-limits";
 import {
   managerRecordPath,
   readManagerRecord,
+  updateManagerRecord,
   writeManagerRecord,
+  type ManagerMode,
   type ManagerRecord,
 } from "./manager-record";
+import { FINISHED_PHASE_SET, listStates, type PipelineState } from "./state";
 import {
-  ALLOWED_SCOPE_KINDS,
   formatScope,
-  identityForState,
+  leavesRepo,
   originsFor,
   parseScope,
   readScope,
-  scopeOrigin,
+  scopeWidens,
   stateInScope,
   updateScope,
 } from "./manager-scope";
-import { flowClaudeHome } from "./paths";
+import { ensureManagerSettings } from "./manager-settings";
+import { wakePath } from "./manager-waiter";
 import {
   pluginBinPath,
   pluginDirArgs,
@@ -45,20 +61,6 @@ import {
   withPluginPath,
 } from "./plugin-root";
 import { sleepSync } from "./sleep";
-import {
-  detectTrustDialog,
-  tildePath,
-  trustDialogSteps,
-  type TrustDialog,
-} from "./trust-dialog";
-import {
-  EFFORT_LEVELS,
-  FINISHED_PHASE_SET,
-  listStates,
-  MODEL_ALIASES,
-  type EffortLevel,
-  type ModelAlias,
-} from "./state";
 import {
   capturePaneBySlug,
   createWindowVerified,
@@ -68,133 +70,22 @@ import {
   windowExists,
   type VerifiedLaunchResult,
 } from "./tmux";
+import { detectTrustDialog } from "./trust-dialog";
 
-export const MANAGER_WINDOW = "manager";
+const LEGACY_WINDOW = "manager";
 const SEED = "/flow-manage";
 const LAUNCH_ATTEMPTS = 3;
-export const MANAGER_CHECKIN_TIMEOUT_MS = 90_000;
-const CHECKIN_POLL_MS = 1000;
-const CHECKIN_PROGRESS_MS = 15_000;
 
-export type ManagerCheckIn =
-  | { status: "trust-prompt"; dialog: TrustDialog }
-  | { status: "checked-in" | "dead" | "timeout" };
-
-const managerAddDirs = (): string[] => [flowClaudeHome()];
-
-/** Waits for the manager's first check-in; pane text only picks the message, never the outcome of a check-in. */
-export function awaitManagerCheckIn(opts: {
-  consumed: () => boolean;
-  isAlive: () => boolean;
-  readPane: () => string;
-  sleep: (ms: number) => void;
-  timeoutMs: number;
-  onProgress?: (elapsedMs: number) => void;
-}): ManagerCheckIn {
-  for (let elapsed = 0; ; elapsed += CHECKIN_POLL_MS) {
-    if (opts.consumed()) return { status: "checked-in" };
-    if (!opts.isAlive()) return { status: "dead" };
-    const dialog = detectTrustDialog(opts.readPane(), managerAddDirs());
-    if (dialog) return { status: "trust-prompt", dialog };
-    if (elapsed >= opts.timeoutMs) return { status: "timeout" };
-    opts.onProgress?.(elapsed);
-    opts.sleep(CHECKIN_POLL_MS);
-  }
-}
-
-function reportTrustDialog(dialog: TrustDialog): void {
-  const asking =
-    dialog.kind === "folder"
-      ? "whether you trust ~/.flow/manager"
-      : `to add ${dialog.folder ? tildePath(dialog.folder) : "a folder"}`;
-  console.error(
-    `flow manage: the manager has not started — Claude Code is asking ${asking}`,
-  );
-  trustDialogSteps("manager", dialog, {
-    addedFolders: managerAddDirs(),
-  }).forEach((step, i) => console.error(`  ${i + 1}. ${step}`));
-}
-
-function makeCheckInProgress(): (elapsedMs: number) => void {
-  const tty = process.stderr.isTTY === true;
-  let lastBucket = -1;
-  return (elapsedMs) => {
-    const secs = Math.round(elapsedMs / 1000);
-    const line = `flow manage: waiting for the manager to check in (${secs}s)…`;
-    if (tty) {
-      process.stderr.write(`\r\x1b[2K${dimStderr(line)}`);
-      return;
-    }
-    const bucket = Math.floor(elapsedMs / CHECKIN_PROGRESS_MS);
-    if (bucket <= lastBucket || bucket === 0) return;
-    lastBucket = bucket;
-    process.stderr.write(`${dimStderr(line)}\n`);
-  };
-}
-
-export function parseHeartbeat(s: string): number | null {
-  const m = /^(\d+)(s|m|h)?$/.exec(s.trim());
-  if (!m) return null;
-  const n = Number(m[1]) * (m[2] === "h" ? 3600 : m[2] === "m" ? 60 : 1);
-  return validHeartbeatSec(n) ? n : null;
-}
-
-type Parsed = {
-  words?: string;
-  scopes: string[];
-  model?: ModelAlias;
-  effort?: EffortLevel;
-  heartbeatSec?: number;
-  stopWhenIdle: boolean;
-  stop: boolean;
-};
-
-function parse(args: string[]): Parsed | { error: string } {
-  const out: Parsed = { scopes: [], stopWhenIdle: false, stop: false };
-  const positional: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === "--stop") out.stop = true;
-    else if (a === "--stop-when-idle") out.stopWhenIdle = true;
-    else if (a === "--scope") {
-      const v = args[++i];
-      const s = v === undefined ? null : parseScope(v);
-      if (!s) return { error: `--scope needs ${ALLOWED_SCOPE_KINDS}` };
-      out.scopes.push(formatScope(s));
-    } else if (a === "--model") {
-      const v = args[++i];
-      if (!(MODEL_ALIASES as readonly string[]).includes(v ?? "")) {
-        return { error: `--model must be one of ${MODEL_ALIASES.join("|")}` };
-      }
-      out.model = v as ModelAlias;
-    } else if (a === "--effort") {
-      const v = args[++i];
-      if (!(EFFORT_LEVELS as readonly string[]).includes(v ?? "")) {
-        return { error: `--effort must be one of ${EFFORT_LEVELS.join("|")}` };
-      }
-      out.effort = v as EffortLevel;
-    } else if (a === "--heartbeat") {
-      const n = parseHeartbeat(args[++i] ?? "");
-      if (n === null) {
-        return {
-          error:
-            "--heartbeat needs a duration of at least 60 seconds, like 900, 15m or 1h",
-        };
-      }
-      out.heartbeatSec = n;
-    } else if (a.startsWith("--")) return { error: `unknown flag: ${a}` };
-    else positional.push(a);
-  }
-  if (positional.length > 1) {
-    return { error: "quote what to cover as one argument" };
-  }
-  if (positional[0]?.trim()) out.words = positional[0].trim();
-  return out;
+/** The tmux window of one repo's orchestrator; distinct from the epic sequencer's `manage-<epic>`. */
+export function orchestratorWindowName(repo: string): string {
+  return `manager-${repo}`;
 }
 
 export type ManageOptions = {
   env?: NodeJS.ProcessEnv;
-  home?: string;
+  root?: string;
+  cwd?: string;
+  isTTY?: boolean;
   stateDir?: string;
   now?: () => Date;
   tmuxOnPath?: () => boolean;
@@ -210,102 +101,59 @@ export type ManageOptions = {
   checkInTimeoutMs?: number;
 };
 
-/** The manager has no state file, so the skill's first `flow-manager-ctl scope show` stamping `lastSeenAt` is the proof the seed was read. */
-export function managerLaunchConsumed(
-  home: string,
-  startedAt: string,
-): boolean {
-  const seen = readManagerRecord(home)?.lastSeenAt;
-  return !!seen && Date.parse(seen) > Date.parse(startedAt);
-}
-
-function launchCommand(
-  record: ManagerRecord,
-  settingsPath: string,
-  env: NodeJS.ProcessEnv,
-): string[] {
-  const roots = scanPluginRoots();
-  const nextPath = withPluginPath(pluginBinPath(roots), env.PATH ?? "");
-  return [
-    "env",
-    "-u",
-    "FLOW_SLUG",
-    "-u",
-    "FLOW_PIPELINE",
-    "FLOW_MANAGER=1",
-    ...(env.FLOW_NOTIFY !== undefined
-      ? [`FLOW_NOTIFY=${env.FLOW_NOTIFY}`]
-      : []),
-    ...(nextPath !== undefined ? [`PATH=${nextPath}`] : []),
-    "claude",
-    "--name",
-    MANAGER_WINDOW,
-    ...managerAddDirs().flatMap((d) => ["--add-dir", d]),
-    ...pluginDirArgs(roots),
-    "--model",
-    record.model,
-    "--effort",
-    record.effort,
-    "--settings",
-    settingsPath,
-  ];
-}
-
-function printScopeAndGrants(
-  home: string,
-  stateDir: string | undefined,
-  now: Date,
-  showGrants: boolean,
-): void {
-  const file = readScope(home);
-  if (!file || file.scopes.length === 0) console.log("scope: nothing yet");
-  else {
-    console.log("scope:");
-    for (const sc of file.scopes) {
-      console.log(
-        `  ${sc} — from ${scopeOrigin(file, sc) === "flag" ? "a flag" : "your words"}`,
-      );
-    }
-  }
-  for (const f of file?.focus ?? []) console.log(`focus [${f.id}]: ${f.text}`);
-  if (!showGrants) return;
-  let anyUngranted = false;
-  for (const s of listStates(stateDir)) {
-    if (!stateInScope(s, file) || FINISHED_PHASE_SET.has(s.phase)) continue;
-    const granted = resolveGrant(identityForState(s), now, home) !== null;
-    if (!granted) anyUngranted = true;
-    console.log(`${s.slug}: ${granted ? "granted" : "not granted"}`);
-  }
-  if (anyUngranted) {
-    const cap = readManagerConfig().dailyBudgetUsd;
-    console.log(
-      "To answer from the manager window (free): flow grant <scope> --relay. " +
-        "flow grant <scope> --autonomy high also forces a cross-model plan review. " +
-        `Decision calls run in shadow at up to $3 each, inside the per-repo daily limit of $${cap}, and send nothing.`,
-    );
-  }
-}
-
 export function runManageCli(
   args: string[],
   options: ManageOptions = {},
 ): number {
   if (argsContainHelp(args)) return printVerbHelp("manage");
   const env = options.env ?? process.env;
-  const home = options.home ?? managerHome();
+  const root = options.root ?? managerHome();
   const now = (options.now ?? (() => new Date()))();
   const fail = (msg: string): number => {
     console.error(`flow manage: ${msg}`);
     return 2;
   };
-  const p = parse(args);
+  const p = parseManageArgs(args);
   if ("error" in p) return fail(p.error);
 
+  const cwd = options.cwd ?? process.cwd();
+  const known = knownRepos({ stateDir: options.stateDir, root, cwd });
+  const resolved = resolveRepo(
+    { cwd: mainCheckoutOf(cwd) ?? cwd, flag: p.repo, words: p.words },
+    known,
+  );
+  if (!resolved.ok) {
+    const names = resolved.known.map((k) => k.name).join(", ") || "none yet";
+    const why =
+      resolved.reason === "unknown"
+        ? `no repo named '${p.repo}'`
+        : resolved.reason === "ambiguous"
+          ? "your words name more than one repo"
+          : "run it inside a repo or say which one";
+    return fail(`${why} — use --repo <name>. Known repos: ${names}`);
+  }
+  const repo = resolved.repo.name;
+  const repoPath = mainCheckoutOf(resolved.repo.path) ?? resolved.repo.path;
+  let home: string;
+  try {
+    home = repoManagerHome(repo, root);
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+  const window = orchestratorWindowName(repo);
   const exists = options.windowExists ?? ((n) => windowExists(n));
+  const kill = options.killWindow ?? ((n) => killWindow(n));
+  const leftover = exists(LEGACY_WINDOW);
+
   if (p.stop) {
+    if (leftover) {
+      console.log(`closing the old global window '${LEGACY_WINDOW}'`);
+      kill(LEGACY_WINDOW);
+    }
+    const name = readManagerRecord(home)?.window ?? window;
     fs.rmSync(managerRecordPath(home), { force: true });
-    (options.killWindow ?? ((n) => killWindow(n)))(MANAGER_WINDOW);
-    console.log("manager stopped");
+    kill(name);
+    console.log(`orchestrator for ${repo} stopped`);
     return 0;
   }
 
@@ -315,81 +163,63 @@ export function runManageCli(
   });
   if (backend.id !== "tmux") {
     return fail(
-      "the manager needs tmux — tmux is not installed or not on PATH",
+      "the orchestrator needs tmux — tmux is not installed or not on PATH",
+    );
+  }
+  if (leftover) {
+    console.log(
+      `flow manage: an old global window '${LEGACY_WINDOW}' is still open — flow manage --stop closes it`,
     );
   }
 
-  if (exists(MANAGER_WINDOW)) {
-    const open = readManagerRecord(home);
-    if (!open || !managerLaunchConsumed(home, open.startedAt)) {
-      const dialog = detectTrustDialog(
-        (options.readPane ?? ((n) => capturePaneBySlug(n)))(MANAGER_WINDOW),
-        managerAddDirs(),
-      );
-      if (dialog) {
-        reportTrustDialog(dialog);
-        return 2;
-      }
-      return fail(
-        "the manager window is open but has not started yet — attach (flow attach manager) and answer what is on screen, or close it with flow manage --stop",
-      );
-    }
-    if (p.words) {
-      return fail("say it in the manager window: flow attach manager");
-    }
-    let did = false;
-    if (p.scopes.length > 0) {
-      updateScope(
-        (cur) => ({
-          ...(cur ?? {}),
-          version: 1,
-          scopes: p.scopes,
-          updatedAt: now.toISOString(),
-          source: "cli",
-          origins: originsFor(cur, p.scopes, p.scopes, "flag"),
-        }),
-        home,
-      );
-      console.log("scope updated");
-      did = true;
-    }
-    if (did) return 0;
+  const mode: ManagerMode = p.watch ? "watch" : "drive";
+  const states = listStates(options.stateDir);
+  const outside = p.scopes
+    .map((s) => parseScope(s)!)
+    .find((s) => leavesRepo(s, states, repo));
+  if (outside) {
     return fail(
-      "a manager is already running — attach with: flow attach manager",
+      `${formatScope(outside)} is outside ${repo}; an orchestrator covers one repo only`,
     );
   }
 
-  const fresh = p.words !== undefined || p.scopes.length > 0;
-  if (!fresh && readScope(home) === null) {
-    return fail(
-      'nothing saved to cover — say what to cover: flow manage "<words>" or flow manage --scope repo:<name>',
-    );
-  }
-  if (fresh) {
-    updateScope(
-      () => ({
-        version: 1,
-        scopes: p.scopes,
-        updatedAt: now.toISOString(),
-        source: "cli",
-        ...(p.scopes.length > 0
-          ? { origins: originsFor(null, p.scopes, p.scopes, "flag") }
-          : {}),
-        ...(p.words
-          ? {
-              focus: [
-                {
-                  id: "launch-1",
-                  text: p.words,
-                  at: now.toISOString(),
-                  from: "launch" as const,
-                },
-              ],
-              pendingResolve: true,
-            }
-          : {}),
-      }),
+  if (exists(window)) {
+    return rerun({
+      p,
       home,
+      repo,
+      repoPath,
+      window,
+      mode,
+      now,
+      states,
+      options,
+      env,
+    });
+  }
+
+  const current = readScope(home)?.scopes ?? [];
+  const scopes =
+    p.scopes.length > 0
+      ? p.scopes
+      : current.length > 0
+        ? current
+        : [`repo:${repo}`];
+  updateScope(
+    (cur) => ({
+      version: 1,
+      scopes,
+      updatedAt: now.toISOString(),
+      source: "cli",
+      origins: originsFor(cur, scopes, scopes, "flag"),
+    }),
+    home,
+  );
+  console.log(`scope: ${scopes.join(", ")}`);
+  if (mode === "drive") console.log(drivingLine(openIn(scopes, states)));
+  if (env.FLOW_NOTIFY !== "1") {
+    console.log(
+      "daily reminders are off — set FLOW_NOTIFY=1 in your shell to turn them on",
     );
   }
 
@@ -399,10 +229,11 @@ export function runManageCli(
   });
   const record: ManagerRecord = {
     version: 2,
-    repo: "",
-    repoPath: "",
-    window: MANAGER_WINDOW,
-    mode: "drive",
+    repo,
+    repoPath,
+    window,
+    mode,
+    ...(p.words ? { words: p.words } : {}),
     startedAt: now.toISOString(),
     model: me.model,
     effort: me.effort,
@@ -415,24 +246,12 @@ export function runManageCli(
   fs.rmSync(wakePath(home), { force: true });
   writeManagerRecord(record, home);
 
-  printScopeAndGrants(
-    home,
-    options.stateDir,
-    now,
-    !readScope(home)?.pendingResolve,
-  );
-  if (env.FLOW_NOTIFY !== "1") {
-    console.log(
-      "daily reminders are off — set FLOW_NOTIFY=1 in your shell to turn them on",
-    );
-  }
-
   const command =
     options.command ?? launchCommand(record, ensureManagerSettings(home), env);
   const launch =
     options.launch ??
-    ((cmd: string[], cwd: string) =>
-      createWindowVerified(MANAGER_WINDOW, cwd, cmd, SEED, {
+    ((cmd: string[], dir: string) =>
+      createWindowVerified(window, dir, cmd, SEED, {
         consumed: () => managerLaunchConsumed(home, record.startedAt),
         consumeAttempts: 1,
       }));
@@ -441,7 +260,7 @@ export function runManageCli(
     if (attempt > 0 && options.retrySleepMs !== 0) {
       sleepSync(options.retrySleepMs ?? 1000 * 2 ** (attempt - 1));
     }
-    result = launch(command, home);
+    result = launch(command, repoPath);
     if (result.status !== "failed") break;
   }
   if (result.status === "failed") {
@@ -452,43 +271,41 @@ export function runManageCli(
     if (result.stderr) console.error(`  ${result.stderr}`);
     return 2;
   }
-  (options.setPaneKind ?? ((n, k) => setPaneKind(n, k)))(
-    MANAGER_WINDOW,
-    "manager",
-  );
+  (options.setPaneKind ?? ((n, k) => setPaneKind(n, k)))(window, "manager");
   const checkInMs = options.checkInTimeoutMs ?? MANAGER_CHECKIN_TIMEOUT_MS;
   const checkIn = awaitManagerCheckIn({
     consumed: () => managerLaunchConsumed(home, record.startedAt),
-    isAlive: () => (options.isAlive ?? ((n) => isPaneAlive(n)))(MANAGER_WINDOW),
-    readPane: () =>
-      (options.readPane ?? ((n) => capturePaneBySlug(n)))(MANAGER_WINDOW),
+    isAlive: () => (options.isAlive ?? ((n) => isPaneAlive(n)))(window),
+    readPane: () => (options.readPane ?? ((n) => capturePaneBySlug(n)))(window),
     sleep: options.sleep ?? sleepSync,
     timeoutMs: checkInMs,
     onProgress: makeCheckInProgress(),
   });
   if (process.stderr.isTTY === true) process.stderr.write("\r\x1b[2K");
   if (checkIn.status === "checked-in") {
-    console.log("manager started — attach with: flow attach manager");
+    console.log(
+      `orchestrator for ${repo} started (${mode}) — attach with: flow attach ${window}`,
+    );
     return 0;
   }
   if (checkIn.status === "trust-prompt") {
-    reportTrustDialog(checkIn.dialog);
+    reportTrustDialog(checkIn.dialog, repoPath, window);
     return 2;
   }
   if (checkIn.status === "timeout") {
     console.error(
-      `flow manage: the manager window opened but has not checked in after ${Math.round(checkInMs / 1000)}s — it may still be starting`,
+      `flow manage: the orchestrator window opened but has not checked in after ${Math.round(checkInMs / 1000)}s — it may still be starting`,
     );
     console.error("  1. run flow manage again to check");
     console.error(
-      "  2. if /flow-manage sits in the input box: flow attach manager, then press Enter",
+      `  2. if /flow-manage sits in the input box: flow attach ${window}, then press Enter`,
     );
     console.error("  3. to give up: flow manage --stop");
     return 2;
   }
   fs.rmSync(managerRecordPath(home), { force: true });
-  (options.killWindow ?? ((n) => killWindow(n)))(MANAGER_WINDOW);
+  kill(window);
   return fail(
-    "claude exited before the manager checked in — nothing is lost, your scope is saved; run flow manage again to retry",
+    "claude exited before the orchestrator checked in — nothing is lost, your scope is saved; run flow manage again to retry",
   );
 }

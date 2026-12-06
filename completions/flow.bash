@@ -273,13 +273,13 @@ _flow() {
                     COMPREPLY=( $(compgen -W "low medium high xhigh max" -- "$cur") )
                     return
                     ;;
-                --scope|--heartbeat)
+                --scope|--heartbeat|--repo)
                     return
                     ;;
             esac
             if [[ "$cur" == -* ]]; then
                 # shellcheck disable=SC2207
-                COMPREPLY=( $(compgen -W "--scope --model --effort --heartbeat --stop-when-idle --stop" -- "$cur") )
+                COMPREPLY=( $(compgen -W "--repo --watch --scope --model --effort --heartbeat --stop-when-idle --stop" -- "$cur") )
             fi
             ;;
         config)

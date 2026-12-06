@@ -3,9 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { run } from "./flow-exec-review";
-import { upsertGrant } from "./lib/manager-grants";
-import { writeRuling } from "./lib/manager-rulings";
-import { updateScope } from "./lib/manager-scope";
+import { writeManagerRecord } from "./lib/manager-record";
 import { appendManagerLog } from "./lib/manager-log";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
 import {
@@ -30,6 +28,18 @@ function w(p: string, c: string) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, c);
 }
+
+const WATCH_RECORD = {
+  version: 2 as const,
+  repo: "myrepo",
+  repoPath: "/r/myrepo",
+  window: "manager-myrepo",
+  mode: "watch" as const,
+  startedAt: "2026-10-26T00:00:00.000Z",
+  model: "opus" as const,
+  effort: "high" as const,
+  heartbeatSec: 900,
+};
 
 const deps = (): Partial<ExecReviewDeps> => ({
   ...defaultExecDeps(),
@@ -93,15 +103,16 @@ describe("usage", () => {
   it("exits 2 for no subcommand, an unknown one, or missing flags", () => {
     expect(call([]).code).toBe(2);
     expect(call(["bogus"]).code).toBe(2);
-    expect(call(["status"]).code).toBe(2);
     expect(call(["order", "--epic", "e1"]).code).toBe(2);
     expect(call(["charter"]).code).toBe(2);
     expect(call(["stamp-check", "--slug", "a"]).code).toBe(2);
-    expect(call(["status", "--slug", "a", "--wat", "x"]).code).toBe(2);
+    expect(call(["order", "--epic", "e1", "--wat", "x"]).code).toBe(2);
   });
 
-  it("exits 2 with the usage line for the removed review and outcome subcommands", () => {
+  it("exits 2 with the usage line for the removed review, outcome, ruling and status subcommands", () => {
     for (const args of [
+      ["ruling", "--slug", "feat", "--id", "r-1"],
+      ["status", "--slug", "solo"],
       ["review", "--kind", "plan", "--slug", "solo"],
       ["review", "--kind", "wave", "--epic", "e1"],
       ["outcome", "--slug", "a", "--decision", "d", "--reply", "accept"],
@@ -114,66 +125,10 @@ describe("usage", () => {
   });
 
   it("exits 2 for a valued flag given no value instead of silently dropping it", () => {
-    expect(call(["status", "--slug", "a", "--epic"]).code).toBe(2);
-    expect(call(["status", "--slug", "--epic", "e1"]).code).toBe(2);
+    expect(call(["order", "--epic"]).code).toBe(2);
+    expect(call(["order", "--epic", "--frontier", "a"]).code).toBe(2);
     expect(call(["charter", "--add", "x", "--decision"]).code).toBe(2);
     expect(errors.join("\n")).toContain("--decision requires a value");
-  });
-});
-
-describe("status", () => {
-  it("reports each scope reason and a granted feature", () => {
-    seedFeature("solo");
-    seedFeature("feat", { slug: "e1", featureId: "f1" });
-    seedFeature("other", { slug: "e2", featureId: "f1" });
-    expect(call(["status", "--slug", "ghost"]).json).toEqual({
-      granted: false,
-      reason: "state-missing",
-    });
-    expect(call(["status", "--slug", "solo"]).json).toEqual({
-      granted: false,
-      reason: "no-grant",
-    });
-    expect(call(["status", "--slug", "feat"]).json).toEqual({
-      granted: false,
-      reason: "no-grant",
-    });
-    upsertGrant(
-      {
-        scope: "epic:e1",
-        classes: ["plan"],
-        grantedAt: "t",
-        grantedBy: "owner-cli",
-      },
-      managerHome,
-    );
-    expect(call(["status", "--slug", "other", "--epic", "e1"]).json).toEqual({
-      granted: false,
-      reason: "other-epic",
-    });
-    expect(call(["status", "--slug", "feat", "--epic", "e1"]).json).toEqual({
-      granted: true,
-      scope: "epic:e1",
-      classes: ["plan"],
-      epic: "e1",
-      featureId: "f1",
-    });
-  });
-
-  it("reports a loose pipeline under a pipeline grant with its scope and no epic", () => {
-    seedFeature("solo");
-    upsertGrant(
-      {
-        scope: "pipeline:solo",
-        classes: ["plan"],
-        grantedAt: "t",
-        grantedBy: "owner-cli",
-      },
-      managerHome,
-    );
-    const r = call(["status", "--slug", "solo"]).json;
-    expect(r).toMatchObject({ granted: true, scope: "pipeline:solo" });
-    expect(r.epic).toBeUndefined();
   });
 });
 
@@ -435,115 +390,6 @@ describe("stamp-check", () => {
   });
 });
 
-describe("ruling", () => {
-  const T0 = "2026-10-26T01:00:00.000Z";
-  const savedSlug = process.env.FLOW_SLUG;
-  beforeEach(() => {
-    delete process.env.FLOW_SLUG;
-  });
-  afterEach(() => {
-    if (savedSlug === undefined) delete process.env.FLOW_SLUG;
-    else process.env.FLOW_SLUG = savedSlug;
-  });
-  function seedPaused() {
-    w(path.join(root, "feat", ".flow-tmp", "plan.md"), "# Task breakdown\n");
-    writeState(
-      {
-        slug: "feat",
-        phase: "plan-pending-review",
-        repo: root,
-        worktree: path.join(root, "feat"),
-        updatedAt: T0,
-        phaseLog: [{ phase: "plan-pending-review", at: T0 }],
-      },
-      stateDir,
-    );
-    upsertGrant(
-      {
-        scope: "pipeline:feat",
-        classes: ["plan"],
-        grantedAt: "t",
-        grantedBy: "owner-cli",
-      },
-      managerHome,
-    );
-    updateScope(
-      () => ({
-        version: 1,
-        scopes: ["pipeline:feat"],
-        updatedAt: T0,
-        source: "cli",
-      }),
-      managerHome,
-    );
-    appendManagerLog(
-      {
-        ts: "2026-10-26T02:00:00.000Z",
-        kind: "exec-decision",
-        repo: "r",
-        slug: "feat",
-        exec: { decisionId: "plan-1", reviewKind: "plan", action: "approve" },
-      },
-      { home: managerHome },
-    );
-  }
-
-  it("exits 2 without --slug and --id", () => {
-    expect(call(["ruling", "--slug", "feat"]).code).toBe(2);
-    expect(call(["ruling", "--id", "r-1"]).code).toBe(2);
-  });
-
-  it("prints one ok:false JSON line and exits 0 for an unknown ruling", () => {
-    expect(call(["ruling", "--slug", "feat", "--id", "r-nope"])).toEqual({
-      code: 0,
-      json: { ok: false, reason: "not-found" },
-    });
-  });
-
-  it("refuses another pipeline's slug without consuming its ruling", () => {
-    seedPaused();
-    const r = writeRuling(
-      {
-        slug: "feat",
-        reply: "approve",
-        reason: "r",
-        source: "manager",
-        decisionId: "plan-1",
-      },
-      { home: managerHome, stateDir, now: deps().now },
-    );
-    if (!r.ok) throw new Error(r.reason);
-    const args = ["ruling", "--slug", "feat", "--id", r.ruling.id];
-    process.env.FLOW_SLUG = "other";
-    expect(call(args).json).toEqual({ ok: false, reason: "wrong-slug" });
-    process.env.FLOW_SLUG = "feat";
-    expect(call(args).json).toMatchObject({ ok: true });
-  });
-
-  it("accepts a written ruling once, then reports it consumed", () => {
-    seedPaused();
-    const r = writeRuling(
-      {
-        slug: "feat",
-        reply: "approve",
-        reason: "r",
-        source: "manager",
-        decisionId: "plan-1",
-      },
-      { home: managerHome, stateDir, now: deps().now },
-    );
-    if (!r.ok) throw new Error(r.reason);
-    const args = ["ruling", "--slug", "feat", "--id", r.ruling.id];
-    expect(call(args).json).toEqual({
-      ok: true,
-      reply: "approve",
-      source: "manager",
-      decisionId: "plan-1",
-    });
-    expect(call(args).json).toEqual({ ok: false, reason: "consumed" });
-  });
-});
-
 describe("decide, judge and finish", () => {
   let env: Env;
   beforeEach(() => {
@@ -580,10 +426,16 @@ describe("decide, judge and finish", () => {
     ).toMatchObject({ state: "refused", failed: "kind-mismatch" });
 
     env.addPipeline("feat", { updatedAt: "2026-10-26T00:05:00.000Z" });
-    expect(decide("--watch")).toMatchObject({
+    writeManagerRecord({ ...WATCH_RECORD, repo: env.repoName }, env.repoHome);
+    expect(decide()).toMatchObject({
       code: 0,
       json: { state: "watched" },
     });
+  });
+
+  it("no longer takes --watch: the mode comes from the repo's orchestrator record", () => {
+    expect(decide("--watch").code).toBe(2);
+    expect(errors.join("\n")).toContain("unknown flag: --watch");
   });
 
   it("prints queued with the blocker for a decision behind a running one", () => {

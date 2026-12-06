@@ -253,7 +253,7 @@ describe("GRANT_DENY_RULES", () => {
       "rg flow-exec-review bin",
       "flow-exec-review order x",
       "bun bin/flow-exec-review.ts order x",
-      "flow-exec-review status",
+      "flow-exec-review stamp-check x",
     ]) {
       expect(denied(c), c).toBe(false);
     }

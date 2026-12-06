@@ -26,10 +26,7 @@ const judgeFile = (id: string) =>
   path.join(e.repoHome, "decisions", id, "judge.json");
 
 function running() {
-  const r = prepareDecision(
-    { slug: "feat", kind: "plan", watch: false },
-    e.deps(),
-  );
+  const r = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
   expect(r.state).toBe("started");
   return r.decisionId;
 }
@@ -77,10 +74,7 @@ describe("the reaper", () => {
     e.addPipeline("other", {}, shared);
     const a = running();
     e.alive.add(4242);
-    const b = prepareDecision(
-      { slug: "other", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const b = prepareDecision({ slug: "other", kind: "plan" }, e.deps());
     expect(b.state).toBe("queued");
     e.spawns.length = 0;
     fs.writeFileSync(

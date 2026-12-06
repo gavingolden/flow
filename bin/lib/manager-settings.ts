@@ -16,6 +16,8 @@ import {
   GRANT_DENY_RULES,
   PLAYWRIGHT_INSTALL_DENY_RULES,
   SECRET_FILE_DENY_RULES,
+  commandDenyRules,
+  execReviewDenyRules,
 } from "./secret-deny-rules";
 
 /** Sample commands the window runs on every wake; each must match an allow rule and no deny rule. */
@@ -55,11 +57,19 @@ export const MANAGER_HELPER_DENY_RULES: readonly string[] = [
   "flow-manager-msg",
 ].map((h) => `Bash(*${h}*)`);
 
-/** A pipeline session denies the whole `flow-manager-ctl` helper; the window is the one session that runs it. */
-const RULING_WRITER_DENY = /flow-manager-ctl/;
+/**
+ * The deny rules a pipeline session carries that the window does not: it runs
+ * `flow-manager-ctl` itself and may start a decision with `flow-exec-review
+ * decide`. Listed by exact rule text, so a later rule that merely mentions
+ * either command stays denied for the window.
+ */
+const WINDOW_RUNS: ReadonlySet<string> = new Set([
+  ...commandDenyRules("flow-manager-ctl"),
+  ...execReviewDenyRules("decide"),
+]);
 
-/** The window may start a shadow judgment; `judge` and `finish` stay denied. */
-const DECIDE_DENY = /flow-exec-review(?:\.ts)? decide/;
+export const GRANT_DENY_RULES_FOR_WINDOW: readonly string[] =
+  GRANT_DENY_RULES.filter((r) => !WINDOW_RUNS.has(r));
 
 function hookScript(helper: string): string {
   const installed = installedHelperPath(helper);
@@ -93,9 +103,7 @@ export function ensureManagerSettings(home: string): string {
     permissions: {
       deny: [
         ...SECRET_FILE_DENY_RULES,
-        ...GRANT_DENY_RULES.filter(
-          (r) => !RULING_WRITER_DENY.test(r) && !DECIDE_DENY.test(r),
-        ),
+        ...GRANT_DENY_RULES_FOR_WINDOW,
         ...PLAYWRIGHT_INSTALL_DENY_RULES,
         "Bash(*flow-exec-review ruling*)",
         ...MANAGER_MERGE_DENY_RULES,

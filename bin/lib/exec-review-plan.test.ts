@@ -6,6 +6,7 @@ import { evidenceKey, prepareDecision } from "./exec-review-plan";
 import { finishDecision } from "./exec-review-finish";
 import { makeEnv, planWith, type Env } from "./exec-review-test-deps";
 import { appendManagerLog, readManagerLog } from "./manager-log";
+import { writeManagerRecord } from "./manager-record";
 
 let e: Env;
 beforeEach(() => {
@@ -13,8 +14,23 @@ beforeEach(() => {
 });
 afterEach(() => e.cleanup());
 
-const plan = (kind: "plan" | "interview" = "plan", watch = false) =>
-  prepareDecision({ slug: "feat", kind, watch }, e.deps());
+const plan = (kind: "plan" | "interview" = "plan") =>
+  prepareDecision({ slug: "feat", kind }, e.deps());
+const setMode = (mode: "watch" | "drive") =>
+  writeManagerRecord(
+    {
+      version: 2,
+      repo: e.repoName,
+      repoPath: "/r/myrepo",
+      window: `manager-${e.repoName}`,
+      mode,
+      startedAt: "2026-10-26T00:00:00.000Z",
+      model: "opus",
+      effort: "high",
+      heartbeatSec: 900,
+    },
+    e.repoHome,
+  );
 const lines = () => readManagerLog({ repo: e.repoName }, e.repoHome);
 const decisionLines = () => lines().filter((l) => l.kind === "decision");
 const folder = (id: string) => path.join(e.repoHome, "decisions", id);
@@ -172,7 +188,7 @@ describe("refusals before any spend", () => {
 
     // Act
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps(c.deps?.()),
     );
 
@@ -292,7 +308,7 @@ describe("limits", () => {
     logLine({ kind: "launch", slug: "a" });
     logLine({ kind: "launch", slug: "b" });
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps({ readConfig: () => ({ manager: { maxCommitments: 2 } }) }),
     );
     expect(r).toMatchObject({ state: "refused", failed: "commitment-limit" });
@@ -307,7 +323,7 @@ describe("limits", () => {
     });
     e.seed({ id: "plan-run-1", slug: "other", state: "running" });
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 10 } }) }),
     );
     expect(r).toMatchObject({ state: "refused", failed: "budget-reached" });
@@ -316,8 +332,17 @@ describe("limits", () => {
 });
 
 describe("watch", () => {
-  it("writes a packet, logs its size and starts nothing", () => {
-    const r = plan("plan", true);
+  it("starts the judge in drive mode and with no orchestrator record", () => {
+    expect(plan()).toMatchObject({ state: "started" });
+    e.cleanup();
+    e = makeEnv();
+    setMode("drive");
+    expect(plan()).toMatchObject({ state: "started" });
+  });
+
+  it("writes a packet, logs its size and starts nothing when the record says watch", () => {
+    setMode("watch");
+    const r = plan("plan");
     expect(r).toMatchObject({ state: "watched" });
     expect(exists(r.decisionId, "packet.md")).toBe(true);
     expect(e.spawns).toHaveLength(0);

@@ -171,6 +171,16 @@ describe("HELP_TEXT", () => {
     expect(HELP_TEXT.epic).toContain("--external");
   });
 
+  it("HELP_TEXT.manage describes one orchestrator per repo, drive by default, and no notices flags", () => {
+    expect(HELP_TEXT.manage).toContain("manager-<repo>");
+    expect(HELP_TEXT.manage).toContain("--repo <name>");
+    expect(HELP_TEXT.manage).toContain("--watch");
+    expect(HELP_TEXT.manage).toContain("drives by default");
+    expect(HELP_TEXT.manage).not.toContain("--notices");
+    expect(HELP_TOP).toContain("flow manage");
+    expect(HELP_TOP).toContain("--watch");
+  });
+
   it("HELP_TEXT.epic documents flow epic manage with its flags and the stop contract", () => {
     expect(HELP_TEXT.epic).toContain(MANAGE_USAGE);
     expect(HELP_TOP).toContain("done|manage");

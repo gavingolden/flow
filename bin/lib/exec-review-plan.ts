@@ -32,6 +32,7 @@ import type { PrepareResult } from "./exec-review-types";
 import type { DecisionLogPayload } from "./manager-log";
 import { repoManagerHome } from "./manager-home";
 import { readOwnerWords } from "./manager-owner-words";
+import { readManagerRecord } from "./manager-record";
 import { repoNameForPath } from "./manager-scope";
 import { readThread } from "./manager-thread";
 import { planOneWayPaths } from "./one-way-paths";
@@ -57,7 +58,7 @@ const FITS: Record<"plan" | "interview", PauseKey[]> = {
 };
 
 export function prepareDecision(
-  input: { slug: string; kind: "plan" | "interview"; watch: boolean },
+  input: { slug: string; kind: "plan" | "interview" },
   deps: ExecReviewDeps,
 ): PrepareResult {
   const id = makeDecisionId(input.kind, deps);
@@ -79,6 +80,7 @@ export function prepareDecision(
     return refuse(ctx, "repo-name", deps);
   }
   ctx.home = home;
+  const watch = readManagerRecord(home)?.mode === "watch";
   reapStale(home, deps);
   const pauseKey = pauseKeyForPhase(state.phase);
   if (pauseKey === null) return refuse(ctx, "not-paused", deps);
@@ -102,7 +104,7 @@ export function prepareDecision(
     (d) =>
       d.evidenceKey === key &&
       d.state !== "refused" &&
-      !(d.state === "watched" && !input.watch),
+      !(d.state === "watched" && !watch),
   );
   if (
     existing?.state === "queued" &&
@@ -174,7 +176,7 @@ export function prepareDecision(
     kind: input.kind,
     pauseKey,
     stamp: ctx.stamp,
-    state: input.watch ? "watched" : "queued",
+    state: watch ? "watched" : "queued",
     createdAt: deps.now().toISOString(),
     taskPaths: ctx.taskPaths,
     evidenceKey: key,
@@ -185,7 +187,7 @@ export function prepareDecision(
   snapshot(home, id, state, deps);
   updateDecisionMeta(home, id, { snapshotAt: deps.now().toISOString() });
 
-  if (input.watch) return watchOnly(home, meta, ctx, deps);
+  if (watch) return watchOnly(home, meta, ctx, deps);
   const start = canStart(meta, listDecisions(home));
   if (!start.ok) {
     return {

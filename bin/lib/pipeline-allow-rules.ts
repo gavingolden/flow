@@ -121,8 +121,6 @@ export const FLOW_ROUTINE_ALLOW_RULES: readonly string[] =
 export const FLOW_EXEC_REVIEW_ALLOW_RULES: readonly string[] = [
   "Bash(flow-exec-review order *)",
   "Bash(flow-exec-review stamp-check *)",
-  "Bash(flow-exec-review ruling *)",
-  "Bash(flow-exec-review status *)",
 ];
 
 /**

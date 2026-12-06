@@ -10,6 +10,9 @@ import type { ManagerLogEntry } from "./manager-log";
 import { names, type OwnerWords } from "./manager-owner-words";
 import { phaseEnteredAt, type PipelineState } from "./state";
 
+/** Median dollars one pipeline run costs; the first-start line multiplies it by the run ceiling. */
+export const MEDIAN_RUN_COST_USD = 46.42;
+
 export const QUESTION_FIRST_WORDS: readonly string[] = [
   "what",
   "why",

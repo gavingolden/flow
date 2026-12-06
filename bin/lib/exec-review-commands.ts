@@ -69,16 +69,14 @@ export function runDecisionCommand(
   deps: ExecReviewDeps,
 ): CommandOutcome {
   if (sub === "decide") {
-    const p = flagsOf(args, ["kind", "slug"], ["watch"]);
+    const p = flagsOf(args, ["kind", "slug"]);
     if ("error" in p) return { usage: p.error };
     const { kind, slug } = p.flags;
     if (kind !== "plan" && kind !== "interview") {
       return { usage: "decide requires --kind plan|interview" };
     }
     if (!slug) return { usage: "decide requires --slug" };
-    return {
-      json: prepareDecision({ slug, kind, watch: p.bare.has("watch") }, deps),
-    };
+    return { json: prepareDecision({ slug, kind }, deps) };
   }
   const p = flagsOf(args, ["repo", "decision"]);
   if ("error" in p) return { usage: p.error };

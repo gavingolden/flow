@@ -278,6 +278,8 @@ describe("completion scripts stay in sync with VERBS", () => {
       const armEnd = script.indexOf(";;", script.indexOf("--stop", armStart));
       const arm = script.slice(armStart, armEnd);
       for (const f of [
+        "--repo",
+        "--watch",
         "--scope",
         "--model",
         "--effort",

@@ -69,8 +69,9 @@ Usage:
                                         hard-fails if that slug's window already exists)
   flow feature resume <name> [<name> ...]  resume one or more crashed pipelines (>=2 prompts to confirm; -y/--yes bypasses)
   flow epic <create|run|status|bind|launch|ls|done|manage|grant> design and run an epic
-  flow manage ["<what to cover>"] [--scope <scope>]... [--stop]
-                                        open the one manager window over your pipelines
+  flow manage ["<what to cover>"] [--repo <name>] [--watch] [--scope <scope>]... [--stop]
+                                        open one repo's orchestrator window; it drives by default,
+                                        --watch only watches
   flow grant <scope> --autonomy high|off [--delegate-ui] [--expires <n>h|d|w]
   flow grant <scope> --relay [--expires <n>h|d|w]
                                         force a cross-model plan review on a pipeline (--relay: only
@@ -524,38 +525,47 @@ host-wide sweep touches OTHER pipelines' slugs, and recording into a
 sibling's state file would corrupt that pipeline's own
 'flow-gate-summary --cleanup' CLEANUP row.`,
 
-  manage: `flow manage — one manager window over every pipeline you name
+  manage: `flow manage — one orchestrator window per repo
 
 Usage:
-  flow manage ["<what to cover>"] [--scope <scope>]...
+  flow manage ["<what to cover>"] [--repo <name>] [--watch] [--scope <scope>]...
               [--model <alias>] [--effort <level>] [--heartbeat <dur>] [--stop-when-idle]
-  flow manage --stop
+  flow manage [--repo <name>] --stop
 
-The manager is a single long-lived Claude session in the tmux window 'manager'.
-A background watcher wakes it only when a pipeline in scope reaches a point that
-needs you (a plan to review, a question, a checkpoint, a held PR), goes quiet
-for a week, merges, or is closed outside flow. CI and other in-progress phases
-stay silent; no model cost while nothing needs you. Needs tmux.
+The orchestrator is a long-lived Claude session in the tmux window
+'manager-<repo>', started in that repo's main checkout. A background watcher
+wakes it only when a pipeline in scope reaches a point that needs a decision (a
+plan to review, a question, a checkpoint, a held PR), goes quiet for a week,
+merges, or is closed outside flow. CI and other in-progress phases stay silent;
+no model cost while nothing needs it. Needs tmux.
 
-Scope (like 'flow grant'; there is no "all"):
+The repo is the one you are in, else --repo <name>, else the one repo your words
+name. With none of those, flow manage lists the repos it knows and exits 2.
+
+It drives by default: it answers paused pipelines within the ceilings it prints
+on the first start. --watch starts it without sending anything, or switches a
+running one to watching only. Run flow manage again to change the words or the
+mode; that never opens a second window. Only you, in a plain terminal outside a
+Claude session, can switch a watching window back to drive or widen its scope.
+
+Scope (default: repo:<name>; there is no "all"):
   pipeline:<slug>   one pipeline
   epic:<slug>       every feature of one epic
-  repo:<name>       every pipeline of one repo, as 'flow ls' names it
+  repo:<name>       every pipeline of this repo, as 'flow ls' names it
 
-A launch with words or --scope replaces the saved scope; a bare 'flow manage'
-reuses it and prints it first. With the window already open: --scope updates
-the scope, anything else
-points you at 'flow attach manager'. flow manage waits up to 90s for the
-manager to check in before it says 'manager started'; if the open window never
-checked in, any re-run exits 2 with a 'has not started yet' message.
+flow manage waits up to 90s for the orchestrator to check in before it says it
+started; if the open window never checked in, any re-run exits 2 with a 'has not
+started yet' message.
 
 Options:
-  --scope <scope>     cover this scope (repeatable)
-  --model <alias>     manager model (default: config models.manager, then opus)
-  --effort <level>    manager effort (default: config efforts.manager, then high)
+  --repo <name>       the repo to orchestrate (default: the repo you are in)
+  --watch             start in watch mode, or switch a running window to it
+  --scope <scope>     cover only this scope (repeatable; this repo's pipelines only)
+  --model <alias>     orchestrator model (default: config models.manager, then opus)
+  --effort <level>    orchestrator effort (default: config efforts.manager, then high)
   --heartbeat <dur>   how often the watcher checks GitHub, e.g. 900, 15m, 1h (min 60s)
-  --stop-when-idle    wake the manager to wind down once only you can move any pipeline
-  --stop              remove the manager record and close its window`,
+  --stop-when-idle    wake the orchestrator to wind down once only you can move any pipeline
+  --stop              remove this repo's record and close its window (and an old global 'manager' window)`,
 
   grant: `flow grant — force a cross-model plan review and let the manager pass on your answers
 

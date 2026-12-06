@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  GRANT_DENY_RULES_FOR_WINDOW,
   MANAGER_ALLOW_RULES,
   MANAGER_HELPER_DENY_RULES,
   ROUTINE_WAKE_COMMANDS,
@@ -14,7 +15,7 @@ import {
 } from "./merge-allow-rule";
 import { anyRuleMatches } from "./permission-rule-match";
 import { FLOW_ROUTINE_HELPERS } from "./pipeline-allow-rules";
-import { SECRET_FILE_DENY_RULES } from "./secret-deny-rules";
+import { GRANT_DENY_RULES, SECRET_FILE_DENY_RULES } from "./secret-deny-rules";
 
 let home: string;
 beforeEach(() => {
@@ -73,6 +74,19 @@ describe("ensureManagerSettings", () => {
     ]) {
       expect(deny).toContain(r);
     }
+  });
+
+  it("drops from the pipeline deny rules only the ones that name a command the window runs", () => {
+    const dropped = GRANT_DENY_RULES.filter(
+      (r) => !GRANT_DENY_RULES_FOR_WINDOW.includes(r),
+    );
+    expect(dropped.length).toBeGreaterThan(0);
+    for (const r of dropped) {
+      expect(r, r).toMatch(/flow-manager-ctl|flow-exec-review(\.ts)? decide/);
+    }
+    expect(GRANT_DENY_RULES_FOR_WINDOW).toContain(
+      "Bash(*manager/*/manager.json*)",
+    );
   });
 
   it("is idempotent", () => {

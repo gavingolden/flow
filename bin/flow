@@ -8,8 +8,8 @@
  *   flow feature resume <name> [...]   re-launch crashed pipeline(s)
  *   flow grant <scope> --autonomy high|off | --list
  *                                      force a cross-model plan review; --relay passes on your answers
- *   flow manage ["<what to cover>"]    open the one manager window that watches
- *                                      your pipelines and speaks only when you are needed
+ *   flow manage ["<what to cover>"]    open one repo's orchestrator window (manager-<repo>)
+ *                                      that answers paused pipelines; --watch only watches
  *   flow ls [--cost [--detail]]        list active pipelines
  *   flow attach <name>                 tmux attach -t flow:<name>  (alias: a)
  *   flow done <name> | --merged | --orphans

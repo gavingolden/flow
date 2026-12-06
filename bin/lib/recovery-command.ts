@@ -17,6 +17,8 @@ export function recoveryCommandFor(slug: string, kind: PipelineKind): string {
     case "feature":
       return `flow feature resume ${slug}`;
     case "manager":
-      return "flow manage";
+      return slug.startsWith("manager-")
+        ? `flow manage --repo ${slug.slice("manager-".length)}`
+        : "flow manage";
   }
 }

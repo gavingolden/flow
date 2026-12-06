@@ -216,3 +216,36 @@ export function scopeCovers(
   if (!state || FINISHED_PHASE_SET.has(state.phase)) return false;
   return stateInScope(state, file);
 }
+
+/** True when the entry names another repo, or a pipeline or epic that belongs to one. */
+export function leavesRepo(
+  scope: Scope,
+  states: PipelineState[],
+  repo: string,
+): boolean {
+  if (scope.kind === "repo") return scope.id !== repo;
+  return states
+    .filter((s) =>
+      scope.kind === "pipeline"
+        ? s.slug === scope.id
+        : s.epic?.slug === scope.id,
+    )
+    .some((s) => repoNameForPath(s.repo) !== repo);
+}
+
+/** Does `next` cover a pipeline `have` did not? */
+export function scopeWidens(
+  have: string[],
+  next: string[],
+  states: PipelineState[],
+): boolean {
+  const asFile = (scopes: string[]): ScopeFile => ({
+    version: 1,
+    scopes,
+    updatedAt: "",
+    source: "owner-words",
+  });
+  const before = asFile(have);
+  const after = asFile(next);
+  return states.some((s) => stateInScope(s, after) && !stateInScope(s, before));
+}

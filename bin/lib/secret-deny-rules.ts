@@ -68,7 +68,7 @@ export const FLOW_CREATE_ISSUE_ALLOW_RULES: readonly string[] = [
   "Bash(flow-create-issue *)",
 ];
 
-const commandDenyRules = (cmd: string): string[] => [
+export const commandDenyRules = (cmd: string): string[] => [
   `Bash(${cmd} *)`,
   `Bash(*/${cmd})`,
   `Bash(*/${cmd} *)`,
@@ -83,7 +83,7 @@ const commandDenyRules = (cmd: string): string[] => [
  * need the script-name form spelled out. Prefix rules only, so a `grep` that
  * mentions the command text stays allowed.
  */
-const execReviewDenyRules = (sub: string): string[] => {
+export const execReviewDenyRules = (sub: string): string[] => {
   const cmd = `flow-exec-review ${sub}`;
   return [
     `Bash(${cmd} *)`,

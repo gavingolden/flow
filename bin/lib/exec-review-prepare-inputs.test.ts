@@ -12,8 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => e.cleanup());
 
-const plan = () =>
-  prepareDecision({ slug: "feat", kind: "plan", watch: false }, e.deps());
+const plan = () => prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
 const packetOf = (id: string) =>
   fs.readFileSync(path.join(e.repoHome, "decisions", id, "packet.md"), "utf8");
 const ownerPrompt = (id: string, ts: string, text: string) => {
