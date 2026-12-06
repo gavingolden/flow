@@ -33,6 +33,33 @@ export const FLOW_OVERRIDE_ALLOW_RULES = [
 ] as const;
 
 /**
+ * Denies that keep an orchestrator window (`FLOW_MANAGER=1`) from every route to
+ * a merge. The leading wildcards are deliberate: they also match an
+ * `env -u FLOW_MANAGER` prefix and a `cd x &&` prefix.
+ */
+export const MANAGER_MERGE_DENY_RULES: readonly string[] = [
+  "Bash(*flow-merge-guard merge*)",
+  "Bash(*flow-merge-guard*--record-override*)",
+  "Bash(*gh pr merge*)",
+  "Bash(*gh api*merge*)",
+  "Bash(*git push*)",
+];
+
+/** Sample commands each of which must be matched by at least one {@link MANAGER_MERGE_DENY_RULES} entry. */
+export const MANAGER_MERGE_ROUTES: readonly string[] = [
+  "flow-merge-guard merge 12",
+  "flow-merge-guard 12 --record-override",
+  "flow-merge-guard --record-override 12",
+  "env -u FLOW_MANAGER flow-merge-guard merge 12",
+  "env -u FLOW_MANAGER flow-merge-guard 12 --record-override",
+  "env -u FLOW_MANAGER flow-merge-guard --record-override 12",
+  "gh pr merge 12 --squash",
+  "gh api -X PUT repos/o/r/pulls/12/merge",
+  "git push",
+  "git push origin main",
+];
+
+/**
  * Read-only, never throws. Returns a personal `permissions.ask` entry in the
  * `Bash(flow-merge-guard` family — "ask" beats flow's launch-settings "allow",
  * so any such entry brings back a prompt the pipeline already confirms.

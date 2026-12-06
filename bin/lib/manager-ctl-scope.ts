@@ -7,7 +7,8 @@
 import { randomBytes } from "node:crypto";
 import { resolveGrant } from "./manager-grants";
 import { scopeCandidates } from "./manager-brief";
-import { readManagerRecord, writeManagerRecord } from "./manager-record";
+import { managerHome } from "./manager-home";
+import { updateManagerRecord } from "./manager-record";
 import {
   ALLOWED_SCOPE_KINDS,
   formatScope,
@@ -121,13 +122,10 @@ export function scopeWrite(
 
 /** Read-only, except that it stamps `lastSeenAt` on the manager record: the launch's "the skill started" signal. */
 export function scopeShow(deps: ScopeDeps): string {
-  const rec = readManagerRecord(deps.home);
-  if (rec) {
-    writeManagerRecord(
-      { ...rec, lastSeenAt: deps.now.toISOString() },
-      deps.home,
-    );
-  }
+  updateManagerRecord(deps.home ?? managerHome(), (r) => ({
+    ...r,
+    lastSeenAt: deps.now.toISOString(),
+  }));
   return JSON.stringify(describe(readScope(deps.home), deps, true));
 }
 

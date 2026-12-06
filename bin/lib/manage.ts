@@ -4,26 +4,21 @@
  * `~/.flow/manager`) that is woken only by `flow-manager-wait`. tmux only: the
  * window, the launch-line seed and the `@flow-kind` pane option all need it.
  *
- *   flow manage ["<what to cover>"] [--scope <scope>]… [--notices|--no-notices]
+ *   flow manage ["<what to cover>"] [--scope <scope>]…
  *               [--model <alias>] [--effort <level>] [--heartbeat <dur>]
  *               [--stop-when-idle]
  *   flow manage --stop
  */
 
 import * as fs from "node:fs";
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { resolveManagerModelEffort } from "./epic-manager-model";
 import { dimStderr } from "./color";
-import {
-  launchSettingsPermissions,
-  resolveBgLoopGuardCommand,
-} from "./feature";
 import { argsContainHelp, printVerbHelp } from "./help";
 import { resolveLauncherBackend } from "./launcher-config";
 import { readManagerConfig, validHeartbeatSec } from "./manager-config";
 import { resolveGrant } from "./manager-grants";
-import { managerFile, managerHome, writeTextAtomic } from "./manager-home";
+import { managerFile, managerHome } from "./manager-home";
+import { ensureManagerSettings } from "./manager-settings";
 import { wakePath } from "./manager-waiter";
 import {
   managerRecordPath,
@@ -42,7 +37,7 @@ import {
   stateInScope,
   updateScope,
 } from "./manager-scope";
-import { flowClaudeHome, installedHelperPath } from "./paths";
+import { flowClaudeHome } from "./paths";
 import {
   pluginBinPath,
   pluginDirArgs,
@@ -144,83 +139,9 @@ export function parseHeartbeat(s: string): number | null {
   return validHeartbeatSec(n) ? n : null;
 }
 
-function hookScript(helper: string): string {
-  const installed = installedHelperPath(helper);
-  if (fs.existsSync(installed)) return installed;
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  return path.join(here, "..", `${helper}.ts`);
-}
-
-/** A pipeline session carries a deny on the whole `flow-manager-ctl` helper (rulings, proposals, scope); the manager is the one session allowed to call it. */
-const RULING_WRITER_DENY = /flow-manager-ctl/;
-
-/** The manager's session is the one exception that may start a shadow judgment; `judge` and `finish` stay denied. */
-const DECIDE_DENY = /flow-exec-review(?:\.ts)? decide/;
-
-/**
- * Writes the manager's own `claude --settings` file (never the shared pipeline
- * launch settings): the pipeline permissions with the secret-file and grant
- * denies kept, the ruling-writer deny dropped, the owner-words ledger denied to
- * every tool, and its hooks — the SendMessage scope guard, the Bash loop guard, the
- * typed-prompt ledger and the "re-arm the waiter" Stop guard. Returns the path.
- */
-export function ensureManagerSettings(
-  settingsPath: string = managerFile("launch-settings.json"),
-): string {
-  const perms = launchSettingsPermissions();
-  const hook = (helper: string) => ({
-    type: "command",
-    command: hookScript(helper),
-  });
-  const settings = {
-    hooks: {
-      UserPromptSubmit: [{ hooks: [hook("flow-manager-owner-words")] }],
-      PreToolUse: [
-        {
-          matcher: "SendMessage",
-          hooks: [hook("flow-manager-send-guard")],
-        },
-        // The same guard `ensureLaunchSettings` (feature.ts) gives pipeline and
-        // epic sessions: refuses deadline-less polls and stdin hangs.
-        {
-          matcher: "Bash",
-          hooks: [{ type: "command", command: resolveBgLoopGuardCommand() }],
-        },
-      ],
-      Stop: [{ hooks: [hook("flow-manager-stop-guard")] }],
-    },
-    permissions: {
-      deny: [
-        ...perms.deny.filter(
-          (r) => !RULING_WRITER_DENY.test(r) && !DECIDE_DENY.test(r),
-        ),
-        // The verifier consumes a ruling; only the pipeline it names may run it.
-        "Bash(*flow-exec-review ruling*)",
-      ],
-      allow: [
-        ...perms.allow.filter((r) => !/flow-exec-review ruling/.test(r)),
-        "Bash(flow-manager-wait)",
-        "Bash(flow-manager-wait *)",
-        "Bash(flow-manager-ctl *)",
-        "Bash(flow-exec-review decide *)",
-      ],
-    },
-  };
-  const text = `${JSON.stringify(settings, null, 2)}\n`;
-  try {
-    if (fs.readFileSync(settingsPath, "utf8") === text) return settingsPath;
-  } catch {
-    // absent: write it
-  }
-  fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
-  writeTextAtomic(settingsPath, text);
-  return settingsPath;
-}
-
 type Parsed = {
   words?: string;
   scopes: string[];
-  notices?: boolean;
   model?: ModelAlias;
   effort?: EffortLevel;
   heartbeatSec?: number;
@@ -235,8 +156,6 @@ function parse(args: string[]): Parsed | { error: string } {
     const a = args[i];
     if (a === "--stop") out.stop = true;
     else if (a === "--stop-when-idle") out.stopWhenIdle = true;
-    else if (a === "--notices") out.notices = true;
-    else if (a === "--no-notices") out.notices = false;
     else if (a === "--scope") {
       const v = args[++i];
       const s = v === undefined ? null : parseScope(v);
@@ -277,7 +196,6 @@ export type ManageOptions = {
   env?: NodeJS.ProcessEnv;
   home?: string;
   stateDir?: string;
-  settingsPath?: string;
   now?: () => Date;
   tmuxOnPath?: () => boolean;
   windowExists?: (name: string) => boolean;
@@ -419,7 +337,6 @@ export function runManageCli(
     if (p.words) {
       return fail("say it in the manager window: flow attach manager");
     }
-    const rec = readManagerRecord(home);
     let did = false;
     if (p.scopes.length > 0) {
       updateScope(
@@ -434,11 +351,6 @@ export function runManageCli(
         home,
       );
       console.log("scope updated");
-      did = true;
-    }
-    if (p.notices !== undefined && rec) {
-      writeManagerRecord({ ...rec, notices: p.notices }, home);
-      console.log(`notices ${p.notices ? "on" : "off"}`);
       did = true;
     }
     if (did) return 0;
@@ -486,14 +398,16 @@ export function runManageCli(
     flagEffort: p.effort,
   });
   const record: ManagerRecord = {
-    version: 1,
+    version: 2,
+    repo: "",
+    repoPath: "",
     window: MANAGER_WINDOW,
+    mode: "drive",
     startedAt: now.toISOString(),
     model: me.model,
     effort: me.effort,
     heartbeatSec: p.heartbeatSec ?? readManagerConfig().heartbeatSec,
     stopWhenIdle: p.stopWhenIdle,
-    notices: p.notices ?? false,
   };
   fs.mkdirSync(home, { recursive: true });
   // A new session must not replay the last one's baseline or unacked wake.
@@ -514,8 +428,7 @@ export function runManageCli(
   }
 
   const command =
-    options.command ??
-    launchCommand(record, ensureManagerSettings(options.settingsPath), env);
+    options.command ?? launchCommand(record, ensureManagerSettings(home), env);
   const launch =
     options.launch ??
     ((cmd: string[], cwd: string) =>

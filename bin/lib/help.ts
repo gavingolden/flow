@@ -69,7 +69,7 @@ Usage:
                                         hard-fails if that slug's window already exists)
   flow feature resume <name> [<name> ...]  resume one or more crashed pipelines (>=2 prompts to confirm; -y/--yes bypasses)
   flow epic <create|run|status|bind|launch|ls|done|manage|grant> design and run an epic
-  flow manage ["<what to cover>"] [--scope <scope>]... [--notices|--no-notices] [--stop]
+  flow manage ["<what to cover>"] [--scope <scope>]... [--stop]
                                         open the one manager window over your pipelines
   flow grant <scope> --autonomy high|off [--delegate-ui] [--expires <n>h|d|w]
   flow grant <scope> --relay [--expires <n>h|d|w]
@@ -527,7 +527,7 @@ sibling's state file would corrupt that pipeline's own
   manage: `flow manage — one manager window over every pipeline you name
 
 Usage:
-  flow manage ["<what to cover>"] [--scope <scope>]... [--notices|--no-notices]
+  flow manage ["<what to cover>"] [--scope <scope>]...
               [--model <alias>] [--effort <level>] [--heartbeat <dur>] [--stop-when-idle]
   flow manage --stop
 
@@ -544,15 +544,13 @@ Scope (like 'flow grant'; there is no "all"):
 
 A launch with words or --scope replaces the saved scope; a bare 'flow manage'
 reuses it and prints it first. With the window already open: --scope updates
-the scope, --notices/--no-notices updates the notice setting, anything else
+the scope, anything else
 points you at 'flow attach manager'. flow manage waits up to 90s for the
 manager to check in before it says 'manager started'; if the open window never
 checked in, any re-run exits 2 with a 'has not started yet' message.
 
 Options:
   --scope <scope>     cover this scope (repeatable)
-  --notices           also list out-of-scope pipelines that wait on you (default off)
-  --no-notices        stop listing them
   --model <alias>     manager model (default: config models.manager, then opus)
   --effort <level>    manager effort (default: config efforts.manager, then high)
   --heartbeat <dur>   how often the watcher checks GitHub, e.g. 900, 15m, 1h (min 60s)

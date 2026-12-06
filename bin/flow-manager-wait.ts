@@ -65,11 +65,7 @@ import {
   wakePath,
 } from "./lib/manager-waiter";
 import { flowStateDir } from "./lib/paths";
-import {
-  FINISHED_PHASE_SET,
-  listStates,
-  type PipelineState,
-} from "./lib/state";
+import { listStates, type PipelineState } from "./lib/state";
 import { recordEvent, type TelemetryEventName } from "./lib/telemetry";
 import { pidStartEpoch } from "./lib/liveness";
 import { tmuxAvailable, windowExists } from "./lib/tmux";
@@ -284,7 +280,6 @@ export async function run(
   let reminderDay = "";
   let budgetStamp = -1;
   let budgetLine: string | undefined;
-  let hiddenOutOfScope = new Set<string>();
   let lastSeenJson = "";
   let rulingLog: ManagerLogEntry[] = [];
   let rulingStamp = -1;
@@ -307,7 +302,6 @@ export async function run(
 
       const states = listStates(deps.stateDir ?? flowStateDir());
       const scope = readScope(home);
-      const notices = readManagerRecord(home)?.notices ?? false;
       const inScope = (s: PipelineState): boolean => stateInScope(s, scope);
       const scoped = states.filter(inScope);
 
@@ -351,16 +345,8 @@ export async function run(
       if (ms - heartbeatAt >= heartbeatMs) {
         heartbeatAt = ms;
         stamp(now.toISOString());
-        const outOfScopeNeeding = notices
-          ? states.filter(
-              (s) =>
-                !inScope(s) &&
-                !FINISHED_PHASE_SET.has(s.phase) &&
-                OWNER_NEEDED_PHASES.has(s.phase),
-            )
-          : [];
         const prStates: Map<string, PrState> = await fetchPrStates(
-          [...scoped, ...outOfScopeNeeding],
+          scoped,
           exec,
         );
         const oob = mergedOutOfBand(scoped, prStates);
@@ -370,12 +356,8 @@ export async function run(
           entry.oobFired = e.to;
           events.push(e);
         }
-        const closedOut = mergedOutOfBand(outOfScopeNeeding, prStates);
-        hiddenOutOfScope = new Set(
-          closedOut.flatMap((e) => (e.slug ? [e.slug] : [])),
-        );
         record("manager.heartbeat", {
-          targets: scoped.length + outOfScopeNeeding.length,
+          targets: scoped.length,
           mergedOutOfBand: oob.length,
         });
       }
@@ -389,8 +371,7 @@ export async function run(
 
       const day = now.toDateString();
       if (reminderDay !== day) {
-        const remStates = notices ? states : scoped;
-        const r = sendDailyReminder(now, remStates, notify, home);
+        const r = sendDailyReminder(now, scoped, notify, home);
         if (r !== "not-due") reminderDay = day;
       }
 
@@ -404,7 +385,7 @@ export async function run(
       }
 
       writeManagerStatus(
-        states.filter((s) => !hiddenOutOfScope.has(s.slug)),
+        states,
         now,
         {
           openProposals: readProposals(home).length,

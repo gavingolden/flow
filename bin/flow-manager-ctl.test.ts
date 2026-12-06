@@ -167,14 +167,16 @@ describe("scope", () => {
     );
     writeManagerRecord(
       {
-        version: 1,
+        version: 2,
+        repo: "flow",
+        repoPath: "/r/flow",
         window: "manager",
+        mode: "drive",
         startedAt: "2026-11-12T09:00:00.000Z",
         model: "opus",
         effort: "high",
         heartbeatSec: 900,
         stopWhenIdle: false,
-        notices: false,
       },
       home,
     );

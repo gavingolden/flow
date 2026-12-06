@@ -128,8 +128,8 @@ export const PLAYWRIGHT_INSTALL_DENY_RULES: readonly string[] = [
  * and an `env` launderer), the manager's ruling writer (`flow-manager-ctl
  * ruling`), any Bash touching the grant file, the rulings, the decision log,
  * the manager scope or the owner-words ledger (and a per-repo home's log,
- * decisions, threads, standing records, owner-prompt record and first-seen
- * file), the decision helper's `decide` / `judge` / `finish` subcommands, and
+ * decisions, threads, standing records, owner-prompt record, first-seen
+ * file, scope and launch record), the decision helper's `decide` / `judge` / `finish` subcommands, and
  * edits of those files (a
  * forged `grant` line would move the wave-review baseline; a forged ruling
  * plus its `ruling-written` line would pass the verifier). The manager
@@ -170,6 +170,8 @@ export const GRANT_DENY_RULES: readonly string[] = [
   "Bash(*manager/*/standing*)",
   "Bash(*manager/*/owner-words*)",
   "Bash(*manager/*/first-seen*)",
+  "Bash(*manager/*/scope.json*)",
+  "Bash(*manager/*/manager.json*)",
   ...commandDenyRules("flow-manager-ctl"),
   ...commandDenyRules("flow-manager-owner-words"),
   ...execReviewDenyRules("decide"),
@@ -188,5 +190,7 @@ export const GRANT_DENY_RULES: readonly string[] = [
   "Edit(~/.flow/manager/*/standing.jsonl)",
   "Edit(~/.flow/manager/*/owner-words.jsonl)",
   "Edit(~/.flow/manager/*/first-seen.json)",
+  "Edit(~/.flow/manager/*/scope.json)",
+  "Edit(~/.flow/manager/*/manager.json)",
   "Edit(~/.flow/state/managers/**)",
 ];

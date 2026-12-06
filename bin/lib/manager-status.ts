@@ -40,8 +40,6 @@ const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s+/g, " ");
 export type StatusView = {
   /** List only the pipelines this accepts. */
   inScope?: (s: PipelineState) => boolean;
-  /** Append a `## Not in scope` section for out-of-scope pipelines that need the owner. */
-  notices?: boolean;
   /** The stable `#N` handle of a needs-you pipeline, when it has one. */
   handleFor?: (s: PipelineState) => number | undefined;
 };
@@ -119,24 +117,6 @@ export function renderManagerStatus(
       );
     }
   }
-  if (view.notices && view.inScope) {
-    const out = states
-      .filter(
-        (s) =>
-          !visible(s) &&
-          !FINISHED_PHASE_SET.has(s.phase) &&
-          OWNER_NEEDED_PHASES.has(s.phase),
-      )
-      .sort((a, b) => a.slug.localeCompare(b.slug));
-    if (out.length > 0) {
-      lines.push("", "## Not in scope", "");
-      for (const s of out) {
-        lines.push(
-          `- ${cell(s.slug)} (repo ${cell(repoNameForPath(s.repo))}) is ${cell(REASON_BY_PHASE[s.phase] ?? s.phase)} — answer in window ${cell(s.slug)}`,
-        );
-      }
-    }
-  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -177,10 +157,7 @@ export function writeManagerStatus(
   const view: StatusView = {
     handleFor: (s) => handles.get(itemKey(s)),
     ...(scope && record
-      ? {
-          inScope: (s: PipelineState) => stateInScope(s, scope),
-          notices: record.notices,
-        }
+      ? { inScope: (s: PipelineState) => stateInScope(s, scope) }
       : {}),
   };
   const text = renderManagerStatus(states, now, extra, view);

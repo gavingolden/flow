@@ -26,7 +26,7 @@ const st = (
   phaseLog: [{ phase, at: ago(enteredMsAgo) }],
 });
 
-const record = { version: 1, window: "manager" } as ManagerRecord;
+const record = { version: 2, window: "manager" } as ManagerRecord;
 const waiter = (aliveMsAgo: number): WaiterRecord => ({
   version: 1,
   pid: 123,

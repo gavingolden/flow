@@ -80,9 +80,7 @@ Event kinds: `transition` (from, to), `new`, `gone`, `merged-out-of-band`,
 Rules for the batch:
 
 1. Out-of-scope pipelines never wake the waiter and never appear in its JSON.
-   With `--notices`, their owner-needed lines are already in `status.md` under
-   `## Not in scope`: relay those lines verbatim and never brief or investigate
-   them. `new-candidate` is the one exception: a name only, shown while a focus
+   `new-candidate` is the one exception: a name only, shown while a focus
    note says the owner is still deciding what to cover.
 2. `scope-changed` (the owner changed `--scope` from the CLI) → re-read
    `status.md`, run `flow-manager-ctl scope show`, print the new scope.

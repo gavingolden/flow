@@ -6,43 +6,8 @@ import {
   PLAYWRIGHT_INSTALL_DENY_RULES,
   SECRET_FILE_DENY_RULES,
 } from "./secret-deny-rules";
+import { ruleMatches, subcommands } from "./permission-rule-match";
 
-// Approximates https://code.claude.com/docs/en/permissions: compound commands
-// split on && || ; | |& & and newlines, a deny rule applies when any subcommand
-// matches, leading VAR=value assignments and common wrappers are stripped, and
-// a rule ending in " *" also matches the bare prefix.
-function subcommands(cmd: string): string[] {
-  return cmd
-    .split(/&&|\|\||\|&|[;|&\n]/)
-    .map((c) => {
-      let t = c.trim();
-      for (;;) {
-        const n = t
-          .replace(/^[A-Za-z_]\w*=\S*\s+/, "")
-          .replace(/^timeout\s+\d+\s+/, "")
-          .replace(/^(?:time|nice|nohup|stdbuf|command|builtin|noglob)\s+/, "");
-        if (n === t) return t;
-        t = n;
-      }
-    })
-    .filter(Boolean);
-}
-function ruleMatches(rule: string, sub: string): boolean {
-  const m = /^Bash\((.*)\)$/.exec(rule);
-  if (!m) return false;
-  const glob = (p: string) =>
-    new RegExp(
-      `^${p
-        .split("*")
-        .map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-        .join(".*")}$`,
-    );
-  const p = m[1];
-  if (glob(p).test(sub)) return true;
-  return (
-    p.endsWith(" *") && !p.slice(0, -2).includes("*") && sub === p.slice(0, -2)
-  );
-}
 const denied = (cmd: string) =>
   subcommands(cmd).some((sub) =>
     GRANT_DENY_RULES.some((r) => ruleMatches(r, sub)),
@@ -240,6 +205,30 @@ describe("GRANT_DENY_RULES", () => {
       "rm -r ~/.flow/manager/flow/threads/alpha",
     ]) {
       expect(denied(c), c).toBe(true);
+    }
+  });
+
+  it("denies shell writes and Edit of the per-repo scope and launch record, but not the commands that change them", () => {
+    for (const f of ["scope.json", "manager.json"]) {
+      expect(GRANT_DENY_RULES).toContain(`Bash(*manager/*/${f}*)`);
+      expect(GRANT_DENY_RULES).toContain(`Edit(~/.flow/manager/*/${f})`);
+    }
+    const perRepo = ["scope.json", "manager.json"].map(
+      (f) => `Bash(*manager/*/${f}*)`,
+    );
+    const matchesPerRepo = (cmd: string) =>
+      subcommands(cmd).some((sub) => perRepo.some((r) => ruleMatches(r, sub)));
+    expect(
+      matchesPerRepo(
+        "jq '.mode=\"watch\"' x > ~/.flow/manager/flow/manager.json",
+      ),
+    ).toBe(true);
+    expect(matchesPerRepo("cat ~/.flow/manager/flow/scope.json")).toBe(true);
+    for (const c of [
+      "flow-manager-ctl mode watch",
+      'flow manage --watch "x"',
+    ]) {
+      expect(matchesPerRepo(c), c).toBe(false);
     }
   });
 

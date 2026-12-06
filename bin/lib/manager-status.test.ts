@@ -143,24 +143,10 @@ describe("renderManagerStatus view", () => {
   ];
   const inScope = (s: PipelineState) => s.repo === "/r/flow";
 
-  it("lists only in-scope rows and no notices when notices are off", () => {
+  it("lists only in-scope rows", () => {
     const out = renderManagerStatus(states, NOW, extra, { inScope });
     expect(out).toContain("| mine |");
     expect(out).not.toContain("theirs");
-    expect(out).not.toContain("## Not in scope");
-  });
-
-  it("names an out-of-scope owner-needed pipeline only under Not in scope when notices are on", () => {
-    const out = renderManagerStatus(states, NOW, extra, {
-      inScope,
-      notices: true,
-    });
-    const [table, notices] = out.split("## Not in scope");
-    expect(table).not.toContain("theirs");
-    expect(notices).toContain(
-      "- theirs (repo other) is PR is gated — validate its open Test Steps, then merge — answer in window theirs",
-    );
-    expect(notices).not.toContain("theirs-busy");
   });
 
   it("prints the #N handle beside a needs-you row", () => {
@@ -186,14 +172,16 @@ describe("writeManagerStatus", () => {
     fs.rmSync(home, { recursive: true, force: true });
   });
   const record: ManagerRecord = {
-    version: 1,
+    version: 2,
+    repo: "flow",
+    repoPath: "/r/flow",
     window: "manager",
+    mode: "drive",
     startedAt: "2026-11-08T00:00:00.000Z",
     model: "opus",
     effort: "medium",
     heartbeatSec: 900,
     stopWhenIdle: false,
-    notices: false,
   };
   const scope = () =>
     updateScope(
@@ -227,14 +215,6 @@ describe("writeManagerStatus", () => {
     writeManagerStatus(states, NOW, extra, home);
     expect(read()).toContain("| mine |");
     expect(read()).not.toContain("theirs");
-  });
-
-  it("adds the Not in scope section when the record has notices on", () => {
-    scope();
-    writeManagerRecord({ ...record, notices: true }, home);
-    writeManagerStatus(states, NOW, extra, home);
-    expect(read()).toContain("## Not in scope");
-    expect(read().split("## Not in scope")[0]).not.toContain("theirs");
   });
 
   it("renders the full table when scope.json exists but no manager record does", () => {

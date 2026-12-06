@@ -16,6 +16,7 @@ export const DEFAULT_DAILY_BUDGET_USD = 300;
 export const DEFAULT_MAX_EXCHANGES_PER_PAUSE = 5;
 export const DEFAULT_MAX_COMMITMENTS = 30;
 export const DEFAULT_PARKED_AFTER_DAYS = 7;
+export const ORCHESTRATOR_UNAVAILABLE_SEC = 1800;
 
 function managerKey(raw: unknown, key: string): unknown {
   if (typeof raw !== "object" || raw === null) return undefined;

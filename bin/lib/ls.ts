@@ -55,6 +55,7 @@ import { relativeTime } from "./time";
 import { flowTelemetryLogPath } from "./paths";
 import { runWaitSummary } from "./owner-waits";
 import { renderAttention, waitingLines, watcherLines } from "./ls-attention";
+import { managerHome } from "./manager-home";
 import { readManagerRecord } from "./manager-record";
 import { readWaiter } from "./manager-waiter";
 import { closeVerdict, type CloseVerdict } from "./close-verdict";
@@ -263,7 +264,7 @@ export async function runLs(opts: LsOptions): Promise<number> {
     const resume = new Set(
       rows.filter((r) => r.needsResumeHint).map((r) => r.name),
     );
-    const managerRecord = readManagerRecord(opts.managerHome);
+    const managerRecord = readManagerRecord(opts.managerHome ?? managerHome());
     return renderAttention(
       waitingLines(states, now, (slug) => resume.has(slug)),
       watcherLines(

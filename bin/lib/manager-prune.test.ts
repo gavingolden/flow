@@ -348,14 +348,16 @@ describe("status through writeManagerStatus", () => {
     );
     writeManagerRecord(
       {
-        version: 1,
+        version: 2,
+        repo: "flow",
+        repoPath: "/r/flow",
         window: "manager",
+        mode: "drive",
         startedAt: daysAgo(1),
         model: "opus",
         effort: "medium",
         heartbeatSec: 900,
         stopWhenIdle: false,
-        notices: false,
       },
       home,
     );

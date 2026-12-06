@@ -279,7 +279,7 @@ _flow() {
             esac
             if [[ "$cur" == -* ]]; then
                 # shellcheck disable=SC2207
-                COMPREPLY=( $(compgen -W "--scope --notices --no-notices --model --effort --heartbeat --stop-when-idle --stop" -- "$cur") )
+                COMPREPLY=( $(compgen -W "--scope --model --effort --heartbeat --stop-when-idle --stop" -- "$cur") )
             fi
             ;;
         config)

@@ -1213,14 +1213,16 @@ describe("runLs — attention lists", () => {
     vi.spyOn(tmuxModule, "listWindows").mockReturnValue([]);
     writeManagerRecord(
       {
-        version: 1,
+        version: 2,
+        repo: "flow",
+        repoPath: "/r/flow",
         window: "manager",
+        mode: "drive",
         startedAt: new Date().toISOString(),
         model: "opus",
         effort: "high",
         heartbeatSec: 60,
         stopWhenIdle: false,
-        notices: false,
       },
       managerHome,
     );

@@ -14,14 +14,16 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "mstop-"));
   writeManagerRecord(
     {
-      version: 1,
+      version: 2,
+      repo: "flow",
+      repoPath: "/r/flow",
       window: "manager",
+      mode: "drive",
       startedAt: MGR,
       model: "opus",
       effort: "high",
       heartbeatSec: 900,
       stopWhenIdle: false,
-      notices: false,
     },
     home,
   );

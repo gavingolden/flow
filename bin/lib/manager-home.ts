@@ -58,3 +58,17 @@ export function repoManagerHome(
   }
   return path.join(root, repo);
 }
+
+/** The per-repo home of the orchestrator window running this process; null when `FLOW_MANAGER_REPO` is unset or not a valid repo name. */
+export function windowHome(
+  env: NodeJS.ProcessEnv = process.env,
+  root?: string,
+): string | null {
+  const repo = env.FLOW_MANAGER_REPO;
+  if (!repo) return null;
+  try {
+    return repoManagerHome(repo, root);
+  } catch {
+    return null;
+  }
+}

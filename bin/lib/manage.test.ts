@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   awaitManagerCheckIn,
-  ensureManagerSettings,
   managerLaunchConsumed,
   parseHeartbeat,
   runManageCli,
@@ -13,7 +12,6 @@ import {
 import { readManagerRecord, writeManagerRecord } from "./manager-record";
 import { readScope, updateScope } from "./manager-scope";
 import { writeState, type PipelineState } from "./state";
-import { SECRET_FILE_DENY_RULES } from "./secret-deny-rules";
 import { createWindowVerified } from "./tmux";
 import { flowClaudeHome } from "./paths";
 import { tildePath } from "./trust-dialog";
@@ -66,7 +64,6 @@ const launches: Array<{ command: string[]; cwd: string }> = [];
 const opts = (over: Partial<ManageOptions> = {}): ManageOptions => ({
   home,
   stateDir: path.join(dir, "state"),
-  settingsPath: path.join(dir, "settings.json"),
   env: { PATH: "/usr/bin" },
   now: () => new Date("2026-11-12T10:00:00.000Z"),
   tmuxOnPath: () => true,
@@ -105,57 +102,6 @@ describe("parseHeartbeat", () => {
   });
 });
 
-describe("ensureManagerSettings", () => {
-  it("writes its own file with the three hooks and keeps the secret-file denies", () => {
-    const file = ensureManagerSettings(path.join(dir, "ms.json"));
-    const s = JSON.parse(fs.readFileSync(file, "utf8"));
-    expect(s.hooks.PreToolUse[0].matcher).toBe("SendMessage");
-    const bash = s.hooks.PreToolUse.find(
-      (h: { matcher: string }) => h.matcher === "Bash",
-    );
-    expect(bash.hooks[0].command).toContain("flow-bg-loop-guard");
-    expect(s.hooks.UserPromptSubmit[0].hooks[0].command).toContain(
-      "flow-manager-owner-words",
-    );
-    expect(s.hooks.Stop[0].hooks[0].command).toContain(
-      "flow-manager-stop-guard",
-    );
-    for (const rule of SECRET_FILE_DENY_RULES)
-      expect(s.permissions.deny).toContain(rule);
-    expect(s.permissions.deny).toContain(
-      "Edit(~/.flow/manager/owner-words.jsonl)",
-    );
-    expect(s.permissions.deny).not.toContain("Bash(*flow-manager-ctl*)");
-    expect(s.permissions.deny).toContain("Bash(*flow-exec-review ruling*)");
-    expect(s.permissions.allow).not.toContain(
-      "Bash(flow-exec-review ruling *)",
-    );
-    expect(s.permissions.allow).toContain("Bash(flow-manager-ctl *)");
-  });
-
-  it("lets the manager start a shadow decision but never judge or finish, and keeps the per-repo records denied", () => {
-    const file = ensureManagerSettings(path.join(dir, "ms2.json"));
-    const s = JSON.parse(fs.readFileSync(file, "utf8"));
-    const deny: string[] = s.permissions.deny;
-    expect(s.permissions.allow).toContain("Bash(flow-exec-review decide *)");
-    expect(deny.some((r) => /flow-exec-review(\.ts)? decide/.test(r))).toBe(
-      false,
-    );
-    for (const sub of ["judge", "finish"]) {
-      expect(deny).toContain(`Bash(flow-exec-review ${sub} *)`);
-      expect(deny).toContain(`Bash(bun *flow-exec-review.ts ${sub}*)`);
-    }
-    for (const r of [
-      "Bash(*manager/*/log.jsonl*)",
-      "Bash(*manager/*/decisions*)",
-      "Edit(~/.flow/manager/*/decisions/**)",
-      "Edit(~/.flow/manager/*/threads/**)",
-    ]) {
-      expect(deny).toContain(r);
-    }
-  });
-});
-
 describe("runManageCli", () => {
   it("launches a fresh manager with the words as a launch focus note, pending resolve", () => {
     expect(runManageCli(["watch the flow repo"], opts())).toBe(0);
@@ -170,7 +116,6 @@ describe("runManageCli", () => {
     const rec = readManagerRecord(home);
     expect(rec).toMatchObject({
       window: "manager",
-      notices: false,
       startedAt: "2026-11-12T10:00:00.000Z",
     });
     const { command, cwd } = launches[0];
@@ -186,7 +131,7 @@ describe("runManageCli", () => {
     expect(command).toContain("--name");
     expect(command[command.indexOf("--name") + 1]).toBe("manager");
     expect(command[command.indexOf("--settings") + 1]).toBe(
-      path.join(dir, "settings.json"),
+      path.join(home, "launch-settings.json"),
     );
     expect(logs.join("\n")).toContain("daily reminders are off");
   });
@@ -220,9 +165,8 @@ describe("runManageCli", () => {
       }),
       home,
     );
-    runManageCli(["--scope", "repo:flow", "--notices"], opts());
+    runManageCli(["--scope", "repo:flow"], opts());
     expect(readScope(home)?.scopes).toEqual(["repo:flow"]);
-    expect(readManagerRecord(home)?.notices).toBe(true);
     fs.rmSync(path.join(home, "manager.json"));
     logs.length = 0;
     expect(runManageCli([], opts())).toBe(0);
@@ -276,17 +220,19 @@ describe("runManageCli", () => {
   });
 
   const openRecord = {
-    version: 1 as const,
+    version: 2 as const,
+    repo: "flow",
+    repoPath: "/r/flow",
     window: "manager",
+    mode: "drive" as const,
     startedAt: "2026-11-12T10:00:00.000Z",
     model: "opus" as const,
     effort: "high" as const,
     heartbeatSec: 900,
     stopWhenIdle: false,
-    notices: false,
   };
 
-  it("with the window open and checked in: --scope updates, --notices flips, words and bare launches point at attach", () => {
+  it("with the window open and checked in: --scope updates, words and bare launches point at attach", () => {
     writeManagerRecord(
       { ...openRecord, lastSeenAt: "2026-11-12T10:00:05.000Z" },
       home,
@@ -295,8 +241,6 @@ describe("runManageCli", () => {
     expect(runManageCli(["--scope", "repo:a"], open)).toBe(0);
     expect(logs).toContain("scope updated");
     expect(readScope(home)?.scopes).toEqual(["repo:a"]);
-    expect(runManageCli(["--notices"], open)).toBe(0);
-    expect(readManagerRecord(home)?.notices).toBe(true);
     expect(runManageCli(["add repo b"], open)).toBe(2);
     expect(errs.join("\n")).toContain(
       "say it in the manager window: flow attach manager",
@@ -327,14 +271,16 @@ describe("runManageCli", () => {
   it("--stop removes the record and closes the window", () => {
     writeManagerRecord(
       {
-        version: 1,
+        version: 2,
+        repo: "flow",
+        repoPath: "/r/flow",
         window: "manager",
+        mode: "drive",
         startedAt: "x",
         model: "opus",
         effort: "high",
         heartbeatSec: 900,
         stopWhenIdle: false,
-        notices: false,
       },
       home,
     );
@@ -452,7 +398,7 @@ describe("runManageCli", () => {
     expect(slug).toBe("manager");
     expect(cwd).toBe(home);
     expect(command[command.indexOf("--settings") + 1]).toBe(
-      path.join(dir, "settings.json"),
+      path.join(home, "launch-settings.json"),
     );
     expect(seed).toBe("/flow-manage");
     expect(deps?.consumeAttempts).toBe(1);
@@ -468,14 +414,16 @@ describe("runManageCli", () => {
 describe("managerLaunchConsumed", () => {
   it("is true only once lastSeenAt is newer than this launch", () => {
     const base = {
-      version: 1 as const,
+      version: 2 as const,
+      repo: "flow",
+      repoPath: "/r/flow",
       window: "manager",
+      mode: "drive" as const,
       startedAt: "2026-11-12T10:00:00.000Z",
       model: "opus" as const,
       effort: "high" as const,
       heartbeatSec: 900,
       stopWhenIdle: false,
-      notices: false,
     };
     writeManagerRecord(base, home);
     expect(managerLaunchConsumed(home, base.startedAt)).toBe(false);

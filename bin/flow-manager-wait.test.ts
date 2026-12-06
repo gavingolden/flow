@@ -34,14 +34,16 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const liveRecord = (over: Partial<ManagerRecord> = {}): ManagerRecord => ({
-  version: 1,
+  version: 2,
+  repo: "flow",
+  repoPath: "/r/flow",
   window: "manager",
+  mode: "drive",
   startedAt: new Date(T0 - 3_600_000).toISOString(),
   model: "opus",
   effort: "high",
   heartbeatSec: readManagerConfig().heartbeatSec,
   stopWhenIdle: false,
-  notices: false,
   ...over,
 });
 
@@ -171,14 +173,16 @@ describe("flow-manager-wait", () => {
   it("--ensure does not count a waiter that started before this manager launched", async () => {
     writeManagerRecord(
       {
-        version: 1,
+        version: 2,
+        repo: "flow",
+        repoPath: "/r/flow",
         window: "manager",
+        mode: "drive",
         startedAt: new Date(T0 + 1000).toISOString(),
         model: "opus",
         effort: "high",
         heartbeatSec: 900,
         stopWhenIdle: false,
-        notices: false,
       },
       home,
     );
@@ -308,7 +312,7 @@ describe("flow-manager-wait", () => {
     );
   });
 
-  it("with notices off, neither wake.json nor stdout names an out-of-scope slug", async () => {
+  it("neither wake.json nor stdout names an out-of-scope slug", async () => {
     put("a", "implementing");
     put("secret-o", "implementing", "/r/other");
     const h = harness((n) => {
@@ -405,14 +409,16 @@ describe("flow-manager-wait", () => {
   it("honours the manager record's stopWhenIdle without the flag", async () => {
     writeManagerRecord(
       {
-        version: 1,
+        version: 2,
+        repo: "flow",
+        repoPath: "/r/flow",
         window: "manager",
+        mode: "drive",
         startedAt: new Date(T0).toISOString(),
         model: "opus",
         effort: "high",
         heartbeatSec: 900,
         stopWhenIdle: true,
-        notices: false,
       },
       home,
     );
