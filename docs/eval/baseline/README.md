@@ -39,7 +39,7 @@ hand-edit inside the markers.
 <!-- flow-eval-baseline:start -->
 | Suite | Candidate | Score | Git Head | Recorded At |
 | --- | --- | --- | --- | --- |
-| checkpoint-pending-clear | checkpoint-pending-clear | 0.967 | 98bba534b2a0 | 2026-09-01T04:11:01.424Z |
+| checkpoint-pending-clear | checkpoint-pending-clear | 1.000 | eb3702e447de | 2026-12-06T16:38:27.360Z |
 | haiku-gatekeeper | haiku-gatekeeper | 0.972 | 98bba534b2a0 | 2026-09-01T04:03:42.838Z |
 | phase-write-fidelity | phase-write-side-effect | 1.000 | 98bba534b2a0 | 2026-09-01T04:19:50.146Z |
 | verify-loop-isolation | verify-loop-subagent-isolation | 1.000 | 98bba534b2a0 | 2026-09-01T04:09:14.219Z |
