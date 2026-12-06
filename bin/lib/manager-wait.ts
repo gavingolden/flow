@@ -61,6 +61,8 @@ export type WakeEvent = {
   to?: string;
   /** `decision-ready` and `reply`: the decision the message belongs to. */
   decisionId?: string;
+  /** `limit-reached` only: the summary the owner is to read, when the log line carries one. */
+  text?: string;
   /** `decision-ready` only: what Finish left in the decision folder. */
   outcome?: "message" | "escalation";
 };

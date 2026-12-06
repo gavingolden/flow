@@ -157,6 +157,23 @@ describe("each refusal changes nothing", () => {
 });
 
 describe("an ok message", () => {
+  it("still refuses a retry when the plan was edited besides the conditions", () => {
+    const id = judged(["Keep it small"]);
+    sent(id);
+    const args = { slug: "feat", from: from(), id, stamp: stampOf() };
+    expect(() =>
+      checkMessage(args, {
+        ...deps(),
+        writeState: () => {
+          throw new Error("disk full");
+        },
+      }),
+    ).toThrow("disk full");
+    fs.appendFileSync(planFile(), "\n## Sneaked\n\nchanged\n");
+
+    expect(reason(checkMessage(args, deps()))).toBe("document-changed");
+  });
+
   it("applies a retry after the conditions reached the plan but the state write failed", () => {
     const id = judged(["Keep it small"]);
     sent(id);

@@ -23,6 +23,24 @@ const feed = (cursor: FeedCursor | null) =>
   collectFeed({ home, repo: "flow", mode: "drive", slugs: ["feat"], cursor });
 
 describe("the feed's reads of the log", () => {
+  it("puts a limit alert's summary text on the limit-reached event", () => {
+    fs.writeFileSync(logFile(), "");
+    const start = feed(null).cursor;
+    fs.appendFileSync(
+      logFile(),
+      `${JSON.stringify({ ts: "2026-10-26T00:00:00.000Z", kind: "limit-alert", repo: "flow", key: "budget:d", reason: "Today's decision budget is reached." })}\n`,
+    );
+
+    expect(feed(start).events).toEqual([
+      {
+        kind: "limit-reached",
+        repo: "flow",
+        to: "budget:d",
+        text: "Today's decision budget is reached.",
+      },
+    ]);
+  });
+
   it("holds a half-written line back until its newline arrives, then wakes once", () => {
     fs.writeFileSync(logFile(), "");
     fs.mkdirSync(decisionDir(home, "d-1"), { recursive: true });

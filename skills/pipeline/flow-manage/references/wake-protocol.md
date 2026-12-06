@@ -40,7 +40,7 @@ The waiter prints `{"outcome","events","wakeFile","reread"}`.
 Event kinds: `transition` (from, to), `new`, `gone`, `merged-out-of-band`,
 `stale`, `idle`, `scope-changed`, `new-candidate`, `decision-ready` (slug,
 decisionId, outcome `message` or `escalation`), `reply` (slug, decisionId),
-`mode-changed` (from, to) and `limit-reached`. What to do for each is in
+`mode-changed` (from, to) and `limit-reached` (text). What to do for each is in
 [decision-rules.md](decision-rules.md).
 
 One wake is these calls, in order, and a short report:
@@ -123,11 +123,12 @@ with outbox`; read it there and send it as in "One wake".
 
 A `limit-reached` event means the exchange, commitment or daily-spend limit was
 reached. Stop acting on pipelines, keep waking and tracking, and tell the owner
-in one line which limit stopped you. The helper sends the summary (the count,
-the dollars committed and what to type) as a desktop notice only when the owner
-has `FLOW_NOTIFY=1` on macOS, so do not assume the owner saw it: name the limit
-and, for the commitment limit, say that typing anything that is not a question
-(for example `continue`) lifts it. The daily budget lifts the next day.
+which limit stopped you by printing the event's `text` (the summary with the
+count, the dollars committed and what to type) verbatim. The helper also sends
+it as a desktop notice, but only when the owner has `FLOW_NOTIFY=1` on macOS, so
+never assume the owner saw it. When `text` is absent, name the limit and, for
+the commitment limit, say that typing anything that is not a question (for
+example `continue`) lifts it. The daily budget lifts the next day.
 
 ## After /clear
 

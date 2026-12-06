@@ -55,3 +55,20 @@ export function appendConditions(
     ids,
   };
 }
+
+/** The plan without its approval-conditions section, trailing blank lines trimmed, so a digest of the judged plan ignores what an approve appends. */
+export function withoutConditions(planText: string): string {
+  const lines = planText.split("\n");
+  const start = lines.findIndex((l) => HEADING.test(l));
+  if (start < 0) return planText.replace(/\s+$/, "");
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (NEXT_SECTION.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return [...lines.slice(0, start), ...lines.slice(end)]
+    .join("\n")
+    .replace(/\s+$/, "");
+}

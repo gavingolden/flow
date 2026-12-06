@@ -97,7 +97,12 @@ function logEvents(
   const events: WakeEvent[] = [];
   for (const e of entries) {
     if (e.kind === "limit-alert") {
-      events.push({ kind: "limit-reached", repo, to: e.key ?? "" });
+      events.push({
+        kind: "limit-reached",
+        repo,
+        to: e.key ?? "",
+        ...(e.reason ? { text: e.reason } : {}),
+      });
     } else if (e.kind === "decision" && e.decision) {
       const outcome = outcomeOf(home, e.decision.decisionId);
       if (outcome === undefined) continue;
