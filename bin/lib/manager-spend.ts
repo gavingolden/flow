@@ -4,7 +4,7 @@
  * the single home and each per-repo home are read the same way. The bounds
  * that stop a runaway are: $3 a call, 5 exchanges a pause, 30 commitments, and
  * $300 a day per repo (`manager.dailyBudgetUsd`). The daily figure is a
- * backstop. The first skip of a local day logs one `budget-alert` line and
+ * backstop. The first skip of a local day logs one `limit-alert` line and
  * fires one `flow-notify --status waiting`.
  *
  * The manager session's own spend is not capped here.
@@ -12,6 +12,7 @@
 
 import * as fs from "node:fs";
 import { withFileLockSync } from "./lock";
+import { orchestratorWindowName } from "./manage";
 import { readManagerConfig } from "./manager-config";
 import { managerHome } from "./manager-home";
 import {
@@ -22,8 +23,9 @@ import {
 } from "./manager-log";
 import type { ReadConfigFile } from "./modules-config";
 
-/** The window the alert points the owner to. */
+/** The window the executive's single-home alert points the owner to. */
 const ALERT_WINDOW = "manager";
+const ALL_REPOS = "all";
 const NAMED_SPENDERS = 5;
 
 function localDay(d: Date): string {
@@ -77,49 +79,67 @@ export function budgetReached(
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /**
- * Logs one `budget-alert` line and notifies, once per local day. Returns true
- * only for the call that sent it. The check and the append share the log lock,
- * so two concurrent first skips cannot both alert.
+ * Logs one `limit-alert` line and notifies the repo's window, once per reset of
+ * the commitment count (`resetAt`) and once per local day for the budget. The
+ * check and the append share the log lock, so two concurrent callers cannot
+ * both alert. Returns true only for the call that sent it.
  */
+export function alertLimitOnce(a: {
+  at: "commitment" | "budget";
+  home: string;
+  repo: string;
+  now: Date;
+  notify: (args: string[]) => void;
+  text: string;
+  resetAt: string;
+}): boolean {
+  const key = `${a.at}:${a.at === "budget" ? localDay(a.now) : a.resetAt}`;
+  fs.mkdirSync(a.home, { recursive: true });
+  const sent = withFileLockSync(logLockPath(a.home), () => {
+    const done = readEntries(a.home).some(
+      (e) => e.kind === "limit-alert" && e.key === key,
+    );
+    if (done) return false;
+    const entry: ManagerLogEntry = {
+      ts: a.now.toISOString(),
+      kind: "limit-alert",
+      repo: a.repo,
+      key,
+      reason: a.text,
+    };
+    fs.appendFileSync(logPath(a.home), `${JSON.stringify(entry)}\n`);
+    return true;
+  });
+  if (sent) {
+    const window =
+      a.repo === ALL_REPOS ? ALERT_WINDOW : orchestratorWindowName(a.repo);
+    a.notify(["--status", "waiting", "--slug", window, "--reason", a.text]);
+  }
+  return sent;
+}
+
+/** The executive's once-a-day budget alert on the single home, naming the pipelines that spent it. */
 export function alertBudgetOnce(
   now: Date,
   notify: (args: string[]) => void,
   home: string = managerHome(),
   read?: ReadConfigFile,
-  repo?: string,
 ): boolean {
-  const day = localDay(now);
   const cap = readManagerConfig(read).dailyBudgetUsd;
-  let reason = "";
-  fs.mkdirSync(home, { recursive: true });
-  const sent = withFileLockSync(logLockPath(home), () => {
-    const entries = readEntries(home);
-    const done = entries.some(
-      (e) => e.kind === "budget-alert" && localDay(new Date(e.ts)) === day,
-    );
-    if (done) return false;
-    const { total, byName } = spendToday(entries, now);
-    const top = [...byName.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, NAMED_SPENDERS)
-      .map(([name, c]) => `${name} ${usd(c)}`)
-      .join(", ");
-    const spent = `${usd(total)} spent: ${top || "no named pipeline"}`;
-    reason =
-      repo === undefined
-        ? `executive reviews hit today's ${usd(cap)} limit (${spent}); further reviews wait for you`
-        : `${repo}'s decision calls hit today's ${usd(cap)} limit (${spent}); further decisions wait for you`;
-    const entry: ManagerLogEntry = {
-      ts: now.toISOString(),
-      kind: "budget-alert",
-      repo: repo ?? "all",
-      reason,
-    };
-    fs.appendFileSync(logPath(home), `${JSON.stringify(entry)}\n`);
-    return true;
+  const { total, byName } = spendToday(readEntries(home), now);
+  const top = [...byName.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, NAMED_SPENDERS)
+    .map(([name, c]) => `${name} ${usd(c)}`)
+    .join(", ");
+  const spent = `${usd(total)} spent: ${top || "no named pipeline"}`;
+  return alertLimitOnce({
+    at: "budget",
+    home,
+    repo: ALL_REPOS,
+    now,
+    notify,
+    text: `executive reviews hit today's ${usd(cap)} limit (${spent}); further reviews wait for you`,
+    resetAt: "",
   });
-  if (sent) {
-    notify(["--status", "waiting", "--slug", ALERT_WINDOW, "--reason", reason]);
-  }
-  return sent;
 }

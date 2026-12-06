@@ -31,7 +31,7 @@ export function screenedDocsUnchanged(
   );
 }
 
-function refuseQueued(
+export function refuseQueued(
   home: string,
   meta: DecisionMeta,
   state: PipelineState | null,

@@ -1,0 +1,62 @@
+/**
+ * The real inputs of the send check for one orchestrator window: the window's
+ * per-repo home, its scope file and record, and the decision helper's own
+ * Prepare for the queued-again judgment. Each field can be replaced by a test.
+ */
+
+import * as path from "node:path";
+import { readDecisionMeta, readMessage } from "./decision-store";
+import { prepareDecision } from "./exec-review-plan";
+import { screenedDocsUnchanged } from "./exec-review-recheck";
+import { defaultExecDeps } from "./exec-review-shared";
+import { readManagerConfig } from "./manager-config";
+import { readManagerLog } from "./manager-log";
+import { readOwnerWords } from "./manager-owner-words";
+import { readManagerRecord } from "./manager-record";
+import { readScope, repoNameForPath, stateInScope } from "./manager-scope";
+import type { SendCheckDeps } from "./manager-send-check";
+import { readStandingRecords } from "./manager-standing";
+import type { ReadConfigFile } from "./modules-config";
+import { FINISHED_PHASE_SET, readState } from "./state";
+
+export function sendCheckDeps(a: {
+  home: string;
+  repo: string;
+  stateDir?: string;
+  readConfig?: ReadConfigFile;
+}): SendCheckDeps {
+  const { home, repo, stateDir } = a;
+  const exec = () => ({
+    ...defaultExecDeps(),
+    stateDir,
+    managerHome: path.dirname(home),
+    readConfig: a.readConfig,
+  });
+  return {
+    readState: (slug) => readState(slug, stateDir),
+    inScope: (slug, state) => {
+      const scope = readScope(home);
+      if (state === null)
+        return scope?.scopes.includes(`pipeline:${slug}`) ?? false;
+      return (
+        !FINISHED_PHASE_SET.has(state.phase) &&
+        repoNameForPath(state.repo) === repo &&
+        stateInScope(state, scope)
+      );
+    },
+    mode: () => readManagerRecord(home)?.mode ?? null,
+    readLog: () => readManagerLog({ repo }, home),
+    readMeta: (id) => readDecisionMeta(home, id),
+    readMessage: (id) => readMessage(home, id),
+    readOwnerWords: () => readOwnerWords(home),
+    readEscalations: () => readStandingRecords(home),
+    docsUnchanged: (meta, state) => screenedDocsUnchanged(meta, state, exec()),
+    requeue: (slug, kind) => {
+      const r = prepareDecision({ slug, kind }, exec());
+      return ["started", "queued", "existing", "finished"].includes(r.state)
+        ? r.decisionId
+        : null;
+    },
+    limits: () => readManagerConfig(a.readConfig),
+  };
+}

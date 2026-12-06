@@ -4,9 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listDecisions } from "./decision-store";
 import { evidenceKey, prepareDecision } from "./exec-review-plan";
 import { finishDecision } from "./exec-review-finish";
-import { makeEnv, planWith, type Env } from "./exec-review-test-deps";
+import {
+  goodVerdict,
+  makeEnv,
+  planWith,
+  type Env,
+} from "./exec-review-test-deps";
 import { appendManagerLog, readManagerLog } from "./manager-log";
 import { writeManagerRecord } from "./manager-record";
+import { appendThread } from "./manager-thread";
 
 let e: Env;
 beforeEach(() => {
@@ -434,5 +440,101 @@ describe("a failed spawn", () => {
     expect(exists(r.decisionId, "judge.json")).toBe(true);
     expect(decisionLines()[0].decision?.action).toBe("no-verdict");
     expect(listDecisions(e.repoHome)[0].state).toBe("finished");
+  });
+});
+
+describe("a repeat decide after Finish prepared a message", () => {
+  const judged = () => {
+    const first = plan();
+    if (first.state !== "started") throw new Error("not started");
+    const dir = folder(first.decisionId);
+    fs.writeFileSync(
+      path.join(dir, "judge.json"),
+      JSON.stringify({
+        exitCode: 0,
+        costUsd: 0.4,
+        ms: 10,
+        verdictReturned: true,
+        timedOut: false,
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "verdict.json"),
+      JSON.stringify(goodVerdict()),
+    );
+    const done = finishDecision(
+      { repo: e.repoName, decisionId: first.decisionId },
+      e.deps(),
+    );
+    expect(done.messagePath).toBeDefined();
+    return first.decisionId;
+  };
+  const reply = (ts: string) =>
+    appendThread(e.repoHome, "feat", "plan-approval", {
+      ts,
+      from: "pipeline",
+      text: "the pipeline answered",
+    });
+
+  it("returns the existing decision and makes no further call", () => {
+    const id = judged();
+
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+    expect(e.spawns).toHaveLength(1);
+    expect(e.calls).toHaveLength(0);
+  });
+
+  it("returns the existing decision once the message was sent and nothing came back", () => {
+    const id = judged();
+    logLine({
+      kind: "manager-send",
+      pauseKey: "plan-approval",
+      decisionId: id,
+      ts: "2026-10-26T03:00:00.000Z",
+    });
+
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+  });
+
+  it("judges again when the plan was edited in place", () => {
+    const id = judged();
+    e.addPipeline("feat", {}, planWith(["src/feat.ts", "src/more.ts"]));
+
+    const next = plan();
+
+    expect(next.state).toBe("started");
+    expect(next.decisionId).not.toBe(id);
+    expect(e.spawns).toHaveLength(2);
+  });
+
+  it("judges again when the pipeline replied after the message", () => {
+    const id = judged();
+    reply("2026-10-26T05:00:00.000Z");
+
+    const next = plan();
+
+    expect(next.state).toBe("started");
+    expect(next.decisionId).not.toBe(id);
+  });
+
+  it("judges again when the pipeline replied after the send", () => {
+    const id = judged();
+    logLine({
+      kind: "manager-send",
+      pauseKey: "plan-approval",
+      decisionId: id,
+      ts: "2026-10-26T03:00:00.000Z",
+    });
+    reply("2026-10-26T03:30:00.000Z");
+
+    expect(plan().state).toBe("started");
+  });
+
+  it("judges again when the owner typed after the packet was built", () => {
+    judged();
+    ownerPrompt("o9", "2026-10-26T04:00:00.000Z", "one more thing");
+
+    expect(plan().state).toBe("started");
   });
 });

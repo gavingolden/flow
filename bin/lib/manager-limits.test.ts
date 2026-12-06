@@ -5,6 +5,9 @@ import {
   commitmentCount,
   exchangeCount,
   isQuestion,
+  lastCommitmentReset,
+  limitSummary,
+  MEDIAN_RUN_COST_USD,
   movedPast,
   type LimitEscalation,
   QUESTION_FIRST_WORDS,
@@ -436,6 +439,48 @@ describe("commitmentCount", () => {
     expect(
       commitmentCount({ log, ownerPrompts: [prompt("p1", "continue", 2)] }),
     ).toBe(1);
+  });
+});
+
+describe("limitSummary", () => {
+  const base = { commitments: 30, cap: 30, spentUsd: 12.5, budgetUsd: 300 };
+
+  it("should state the count, the dollars committed, the day's spend and how to go on at the commitment limit", () => {
+    const text = limitSummary({ at: "commitment", ...base });
+
+    expect(text).toContain("30 of 30");
+    expect(text).toContain("$1,392.60");
+    expect(text).toContain("$46.42");
+    expect(text).toContain("$12.50 of $300.00");
+    expect(text).toContain("continue");
+  });
+
+  it("should multiply the count by the median run cost", () => {
+    expect(MEDIAN_RUN_COST_USD).toBe(46.42);
+    expect(
+      limitSummary({ at: "commitment", ...base, commitments: 3 }),
+    ).toContain("$139.26");
+  });
+
+  it("should say it resumes the next day or when the budget is raised at the budget limit", () => {
+    const text = limitSummary({ at: "budget", ...base });
+
+    expect(text).toContain("$12.50 of $300.00");
+    expect(text).toContain("tomorrow");
+    expect(text).toContain("manager.dailyBudgetUsd");
+    expect(text).not.toContain("continue");
+  });
+});
+
+describe("lastCommitmentReset", () => {
+  it("should be the newest prompt that is not a question, and the epoch with none", () => {
+    expect(lastCommitmentReset([])).toBe(new Date(0).toISOString());
+    expect(
+      lastCommitmentReset([
+        { id: "a", ts: T(1), text: "go on" },
+        { id: "b", ts: T(2), text: "what is going on?" },
+      ]),
+    ).toBe(T(1));
   });
 });
 

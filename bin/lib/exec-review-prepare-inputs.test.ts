@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listDecisions } from "./decision-store";
 import { prepareDecision } from "./exec-review-plan";
 import { makeEnv, planWith, type Env } from "./exec-review-test-deps";
-import { appendManagerLog } from "./manager-log";
+import { appendManagerLog, readManagerLog } from "./manager-log";
+import { parseMessageHead, REVIEW_REQUEST_POINT } from "./manager-message";
+import { readThread } from "./manager-thread";
 
 let e: Env;
 beforeEach(() => {
@@ -95,5 +97,68 @@ describe("owner prompts at a second call", () => {
     const packet = packetOf(plan().decisionId);
     expect(packet).toContain("AFTER-THE-LAST-CALL");
     expect(packet).not.toContain("BEFORE-THE-LAST-CALL");
+  });
+});
+
+describe("a plan whose only failed check is that no outside review engaged", () => {
+  const unengaged = () =>
+    e.put(
+      path.join(e.wt, ".flow-tmp", "plan-review.md.run.json"),
+      JSON.stringify({
+        reviewers: [{ model: "Gemini", ran: true, lensesEngaged: 0 }],
+      }),
+    );
+
+  it("prepares a redirect that carries the one fixed point, with no judge and no spend", () => {
+    unengaged();
+
+    const r = plan();
+
+    expect(r).toMatchObject({ state: "finished", action: "redirect" });
+    if (r.state !== "finished") throw new Error("not finished");
+    const lines = fs.readFileSync(r.messagePath, "utf8").split("\n");
+    expect(parseMessageHead(lines[0])).toMatchObject({
+      kind: "redirect",
+      decisionId: r.decisionId,
+      by: "manager",
+    });
+    expect(lines[2]).toMatch(/^Undo: /);
+    expect(lines.slice(4).join("\n")).toBe(
+      `Change these points:\n1. ${REVIEW_REQUEST_POINT}`,
+    );
+    expect(e.spawns).toHaveLength(0);
+    expect(e.calls).toHaveLength(0);
+    const line = readManagerLog({ repo: e.repoName }, e.repoHome).find(
+      (l) => l.kind === "decision",
+    )?.decision;
+    expect(line).toMatchObject({
+      action: "redirect",
+      stoppedBy: "screen",
+      failedCheck: "cross-model-not-engaged",
+      costUsd: 0,
+      messageKind: "redirect",
+    });
+    expect(readThread(e.repoHome, "feat", "plan-approval")).toHaveLength(1);
+  });
+
+  it("is refused as today when another check fails with it", () => {
+    unengaged();
+
+    const r = prepareDecision(
+      { slug: "feat", kind: "plan" },
+      e.deps({
+        preconditions: {
+          fileExists: () => true,
+          lineCount: () => 1000,
+          lint: () => ["a structural miss"],
+        },
+      }),
+    );
+
+    expect(r).toMatchObject({
+      state: "refused",
+      failed: "cross-model-not-engaged",
+    });
+    expect(e.spawns).toHaveLength(0);
   });
 });

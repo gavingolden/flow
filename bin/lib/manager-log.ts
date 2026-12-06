@@ -142,6 +142,9 @@ export type ManagerLogEntry = {
   pauseKey?: PauseKey;
   /** `manager-send` lines: the decision whose prepared message was sent. */
   decisionId?: string;
+  /** `manager-send` lines: the kind of the message sent and who decided it. */
+  messageKind?: string;
+  by?: "manager" | "owner";
   /** `rollup` lines only: `YYYY-MM` and counts by kind then outcome. */
   month?: string;
   counts?: Record<string, Record<string, number>>;

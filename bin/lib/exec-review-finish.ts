@@ -14,17 +14,22 @@ import {
   type DecisionState,
 } from "./decision-store";
 import { writePacket } from "./exec-review-assemble";
-import { budgetReached } from "./exec-review-gates";
-import { dropIfInterrupted, dropIfPauseChanged } from "./exec-review-recheck";
+import { budgetReached, queuedLimit } from "./exec-review-gates";
+import {
+  dropIfInterrupted,
+  dropIfPauseChanged,
+  refuseQueued,
+} from "./exec-review-recheck";
 import { canStart, startJudge } from "./exec-review-queue";
 import { conclude, noVerdict, reapOnly } from "./exec-review-reap";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult, PrepareResult } from "./exec-review-types";
 import { repoManagerHome } from "./manager-home";
+import { readState } from "./state";
 
 export type { FinishResult };
 
-/** Starts, earliest first, every queued decision the start rule now allows. */
+/** Starts, earliest first, every queued decision the start rule now allows. One held by the commitment limit stays queued, as one held by the day's budget does; one at the exchange limit is refused, because that limit ends in an escalation. */
 export function startQueued(home: string, deps: ExecReviewDeps): string[] {
   const started: string[] = [];
   for (const queued of listDecisions(home).filter(
@@ -35,6 +40,18 @@ export function startQueued(home: string, deps: ExecReviewDeps): string[] {
     if (dropIfInterrupted(home, meta, deps)) continue;
     if (meta.snapshotAt === undefined) continue;
     if (dropIfPauseChanged(home, meta, deps)) continue;
+    const limit = queuedLimit(home, meta, deps);
+    if (limit === "commitment-limit") continue;
+    if (limit === "exchange-limit") {
+      refuseQueued(
+        home,
+        meta,
+        readState(meta.slug, deps.stateDir),
+        limit,
+        deps,
+      );
+      continue;
+    }
     if (!canStart(meta, listDecisions(home)).ok) continue;
     if (budgetReached(home, deps, meta.id)) continue;
     if (startPrepared(home, meta.id, deps).state === "started") {

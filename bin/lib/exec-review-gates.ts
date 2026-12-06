@@ -6,22 +6,30 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { decisionOrder, listDecisions, type PauseKey } from "./decision-store";
+import {
+  decisionOrder,
+  listDecisions,
+  type DecisionMeta,
+  type PauseKey,
+} from "./decision-store";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
 import { readManagerConfig } from "./manager-config";
+import { limitEscalations } from "./manager-escalations";
 import { writeJsonAtomic } from "./manager-home";
 import {
   callCount,
   commitmentCount,
   exchangeCount,
+  lastCommitmentReset,
+  limitSummary,
   reservedSpendUsd,
 } from "./manager-limits";
 import { readManagerLog } from "./manager-log";
-import { names, readOwnerWords } from "./manager-owner-words";
+import { names, readOwnerWords, type OwnerWords } from "./manager-owner-words";
 import { readStandingRecords } from "./manager-standing";
-import { alertBudgetOnce, dailySpendUsd } from "./manager-spend";
-import { phaseEnteredAt, type PipelineState } from "./state";
+import { alertLimitOnce, dailySpendUsd } from "./manager-spend";
+import { phaseEnteredAt, readState, type PipelineState } from "./state";
 
 const DAY_MS = 86_400_000;
 
@@ -92,14 +100,71 @@ export function budgetReached(
   );
 }
 
-export function gateRefusal(a: {
+type LimitArgs = {
   home: string;
   repo: string;
   state: PipelineState;
   pauseKey: PauseKey;
-  stamp: string;
   deps: ExecReviewDeps;
-}):
+};
+
+function limitCounts(
+  a: LimitArgs,
+  ownerPrompts: OwnerWords[],
+): { used: number; commitments: number } {
+  const { home, state } = a;
+  const log = readManagerLog({ repo: a.repo }, home);
+  const escalations = limitEscalations(readStandingRecords(home));
+  const counted = {
+    log,
+    ownerPrompts,
+    escalations,
+    state,
+    pauseKey: a.pauseKey,
+  };
+  return {
+    used: Math.max(exchangeCount(counted), callCount(counted)),
+    commitments: commitmentCount({ log, ownerPrompts }),
+  };
+}
+
+function reachedLimit(
+  counts: { used: number; commitments: number },
+  deps: ExecReviewDeps,
+): "exchange-limit" | "commitment-limit" | null {
+  const cfg = readManagerConfig(deps.readConfig);
+  if (counts.used >= cfg.maxExchangesPerPause) return "exchange-limit";
+  if (counts.commitments >= cfg.maxCommitments) return "commitment-limit";
+  return null;
+}
+
+/** The exchange or commitment limit this pause has reached, or null; reads the records and changes nothing. */
+export function limitRefusal(
+  a: LimitArgs,
+): "exchange-limit" | "commitment-limit" | null {
+  return reachedLimit(limitCounts(a, readOwnerWords(a.home)), a.deps);
+}
+
+/** The limit a queued decision has reached before it starts; null when it has no pause or its pipeline is gone. */
+export function queuedLimit(
+  home: string,
+  meta: DecisionMeta,
+  deps: ExecReviewDeps,
+): "exchange-limit" | "commitment-limit" | null {
+  const state = readState(meta.slug, deps.stateDir);
+  if (state === null || meta.pauseKey === undefined) return null;
+  return limitRefusal({
+    home,
+    repo: meta.repo,
+    state,
+    pauseKey: meta.pauseKey,
+    deps,
+  });
+}
+
+export function gateRefusal(
+  a: LimitArgs & { stamp: string },
+):
   | { failed: RefusalId; finalExchange: false }
   | { failed: null; finalExchange: boolean } {
   const { home, state, deps } = a;
@@ -119,33 +184,49 @@ export function gateRefusal(a: {
     );
     if (!woken) return { failed: "parked", finalExchange: false };
   }
-  const log = readManagerLog({ repo: a.repo }, home);
-  const escalations = readStandingRecords(home)
-    .filter((r) => r.kind === "escalation" && r.slug !== undefined)
-    .map((r) => ({
-      id: r.id,
-      slug: r.slug as string,
-      ...(r.pr === undefined ? {} : { pr: r.pr }),
-      ...(r.shownAt === undefined ? {} : { shownAt: r.shownAt }),
-      ...(r.closedAt === undefined ? {} : { closedAt: r.closedAt }),
-    }));
-  const counted = {
-    log,
-    ownerPrompts,
-    escalations,
-    state,
-    pauseKey: a.pauseKey,
+  const counts = limitCounts(a, ownerPrompts);
+  const limit = reachedLimit(counts, deps);
+  const alert = {
+    home,
+    repo: a.repo,
+    now: deps.now(),
+    notify: deps.notify,
   };
-  const used = Math.max(exchangeCount(counted), callCount(counted));
-  if (used >= cfg.maxExchangesPerPause) {
-    return { failed: "exchange-limit", finalExchange: false };
+  if (limit === "exchange-limit") {
+    return { failed: limit, finalExchange: false };
   }
-  if (commitmentCount({ log, ownerPrompts }) >= cfg.maxCommitments) {
-    return { failed: "commitment-limit", finalExchange: false };
+  if (limit === "commitment-limit") {
+    alertLimitOnce({
+      ...alert,
+      at: "commitment",
+      text: limitSummary({
+        at: "commitment",
+        commitments: counts.commitments,
+        cap: cfg.maxCommitments,
+        spentUsd: dailySpendUsd(alert.now, home),
+        budgetUsd: cfg.dailyBudgetUsd,
+      }),
+      resetAt: lastCommitmentReset(ownerPrompts),
+    });
+    return { failed: limit, finalExchange: false };
   }
   if (budgetReached(home, deps)) {
-    alertBudgetOnce(deps.now(), deps.notify, home, deps.readConfig, a.repo);
+    alertLimitOnce({
+      ...alert,
+      at: "budget",
+      text: limitSummary({
+        at: "budget",
+        commitments: counts.commitments,
+        cap: cfg.maxCommitments,
+        spentUsd: dailySpendUsd(alert.now, home),
+        budgetUsd: cfg.dailyBudgetUsd,
+      }),
+      resetAt: "",
+    });
     return { failed: "budget-reached", finalExchange: false };
   }
-  return { failed: null, finalExchange: used + 1 >= cfg.maxExchangesPerPause };
+  return {
+    failed: null,
+    finalExchange: counts.used + 1 >= cfg.maxExchangesPerPause,
+  };
 }

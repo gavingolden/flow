@@ -14,7 +14,7 @@ import {
   updateDecisionMeta,
   type DecisionMeta,
 } from "./decision-store";
-import { budgetReached } from "./exec-review-gates";
+import { budgetReached, queuedLimit } from "./exec-review-gates";
 import { overlap, sharesFile } from "./exec-review-overlap";
 import { withFileLockSync } from "./lock";
 import { EXEC_TIMEOUT_SEC, type ExecReviewDeps } from "./exec-review-shared";
@@ -71,7 +71,7 @@ const START_LOCK = { timeoutMs: 5000, pollMs: 25 };
 
 type Claim = { kind: "claimed"; meta: DecisionMeta; worktree: string };
 
-/** The start rule, the daily budget and the claim, as one step under one lock per repo home. */
+/** The start rule, the exchange and commitment limits, the daily budget and the claim, as one step under one lock per repo home. */
 function claim(
   home: string,
   id: string,
@@ -86,6 +86,8 @@ function claim(
       if (!worktree) return { kind: "spawn-failed" };
       const start = canStart(meta, listDecisions(home));
       if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
+      const limit = queuedLimit(home, meta, deps);
+      if (limit !== null) return { kind: "blocked", blockedBy: limit };
       if (budgetReached(home, deps, id)) {
         return { kind: "blocked", blockedBy: "budget" };
       }

@@ -42,6 +42,7 @@ export const TELEMETRY_EVENTS = [
   "plan-review.fallback",
   "manager.wake",
   "manager.heartbeat",
+  "manager.send",
   "playwright.install",
 ] as const;
 

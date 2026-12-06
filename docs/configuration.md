@@ -365,7 +365,7 @@ including the immediate re-emit of a wake the manager has not acknowledged,
 whose settle time is 0: attributes are `events` (how many), `kinds` and
 `settleMs` — never a slug), and `manager.heartbeat` (one per heartbeat
 check of in-scope pipelines' PRs: how many pipelines it looked at and how many
-had merged out of band), and `playwright.install` (one per worktree creation or `flow-playwright-ensure` run that installed, failed to install, or found the pinned Playwright browser missing with downloads turned off: outcome, reason, revision and durationMs only). Every event
+had merged out of band), `manager.send` (one per message the orchestrator window tries to send a pipeline: `kind`, `by` (`manager` or `owner`), `allowed` and `refusal` (the refusal id, or `none`) only, never a pipeline, repo or message text), and `playwright.install` (one per worktree creation or `flow-playwright-ensure` run that installed, failed to install, or found the pinned Playwright browser missing with downloads turned off: outcome, reason, revision and durationMs only). Every event
 carries the same `slug` / `pr` / `repo` / `session_id` correlation
 quadruple (`resolveCorrelation` in `bin/lib/telemetry.ts`) so a reader can
 reconstruct one pipeline run by filtering on any one of the four. A fifth

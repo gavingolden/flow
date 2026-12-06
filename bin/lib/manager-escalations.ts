@@ -5,6 +5,7 @@
  */
 
 import { pauseKeyForPhase, readDecisionMeta } from "./decision-store";
+import type { LimitEscalation } from "./manager-limits";
 import { activeRecords, readStandingRecords } from "./manager-standing";
 import type { StandingRecord } from "./manager-standing";
 import { readState } from "./state";
@@ -26,4 +27,17 @@ export function splitEscalations(
     (atPause ? live : gone).push(r);
   }
   return { live, gone };
+}
+
+/** Every escalation record, open or closed, in the shape the limit counts read. */
+export function limitEscalations(records: StandingRecord[]): LimitEscalation[] {
+  return records
+    .filter((r) => r.kind === "escalation" && r.slug !== undefined)
+    .map((r) => ({
+      id: r.id,
+      slug: r.slug as string,
+      ...(r.pr === undefined ? {} : { pr: r.pr }),
+      ...(r.shownAt === undefined ? {} : { shownAt: r.shownAt }),
+      ...(r.closedAt === undefined ? {} : { closedAt: r.closedAt }),
+    }));
 }

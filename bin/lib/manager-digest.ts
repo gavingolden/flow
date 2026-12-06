@@ -13,6 +13,7 @@ export const DIGEST_KINDS: ReadonlySet<string> = new Set([
   "exec-decision",
   "ruling-written",
   "budget-alert",
+  "limit-alert",
 ]);
 
 export function readDigestSeen(home: string = managerHome()): string | null {

@@ -220,12 +220,10 @@ function sentApprove(log: ManagerLogEntry[], send: ManagerLogEntry): boolean {
   return d?.action === "approve" && d.by !== "owner";
 }
 
-export function commitmentCount(a: {
-  log: ManagerLogEntry[];
-  ownerPrompts: OwnerWords[];
-}): number {
+/** Timestamp of the owner prompt that last reset the commitment count; the epoch when none did. */
+export function lastCommitmentReset(ownerPrompts: OwnerWords[]): string {
   let reset = EPOCH;
-  for (const p of sortedPrompts(a.ownerPrompts)) {
+  for (const p of sortedPrompts(ownerPrompts)) {
     const hit = shouldReset("commitment", {
       kind: "owner-prompt",
       text: p.text,
@@ -234,6 +232,33 @@ export function commitmentCount(a: {
     });
     if (hit) reset = p.ts;
   }
+  return reset;
+}
+
+const money = (n: number) =>
+  `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The one summary the owner reads when a commitment or budget limit is reached. */
+export function limitSummary(a: {
+  at: "commitment" | "budget";
+  commitments: number;
+  cap: number;
+  spentUsd: number;
+  budgetUsd: number;
+}): string {
+  const spend = `Decision calls today: ${money(a.spentUsd)} of ${money(a.budgetUsd)}.`;
+  if (a.at === "budget") {
+    return `Today's decision budget is reached. ${spend} Decisions resume tomorrow, or when manager.dailyBudgetUsd is raised.`;
+  }
+  const committed = money(a.commitments * MEDIAN_RUN_COST_USD);
+  return `The manager has committed to ${a.commitments} of ${a.cap} pipelines since you last answered, about ${committed} at the median ${money(MEDIAN_RUN_COST_USD)} a run. ${spend} Type continue, or anything that is not a question, to go on.`;
+}
+
+export function commitmentCount(a: {
+  log: ManagerLogEntry[];
+  ownerPrompts: OwnerWords[];
+}): number {
+  const reset = lastCommitmentReset(a.ownerPrompts);
   const committed = new Set<string>();
   for (const e of a.log) {
     if (e.slug === undefined || at(e.ts) <= at(reset)) continue;

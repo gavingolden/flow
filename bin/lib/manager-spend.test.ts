@@ -7,7 +7,13 @@ import {
   readManagerLog,
   type DecisionLogPayload,
 } from "./manager-log";
-import { alertBudgetOnce, budgetReached, dailySpendUsd } from "./manager-spend";
+import { limitSummary } from "./manager-limits";
+import {
+  alertBudgetOnce,
+  alertLimitOnce,
+  budgetReached,
+  dailySpendUsd,
+} from "./manager-spend";
 
 let home: string;
 beforeEach(() => {
@@ -135,7 +141,7 @@ describe("alertBudgetOnce", () => {
     expect(reason).toContain("big-one $12.00");
     expect(reason).toContain("small-one $8.00");
     const alerts = readManagerLog({}, home).filter(
-      (e) => e.kind === "budget-alert",
+      (e) => e.kind === "limit-alert",
     );
     expect(alerts).toHaveLength(1);
     expect(alerts[0].reason).toBe(reason);
@@ -150,29 +156,77 @@ describe("alertBudgetOnce", () => {
     );
     expect(sent).toHaveLength(2);
   });
+});
 
-  it("should name the repo and decision calls for a per-repo home", () => {
-    appendManagerLog(
-      {
-        ts: NOON.toISOString(),
-        kind: "decision",
-        repo: "flow",
-        slug: "alpha",
-        decision: { ...decisionLine, costUsd: 9 },
-      },
-      { home },
-    );
+describe("alertLimitOnce", () => {
+  const send = (
+    at: "commitment" | "budget",
+    now: Date,
+    sent: string[][],
+    resetAt = "",
+    text = "t",
+  ) =>
+    alertLimitOnce({
+      at,
+      home,
+      repo: "flow",
+      now,
+      notify: (a) => sent.push(a),
+      text,
+      resetAt,
+    });
+  const summary = limitSummary({
+    at: "commitment",
+    commitments: 30,
+    cap: 30,
+    spentUsd: 12.5,
+    budgetUsd: 300,
+  });
+
+  it("should notify one summary per reset of the commitment count and again after a reset", () => {
     const sent: string[][] = [];
-    expect(
-      alertBudgetOnce(NOON, (a) => sent.push(a), home, cfg(5), "flow"),
-    ).toBe(true);
-    const reason = sent[0][5];
-    expect(reason).toContain("flow's decision calls");
-    expect(reason).toContain("alpha $9.00");
-    expect(reason).not.toContain("executive reviews");
-    const alert = readManagerLog({}, home).find(
-      (e) => e.kind === "budget-alert",
+
+    expect(send("commitment", NOON, sent, "r1", summary)).toBe(true);
+    expect(send("commitment", NOON, sent, "r1", summary)).toBe(false);
+    expect(send("commitment", NOON, sent, "r2", summary)).toBe(true);
+
+    expect(sent).toHaveLength(2);
+    expect(sent[0][5]).toContain("30 of 30");
+    expect(sent[0][5]).toContain("$1,392.60");
+    expect(sent[0][5]).toContain("$12.50 of $300.00");
+    expect(sent[0][5]).toContain("continue");
+  });
+
+  it("should alert for the budget once per day", () => {
+    const sent: string[][] = [];
+    expect(send("budget", NOON, sent)).toBe(true);
+    expect(send("budget", NOON, sent)).toBe(false);
+    expect(send("budget", new Date(2026, 10, 13, 12), sent)).toBe(true);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("should keep the budget and commitment alerts apart", () => {
+    const sent: string[][] = [];
+    expect(send("budget", NOON, sent)).toBe(true);
+    expect(send("commitment", NOON, sent, "r1")).toBe(true);
+  });
+
+  it("should notify the repo's window and append one limit-alert line per alert", () => {
+    const sent: string[][] = [];
+    send("commitment", NOON, sent, "r1", "the text");
+    send("commitment", NOON, sent, "r1", "the text");
+
+    expect(sent[0].slice(0, 4)).toEqual([
+      "--status",
+      "waiting",
+      "--slug",
+      "manager-flow",
+    ]);
+    const alerts = readManagerLog({}, home).filter(
+      (e) => e.kind === "limit-alert",
     );
-    expect(alert?.repo).toBe("flow");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].repo).toBe("flow");
+    expect(alerts[0].reason).toBe("the text");
   });
 });

@@ -1,98 +1,42 @@
 #!/usr/bin/env bun
 /**
- * Claude Code PreToolUse hook (matcher `SendMessage`) for the global manager's
- * settings: the manager may message only a pipeline whose slug its scope
- * covers. The peer name is the slug (pipelines launch with `--name <slug>`),
- * optionally followed by a ` [ref]` suffix that is stripped first.
+ * Claude Code PreToolUse hook (matcher `SendMessage`) for an orchestrator
+ * window. Nothing reaches a pipeline unless a logged decision produced exactly
+ * that text: `checkSend` runs the rows in order and fails closed. With no repo
+ * home (`FLOW_MANAGER_REPO` unset) every send is denied.
  *
- * Fails CLOSED, unlike `flow-bg-loop-guard`: a malformed payload, an unknown
- * tool, a name that is not a slug, or a pipeline outside the scope all deny.
- * `scopeCovers` is the predicate, so a finished pipeline is not messageable.
- *
- *   flow-manager-send-guard            hook mode: payload on stdin; a deny is
- *                                      printed as PreToolUse JSON, an allow
- *                                      logs `manager-send` and prints nothing
- *   flow-manager-send-guard --to NAME  prints the same verdict as one JSON
- *                                      line; exit 0 allow, 2 deny
+ * An allow appends one `manager-send` line to the repo's log, closes the
+ * escalation an owner-carried message answers, and prints nothing. A refusal
+ * prints the reason as PreToolUse deny JSON and writes no log line, so it never
+ * counts toward the exchange limit. Both record one `manager.send` event.
  */
 
-import { appendManagerLog } from "./lib/manager-log";
+import * as path from "node:path";
+import { windowHome } from "./lib/manager-home";
+import { claimManagerLogKey } from "./lib/manager-log";
+import { MESSAGE_KINDS } from "./lib/manager-message";
+import { sendCheckDeps } from "./lib/manager-send-deps";
 import {
-  identityForState,
-  scopeCovers,
-  ALLOWED_SCOPE_KINDS,
-} from "./lib/manager-scope";
+  checkSend,
+  type SendCheckDeps,
+  type SendRefusal,
+  type SendVerdict,
+} from "./lib/manager-send-check";
+import { closeRecord } from "./lib/manager-standing-write";
+import type { ReadConfigFile } from "./lib/modules-config";
 import { readHookStdin } from "./lib/hook-stdin";
-import { isValidSlug } from "./lib/slug";
-import { readState } from "./lib/state";
+import { recordEvent } from "./lib/telemetry";
 
-export type SendDeps = { home?: string; stateDir?: string };
-export type SendVerdict =
-  | { allow: true; slug: string }
-  | { allow: false; reason: string };
-
-const deny = (reason: string): SendVerdict => ({ allow: false, reason });
-
-/** `my-slug [ref]` -> `my-slug`. */
-export function peerSlug(name: string): string {
-  return name.replace(/\s*\[[^\]]*\]\s*$/, "").trim();
-}
-
-export function verdictForName(
-  name: unknown,
-  deps: SendDeps = {},
-): SendVerdict {
-  if (typeof name !== "string")
-    return deny("the SendMessage target is missing");
-  const slug = peerSlug(name);
-  if (!isValidSlug(slug)) {
-    return deny(
-      `'${name}' is not a pipeline slug, so the manager may not message it`,
-    );
-  }
-  if (!scopeCovers(slug, deps)) {
-    return deny(
-      `pipeline '${slug}' is outside the manager's scope (${ALLOWED_SCOPE_KINDS}) or already finished; ask the owner to widen the scope`,
-    );
-  }
-  return { allow: true, slug };
-}
-
-export function decideSend(input: unknown, deps: SendDeps = {}): SendVerdict {
-  try {
-    if (input === null || typeof input !== "object") {
-      return deny("malformed SendMessage payload");
-    }
-    const obj = input as { tool_name?: unknown; tool_input?: unknown };
-    if (obj.tool_name !== "SendMessage") {
-      return deny("this guard only judges SendMessage calls");
-    }
-    const ti = obj.tool_input;
-    if (ti === null || typeof ti !== "object") {
-      return deny("malformed SendMessage payload");
-    }
-    return verdictForName((ti as { to?: unknown }).to, deps);
-  } catch {
-    return deny("could not judge the SendMessage call");
-  }
-}
-
-function logAllowed(slug: string, deps: SendDeps): void {
-  try {
-    const state = readState(slug, deps.stateDir);
-    appendManagerLog(
-      {
-        ts: new Date().toISOString(),
-        kind: "manager-send",
-        repo: state ? identityForState(state).repo : "unknown",
-        slug,
-      },
-      { home: deps.home },
-    );
-  } catch {
-    // the verdict never depends on the log
-  }
-}
+export type GuardDeps = {
+  env?: NodeJS.ProcessEnv;
+  /** Root of the per-repo homes; the real one is `~/.flow/manager`. */
+  root?: string;
+  stateDir?: string;
+  readConfig?: ReadConfigFile;
+  now?: () => Date;
+  check?: Partial<SendCheckDeps>;
+  record?: (attrs: Record<string, unknown>) => void;
+};
 
 export function denyOutput(reason: string): string {
   return `${JSON.stringify({
@@ -104,6 +48,13 @@ export function denyOutput(reason: string): string {
   })}\n`;
 }
 
+function deniedText(v: Extract<SendVerdict, { allow: false }>): string {
+  const next = v.requeued
+    ? ` A new decision, ${v.requeued}, was queued with that line in its packet; send its message when it is prepared.`
+    : "";
+  return `the send was refused (${v.reason}): ${v.detail}.${next}`;
+}
+
 /** The CLI body, with the I/O injected so it is testable. Returns the exit code. */
 export async function main(
   argv: string[],
@@ -112,29 +63,117 @@ export async function main(
     out: (s: string) => void;
     err: (s: string) => void;
   },
-  deps: SendDeps = {},
+  deps: GuardDeps = {},
 ): Promise<number> {
-  if (argv[0] === "--to") {
-    if (argv.length !== 2) {
-      io.err("usage: flow-manager-send-guard [--to <name>]\n");
-      return 2;
-    }
-    const v = verdictForName(argv[1], deps);
-    io.out(`${JSON.stringify(v)}\n`);
-    return v.allow ? 0 : 2;
-  }
   if (argv.length > 0) {
-    io.err("usage: flow-manager-send-guard [--to <name>]\n");
+    io.err("usage: flow-manager-send-guard (the hook payload is on stdin)\n");
     return 2;
   }
+  const env = deps.env ?? process.env;
+  const now = deps.now ?? (() => new Date());
+  const record =
+    deps.record ?? ((attrs) => recordEvent("manager.send", attrs, { env }));
+  const emit = (
+    allowed: boolean,
+    refusal: SendRefusal | "none",
+    kind?: string,
+    by?: string,
+  ) =>
+    record({
+      kind:
+        kind !== undefined && MESSAGE_KINDS.some((k) => k === kind)
+          ? kind
+          : "none",
+      by: by === "manager" || by === "owner" ? by : "none",
+      allowed,
+      refusal,
+    });
+  const deny = (
+    reason: SendRefusal,
+    text: string,
+    kind?: string,
+    by?: string,
+  ) => {
+    emit(false, reason, kind, by);
+    io.out(denyOutput(text));
+    return 0;
+  };
+
+  const home = windowHome(env, deps.root);
+  if (home === null) {
+    return deny(
+      "out-of-scope",
+      "this window has no repo home (FLOW_MANAGER_REPO is not set), so nothing may be sent",
+    );
+  }
+  const repo = env.FLOW_MANAGER_REPO ?? path.basename(home);
   let verdict: SendVerdict;
   try {
-    verdict = decideSend(JSON.parse(await io.readStdin()), deps);
+    const checkDeps = {
+      ...sendCheckDeps({
+        home,
+        repo,
+        stateDir: deps.stateDir,
+        readConfig: deps.readConfig,
+      }),
+      ...deps.check,
+    };
+    verdict = checkSend(JSON.parse(await io.readStdin()), checkDeps);
   } catch {
-    verdict = deny("malformed SendMessage payload");
+    verdict = {
+      allow: false,
+      reason: "malformed",
+      detail: "the SendMessage payload could not be read",
+    };
   }
-  if (verdict.allow) logAllowed(verdict.slug, deps);
-  else io.out(denyOutput(verdict.reason));
+  if (!verdict.allow) {
+    return deny(verdict.reason, deniedText(verdict), verdict.kind, verdict.by);
+  }
+  try {
+    const written = claimManagerLogKey(
+      verdict.slug,
+      {
+        ts: now().toISOString(),
+        kind: "manager-send",
+        repo,
+        slug: verdict.slug,
+        key: `send:${verdict.decisionId}`,
+        decisionId: verdict.decisionId,
+        messageKind: verdict.kind,
+        by: verdict.by,
+        ...(verdict.pauseKey ? { pauseKey: verdict.pauseKey } : {}),
+      },
+      { home },
+    );
+    if (!written) {
+      return deny(
+        "already-sent",
+        `the send was refused (already-sent): decision ${verdict.decisionId} was already sent.`,
+        verdict.kind,
+        verdict.by,
+      );
+    }
+  } catch {
+    return deny(
+      "malformed",
+      "the send was refused: it could not be recorded in the log.",
+      verdict.kind,
+      verdict.by,
+    );
+  }
+  if (verdict.answeredEscalation) {
+    try {
+      closeRecord(
+        home,
+        verdict.answeredEscalation,
+        now(),
+        verdict.ownerPromptId,
+      );
+    } catch {
+      // the send is already recorded; an escalation left open is only a stale entry
+    }
+  }
+  emit(true, "none", verdict.kind, verdict.by);
   return 0;
 }
 
