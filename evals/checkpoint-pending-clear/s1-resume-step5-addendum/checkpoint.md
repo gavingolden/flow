@@ -1,1 +1,3 @@
-approved — addendum: skip Task 3; rename `--foo` to `--bar`
+- [one-time] approved
+- [one-time] skip Task 3
+- [one-time] rename `--foo` to `--bar`

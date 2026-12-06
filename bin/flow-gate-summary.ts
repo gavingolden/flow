@@ -93,6 +93,11 @@ import {
 } from "./lib/merge-allow-rule";
 import { userSettingsPath } from "./lib/claude-user-settings";
 import { recordEvent } from "./lib/telemetry";
+import {
+  CLEAR_ADVICE_THRESHOLD_TOKENS,
+  sessionContextTokens,
+} from "./lib/session-context";
+import { defaultProjectsRoot } from "./lib/session-discovery";
 import { collectRunAttribution } from "./lib/run-attribution";
 import {
   appendRunAttribution,
@@ -184,6 +189,8 @@ export type GateSummaryInputs = {
   worktree?: string;
   planFile?: string;
   echoProse?: boolean;
+  /** Measured context tokens of the live session (awaiting-approval only). */
+  contextTokens?: number;
   cleanup?: CleanupInput;
   /** One sentence, already clamped to TLDR_MAX_WORDS — see `clampTldr`. */
   tldr?: string;
@@ -840,6 +847,17 @@ function suppressed(content: string | undefined): boolean {
   return content.trim() === "";
 }
 
+/** The awaiting-approval NEXT ACTION text: recommends a fresh start once context is large. */
+export function approvalNextAction(contextTokens: number | undefined): string {
+  if (
+    contextTokens !== undefined &&
+    contextTokens >= CLEAR_ADVICE_THRESHOLD_TOKENS
+  ) {
+    return `reply "approve, then clear" (recommended: this session already holds ~${Math.round(contextTokens / 1000)}k tokens; the approved plan carries over) / approve / redirect <new direction> / cancel`;
+  }
+  return 'reply approve (or "approve, then clear" for a fresh context) / redirect <new direction> / cancel';
+}
+
 export function render(inputs: GateSummaryInputs): string {
   switch (inputs.status) {
     case "merged":
@@ -1061,7 +1079,7 @@ function renderAwaitingApproval(inputs: GateSummaryInputs): string {
   lines.push("STATUS: AWAITING APPROVAL");
   const why = oneLine(inputs.why);
   if (why) lines.push(`WHY: ${why}`);
-  lines.push("NEXT ACTION: reply approve / redirect <new direction> / cancel");
+  lines.push(`NEXT ACTION: ${approvalNextAction(inputs.contextTokens)}`);
   // Carried-over untracked items (file #N / drop #N replies), pm lens
   // only — omitted entirely when there are none, unlike the terminal
   // renderers' `UNTRACKED: none` default, since a plan-pending-review
@@ -1406,6 +1424,13 @@ export function run(
     worktree: parsed.worktree,
     planFile: parsed.planFile,
     echoProse: parsed.echoProse,
+    contextTokens:
+      parsed.status === "awaiting-approval"
+        ? (sessionContextTokens(
+            opts?.env ?? process.env,
+            opts?.projectsRoot ?? defaultProjectsRoot(),
+          ) ?? undefined)
+        : undefined,
     cleanup,
     lens,
     untrackedBlock,
