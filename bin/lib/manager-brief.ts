@@ -34,7 +34,7 @@ export const BRIEF_PR_SECTIONS = [
 
 export const BRIEF_PLAN_SECTIONS = [
   "Open Questions",
-  "Candidate follow-ups",
+  "Candidate follow-up issues",
 ] as const;
 
 const SECTION_CHAR_LIMIT = 4000;
@@ -52,7 +52,7 @@ export function extractPrSections(
   const lines = markdown.split("\n");
   const out: Record<string, string> = {};
   for (const heading of headings) {
-    const re = new RegExp(`^#{2,3}\\s+${escapeRegExp(heading)}\\s*$`, "i");
+    const re = new RegExp(`^#{1,3}\\s+${escapeRegExp(heading)}\\s*$`, "i");
     let at = -1;
     lines.forEach((l, i) => {
       if (re.test(l)) at = i;
@@ -60,7 +60,7 @@ export function extractPrSections(
     if (at === -1) continue;
     let end = lines.length;
     for (let i = at + 1; i < lines.length; i++) {
-      if (/^#{2,3}\s+/.test(lines[i])) {
+      if (/^#{1,3}\s+/.test(lines[i])) {
         end = i;
         break;
       }

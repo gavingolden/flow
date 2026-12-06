@@ -235,7 +235,7 @@ export function lastCommitmentReset(ownerPrompts: OwnerWords[]): string {
   return reset;
 }
 
-const money = (n: number) =>
+export const money = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The one summary the owner reads when a commitment or budget limit is reached. */

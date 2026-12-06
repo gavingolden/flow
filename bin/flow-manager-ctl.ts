@@ -21,6 +21,7 @@
  *   owner-reply --kind approve|redirect|answer|cancel   prepares the owner's answer
  *   note --slug <s> (--standing <id> | --prompt <id>)   prepares a copied note
  *   reverse --decision <id> --kind redirect|cancel      prepares the owner's reversal
+ *   status                     the status table: limits line first, run costs per pipeline
  *   mode watch|drive           drive needs an owner prompt since the wake
  *   ack                        the manager has handled the last wake
  *
@@ -35,6 +36,7 @@ import { digestSince, markSeen, readDigestSeen } from "./lib/manager-digest";
 import { windowHome } from "./lib/manager-home";
 import { appendManagerLog } from "./lib/manager-log";
 import { runOwnerVerb } from "./lib/manager-ctl-owner";
+import { statusText, type StatusDeps } from "./lib/manager-ctl-status";
 import { runRecordsVerb } from "./lib/manager-ctl-records";
 import { ownerTypedSinceWake } from "./lib/manager-owner-gate";
 import {
@@ -71,6 +73,7 @@ export type CtlDeps = {
   stateDir?: string;
   now?: () => Date;
   exec?: ExecFn;
+  cost?: StatusDeps["cost"];
   out?: (s: string) => void;
   err?: (s: string) => void;
 };
@@ -256,6 +259,13 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
         out,
         err,
       });
+    case "status":
+      out(
+        (
+          await statusText({ home, now: now(), stateDir, cost: deps.cost })
+        ).trimEnd(),
+      );
+      return 0;
     case "ack":
       ackWake(home);
       updateManagerRecord(home, (r) => ({
@@ -266,7 +276,7 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
       return 0;
     default:
       return bad(
-        "usage: flow-manager-ctl brief|digest|proposal|ruling|scope|standing|hold|unhold|outbox|owner-reply|note|reverse|mode|ack …",
+        "usage: flow-manager-ctl brief|digest|proposal|ruling|scope|standing|hold|unhold|outbox|owner-reply|note|reverse|status|mode|ack …",
       );
   }
 }

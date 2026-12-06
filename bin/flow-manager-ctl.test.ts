@@ -113,6 +113,39 @@ describe("mode", () => {
   });
 });
 
+describe("status", () => {
+  it("prints the limits line first, then rows with run costs", async () => {
+    scopeTo("repo:flow");
+    writeManagerRecord(REC, home);
+    put("mine", "/r/flow", "implementing");
+    put("elsewhere", "/r/other", "implementing");
+    const lines: string[] = [];
+    const code = await run(["status"], {
+      root: dir,
+      env: { FLOW_MANAGER_REPO: "flow" },
+      stateDir,
+      now: () => NOW,
+      cost: async () => ({
+        total: 12.5,
+        byModel: {},
+        delegatedUsd: 0,
+        unknownModels: [],
+        hasData: true,
+      }),
+      out: (s) => lines.push(s),
+      err: () => {},
+    });
+    const out = lines.join("\n");
+    expect(code).toBe(0);
+    const body = out.split("\n").filter((l) => l !== "");
+    expect(body[0]).toBe("# Manager status");
+    expect(body[2]).toMatch(/^Limits: 0\/\d+ runs committed/);
+    expect(out).toContain("(window turns not included)");
+    expect(out).toMatch(/\| mine \|.*\| - \| \$12\.50 \|/);
+    expect(out).not.toContain("elsewhere");
+  });
+});
+
 describe("ack", () => {
   it("sets lastAckAt on the record", async () => {
     writeManagerRecord(REC, home);

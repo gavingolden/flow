@@ -362,8 +362,6 @@ export async function run(
         states,
         now,
         {
-          openProposals: 0,
-          liveNotes: 0,
           aliveAt: hhmm(now),
           ...(budgetLine ? { budgetLine } : {}),
         },

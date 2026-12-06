@@ -4,7 +4,22 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeManagerRecord, type ManagerRecord } from "./manager-record";
 import { stateInScope, updateScope } from "./manager-scope";
-import { renderManagerStatus, writeManagerStatus } from "./manager-status";
+import {
+  limitsLine,
+  renderManagerStatus,
+  writeManagerStatus,
+} from "./manager-status";
+import {
+  approvedBy,
+  reversedApprovals,
+  statusFacts,
+} from "./manager-status-facts";
+import {
+  appendManagerLog,
+  readManagerLog,
+  type ManagerLogEntry,
+} from "./manager-log";
+import { renderSamples } from "./manager-status-samples";
 import type { PipelineState } from "./state";
 
 const NOW = new Date("2026-11-08T00:00:00.000Z");
@@ -15,7 +30,16 @@ const state = (over: Partial<PipelineState>): PipelineState => ({
   updatedAt: "2026-11-07T23:00:00.000Z",
   ...over,
 });
-const extra = { openProposals: 2, liveNotes: 1 };
+const extra = {
+  limits: {
+    atExchangeLimit: [],
+    commitments: 0,
+    commitmentCap: 30,
+    spentUsd: 0,
+    budgetUsd: 300,
+  },
+  reversals: 0,
+};
 
 describe("renderManagerStatus", () => {
   it("lists a gated pipeline first with its owner action and a 3d waiting age", () => {
@@ -46,7 +70,10 @@ describe("renderManagerStatus", () => {
     expect(rows[0]).toContain("| 3d |");
     expect(rows[1]).toContain("| busy |");
     expect(rows[1]).toContain("| - | 1h |");
-    expect(out).toContain("open proposals: 2 · live notes: 1");
+    expect(out).toContain(
+      "Limits: 0/30 runs committed · $0.00 of $300.00 decision calls today (window turns not included) · at exchange limit: none",
+    );
+    expect(out).not.toContain("#1 ");
   });
 
   it("says a gated pipeline waited 7+ days on you, and only past 7 days", () => {
@@ -149,10 +176,12 @@ describe("renderManagerStatus view", () => {
     expect(out).not.toContain("theirs");
   });
 
-  it("prints the #N handle beside a needs-you row", () => {
-    const out = renderManagerStatus(states, NOW, extra, {
-      handleFor: (s) => (s.slug === "theirs" ? 3 : undefined),
-    });
+  it("prints the PR number beside a needs-you row", () => {
+    const out = renderManagerStatus(
+      [state({ slug: "theirs", phase: "gated", pr: 3 })],
+      NOW,
+      extra,
+    );
     expect(out).toContain("| #3 PR is gated");
   });
 
@@ -200,11 +229,9 @@ describe("writeManagerStatus", () => {
   const read = () => fs.readFileSync(path.join(home, "status.md"), "utf8");
 
   it("renders the full table with no scope.json", () => {
-    writeManagerStatus(states, NOW, extra, home);
+    writeManagerStatus(states, NOW, {}, home);
     expect(read()).toBe(
-      renderManagerStatus(states, NOW, extra, {
-        handleFor: () => 1,
-      }),
+      renderManagerStatus(states, NOW, statusFacts(states, home, NOW)),
     );
     expect(read()).toContain("| theirs |");
   });
@@ -212,14 +239,14 @@ describe("writeManagerStatus", () => {
   it("filters to the scope while a manager record exists", () => {
     scope();
     writeManagerRecord(record, home);
-    writeManagerStatus(states, NOW, extra, home);
+    writeManagerStatus(states, NOW, {}, home);
     expect(read()).toContain("| mine |");
     expect(read()).not.toContain("theirs");
   });
 
   it("renders the full table when scope.json exists but no manager record does", () => {
     scope();
-    writeManagerStatus(states, NOW, extra, home);
+    writeManagerStatus(states, NOW, {}, home);
     expect(read()).toContain("| mine |");
     expect(read()).toContain("| theirs |");
     expect(read()).not.toContain("## Not in scope");
@@ -229,32 +256,189 @@ describe("writeManagerStatus", () => {
     expect(stateInScope(state({ phase: "merged" }), scope())).toBe(true);
   });
 
-  it("assigns stable handles and reuses them across writes", () => {
-    const first = [
-      state({ slug: "a", phase: "gated" }),
-      state({ slug: "b", phase: "needs-human" }),
-    ];
-    writeManagerStatus(first, NOW, extra, home);
-    expect(read()).toMatch(/\| a \|.*#1 PR is gated/);
-    expect(read()).toMatch(/\| b \|.*#2 needs a human/);
-    const reordered = [
-      state({ slug: "c", phase: "gated" }),
-      first[1]!,
-      first[0]!,
-    ];
-    writeManagerStatus(reordered, NOW, extra, home);
-    expect(read()).toMatch(/\| a \|.*#1 /);
-    expect(read()).toMatch(/\| b \|.*#2 /);
-    expect(read()).toMatch(/\| c \|.*#3 /);
+  it("renders no handle column and writes no handles file", () => {
+    writeManagerStatus(
+      [state({ slug: "a", phase: "gated", pr: 7 })],
+      NOW,
+      {},
+      home,
+    );
+    expect(read()).toMatch(/\| a \|.*\| #7 PR is gated/);
+    expect(fs.existsSync(path.join(home, "handles.json"))).toBe(false);
+  });
+
+  it("writes the limits line and no run costs", () => {
+    writeManagerStatus(states, NOW, {}, home);
+    expect(read()).toMatch(/Limits: 0\/\d+ runs committed/);
+    expect(read()).toContain("(window turns not included)");
+    expect(read()).not.toContain("Run cost");
   });
 
   it("reports changed only when the content differs apart from the timestamp", () => {
-    expect(writeManagerStatus(states, NOW, extra, home).changed).toBe(true);
+    expect(writeManagerStatus(states, NOW, {}, home).changed).toBe(true);
     const later = new Date(NOW.getTime() + 60_000);
-    expect(writeManagerStatus(states, later, extra, home).changed).toBe(false);
+    expect(writeManagerStatus(states, later, {}, home).changed).toBe(false);
     expect(
-      writeManagerStatus(states, later, { ...extra, liveNotes: 9 }, home)
-        .changed,
+      writeManagerStatus(states, later, { budgetLine: "paused" }, home).changed,
     ).toBe(true);
+  });
+});
+
+describe("limitsLine", () => {
+  const base = {
+    atExchangeLimit: [],
+    commitments: 0,
+    commitmentCap: 30,
+    spentUsd: 0,
+    budgetUsd: 300,
+  };
+
+  it("reads with zero values and names the omitted window turns", () => {
+    expect(limitsLine(base)).toBe(
+      "Limits: 0/30 runs committed · $0.00 of $300.00 decision calls today (window turns not included) · at exchange limit: none",
+    );
+  });
+
+  it("reads with non-zero values and the pipelines at their limit", () => {
+    expect(
+      limitsLine({
+        ...base,
+        atExchangeLimit: ["a", "b"],
+        commitments: 3,
+        spentUsd: 1.2,
+      }),
+    ).toBe(
+      "Limits: 3/30 runs committed · $1.20 of $300.00 decision calls today (window turns not included) · at exchange limit: a, b",
+    );
+  });
+});
+
+describe("status facts", () => {
+  let home: string;
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "mfacts-"));
+  });
+  afterEach(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const at = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
+  const log = (e: Partial<ManagerLogEntry> & Pick<ManagerLogEntry, "kind">) =>
+    appendManagerLog({ ts: at(30), repo: "flow", ...e }, { home });
+  const approve = (
+    slug: string,
+    decisionId: string,
+    by?: "owner" | "manager",
+    ts = at(30),
+  ) =>
+    log({
+      kind: "decision",
+      slug,
+      ts,
+      decision: {
+        decisionId,
+        kind: "plan",
+        action: "approve",
+        ...(by ? { by } : {}),
+      } as ManagerLogEntry["decision"],
+    });
+  const readLog = () => readManagerLog({}, home);
+
+  it("lists a pipeline with five exchanges at its pause as at its limit", () => {
+    const s = state({ slug: "busy", phase: "plan-pending-review" });
+    for (let i = 0; i < 5; i++) {
+      log({
+        kind: "manager-send",
+        slug: "busy",
+        pauseKey: "plan-approval",
+        decisionId: `d${i}`,
+        ts: at(20 - i),
+      });
+    }
+    const facts = statusFacts([s], home, NOW, () => ({}));
+    expect(facts.limits.atExchangeLimit).toEqual(["busy"]);
+    const idle = state({ slug: "idle", phase: "plan-pending-review" });
+    expect(
+      statusFacts([idle], home, NOW, () => ({})).limits.atExchangeLimit,
+    ).toEqual([]);
+  });
+
+  it("counts an approve later reversed by a decision-reversed line once", () => {
+    approve("a", "d1");
+    log({ kind: "decision-reversed", slug: "a", decisionId: "d1" });
+    log({ kind: "decision-reversed", slug: "a", decisionId: "d1" });
+    expect(reversedApprovals(readLog(), [state({ slug: "a" })])).toBe(1);
+  });
+
+  it("counts an orchestrator approve followed by a return to planning once, and ignores an owner approve", () => {
+    approve("a", "d1");
+    approve("b", "d2", "owner");
+    const back = state({
+      slug: "a",
+      phase: "planning",
+      phaseLog: [
+        { phase: "implementing", at: at(20) },
+        { phase: "planning", at: at(10) },
+      ],
+    });
+    const quiet = state({
+      slug: "b",
+      phase: "planning",
+      phaseLog: [{ phase: "planning", at: at(10) }],
+    });
+    expect(reversedApprovals(readLog(), [back, quiet])).toBe(1);
+    const before = state({
+      slug: "a",
+      phaseLog: [{ phase: "planning", at: at(60) }],
+    });
+    expect(reversedApprovals(readLog(), [before])).toBe(0);
+  });
+
+  it("reports who approved the plan: owner, orchestrator or nobody", () => {
+    approve("o", "d1", "owner");
+    approve("m", "d2");
+    approve("w", "d3", "manager");
+    expect(approvedBy(readLog(), "o")).toBe("owner");
+    expect(approvedBy(readLog(), "m")).toBe("orchestrator");
+    expect(approvedBy(readLog(), "w")).toBe("orchestrator");
+    expect(approvedBy(readLog(), "none")).toBe("-");
+  });
+});
+
+describe("run costs", () => {
+  const costs = {
+    a: { approvedBy: "owner" as const, usd: 10 },
+    b: { approvedBy: "owner" as const, usd: 30 },
+    c: { approvedBy: "orchestrator" as const, usd: 5 },
+    d: { approvedBy: "-" as const, usd: null },
+  };
+  const rows = ["a", "b", "c", "d"].map((slug) => state({ slug }));
+
+  it("renders per-row costs and a median per group when present", () => {
+    const out = renderManagerStatus(rows, NOW, { ...extra, costs });
+    expect(out).toContain("| Plan approved by | Run cost |");
+    expect(out).toMatch(/\| a \|.*\| owner \| \$10\.00 \|/);
+    expect(out).toMatch(/\| d \|.*\| - \| - \|/);
+    expect(out).toContain(
+      "Median run cost by who approved the plan: owner $20.00 (2 runs) · orchestrator $5.00 (1 run)",
+    );
+  });
+
+  it("renders no cost columns without costs, as in the waiter's write", () => {
+    const out = renderManagerStatus(rows, NOW, extra);
+    expect(out).not.toContain("Run cost");
+    expect(out).not.toContain("Median run cost");
+    expect(out).not.toContain("Plan approved by");
+  });
+
+  it("states how many approvals were later redirected or cancelled", () => {
+    expect(
+      renderManagerStatus(rows, NOW, { ...extra, reversals: 2 }),
+    ).toContain("Orchestrator approvals later redirected or cancelled: 2");
+  });
+});
+
+describe("rendered samples", () => {
+  it("pins the status table, the commitment-limit summary and the escalation wording", () => {
+    expect(renderSamples()).toMatchSnapshot();
   });
 });
