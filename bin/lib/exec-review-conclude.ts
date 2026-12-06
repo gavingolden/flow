@@ -25,10 +25,10 @@ import {
 import { screenedDocsUnchanged } from "./exec-review-recheck";
 import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult } from "./exec-review-types";
-import { appendManagerLog } from "./manager-log";
+import { claimManagerLogKey } from "./manager-log";
 import { prepareMessage, type MessageKind } from "./manager-message";
 import { openEscalation } from "./manager-standing-write";
-import { appendThread } from "./manager-thread";
+import { appendThread, readThread } from "./manager-thread";
 import { readState } from "./state";
 
 type Core = Omit<FinishResult, "decisionId" | "started" | "already">;
@@ -86,7 +86,12 @@ export function writeOutcome(
     });
     result.messagePath = path.join(dir, DECISION_FILES.message);
     deps.writeFile(result.messagePath, m.text);
-    if (meta.pauseKey) {
+    if (
+      meta.pauseKey &&
+      !readThread(home, meta.slug, meta.pauseKey).some(
+        (t) => t.decisionId === id,
+      )
+    ) {
       appendThread(home, meta.slug, meta.pauseKey, {
         ts,
         from: "manager",
@@ -122,25 +127,29 @@ export function writeOutcome(
     effort,
     message,
   });
-  appendManagerLog(
+  const logged = claimManagerLogKey(
+    meta.slug,
     {
       ts,
       kind: "decision",
       repo: meta.repo,
       slug: meta.slug,
       ...(state?.epic ? { epic: state.epic.slug } : {}),
+      key: `decision:${id}`,
       decision: payload,
     },
     { home },
   );
-  deps.recordEvent("exec.review", {
-    kind: meta.kind,
-    action: i.action,
-    packet_chars: meta.prep?.packetChars ?? 0,
-    cost_usd: judge?.costUsd ?? 0,
-    ms: judge?.ms ?? 0,
-    verdict_returned: payload.verdictReturned,
-  });
+  if (logged) {
+    deps.recordEvent("exec.review", {
+      kind: meta.kind,
+      action: i.action,
+      packet_chars: meta.prep?.packetChars ?? 0,
+      cost_usd: judge?.costUsd ?? 0,
+      ms: judge?.ms ?? 0,
+      verdict_returned: payload.verdictReturned,
+    });
+  }
   const conditions = message && i.normalized ? i.normalized.conditions : [];
   updateDecisionMeta(home, id, {
     state: "finished",

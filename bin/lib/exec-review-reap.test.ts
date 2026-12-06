@@ -2,9 +2,12 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readDecisionMeta, updateDecisionMeta } from "./decision-store";
-import { reapStale } from "./exec-review-finish";
+import { writeOutcome } from "./exec-review-conclude";
+import { finishDecision, reapStale } from "./exec-review-finish";
 import { runJudge } from "./exec-review-judge";
 import { prepareDecision } from "./exec-review-plan";
+import { noVerdict, withFinishLock } from "./exec-review-reap";
+import { readManagerLog } from "./manager-log";
 import {
   goodVerdict,
   makeEnv,
@@ -122,5 +125,71 @@ describe("the reaper", () => {
     expect(state(a)).toBe("finished");
     expect(readDecisionMeta(e.repoHome, a)?.result?.action).toBe("approve");
     expect(state(b.decisionId)).toBe("running");
+  });
+});
+
+describe("ending a decision with no verdict", () => {
+  it("keeps its specific reason when a competing conclude interleaves after the transition", () => {
+    const id = running();
+    let raced = false;
+    const deps = e.deps({
+      readFile: (p) => {
+        if (p === judgeFile(id) && !raced) {
+          raced = true;
+          // A finisher that can take the lock concludes with whatever records exist now.
+          try {
+            withFinishLock(
+              e.repoHome,
+              id,
+              () => {
+                const m = readDecisionMeta(e.repoHome, id);
+                if (m?.state === "landed")
+                  writeOutcome(e.repoHome, m, e.deps());
+              },
+              { timeoutMs: 50, pollMs: 10 },
+            );
+          } catch {
+            // the lock is held by noVerdict: the competitor waits, as it should
+          }
+        }
+        return fs.readFileSync(p, "utf8");
+      },
+    });
+
+    const ended = noVerdict(
+      e.repoHome,
+      id,
+      deps,
+      "the judge process could not be started",
+      ["running"],
+    );
+
+    expect(ended).toBe(true);
+    expect(
+      fs.readFileSync(
+        path.join(e.repoHome, "decisions", id, "escalation.md"),
+        "utf8",
+      ),
+    ).toContain("the judge process could not be started");
+  });
+
+  it("leaves a decision an outside finish ended landed, never running, once its log line is written", () => {
+    const id = running();
+    const deps = e.deps({
+      recordEvent: () => {
+        throw new Error("crash after the log line");
+      },
+    });
+
+    expect(() =>
+      finishDecision({ repo: e.repoName, decisionId: id }, deps),
+    ).toThrow("crash after the log line");
+
+    expect(state(id)).toBe("landed");
+    expect(
+      readManagerLog({ repo: e.repoName }, e.repoHome).filter(
+        (l) => l.kind === "decision",
+      ),
+    ).toHaveLength(1);
   });
 });

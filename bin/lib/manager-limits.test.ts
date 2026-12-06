@@ -362,6 +362,24 @@ describe("callCount", () => {
     ).toBe(2);
   });
 
+  it("should not count a decision-cost line as a call or an exchange", () => {
+    const cost: ManagerLogEntry = {
+      ...decision("alpha", "plan-approval", "no-verdict", 3),
+      kind: "decision-cost",
+    };
+    const log = [decision("alpha", "plan-approval", "redirect", 2), cost];
+    const args = {
+      log,
+      ownerPrompts: [],
+      escalations: [],
+      state: state(),
+      pauseKey: "plan-approval" as PauseKey,
+    };
+
+    expect(callCount(args)).toBe(1);
+    expect(exchangeCount(args)).toBe(0);
+  });
+
   it("should restart after a prompt naming the pipeline", () => {
     const log = [
       decision("alpha", "plan-approval", "redirect", 2),

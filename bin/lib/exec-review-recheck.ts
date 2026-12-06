@@ -2,22 +2,60 @@
  * The last look before a queued judgment starts: the pipeline must still be at
  * the pause Prepare screened, with the same judged documents. A decision that
  * fails is refused with no call and no spend. A queued decision whose Prepare
- * died before recording its snapshot is dropped once it is clearly orphaned.
+ * died before recording its snapshot is dropped as soon as its process is gone.
  */
 
+import * as fs from "node:fs";
 import {
   pauseStamp,
   transitionDecision,
   type DecisionMeta,
 } from "./decision-store";
 import { judgedDigest } from "./exec-review-docs";
+import { alertBudgetReached, budgetReached } from "./exec-review-gates";
 import { refuse } from "./exec-review-refuse";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
-import { readState, type PipelineState } from "./state";
+import { readState, statePath, type PipelineState } from "./state";
 
-/** The snapshot is a few local file copies; a queued decision with none after this long lost its Prepare. */
+/** The snapshot is a few local file copies; a queued decision with no recorded Prepare process and no snapshot after this long lost its Prepare. A state file that does not parse and was written within it may be a write in progress. */
 export const SNAPSHOT_GRACE_MS = 2 * 60 * 1000;
+
+/** A live process past this long is not the one preparing the decision (a reused process id, as after a reboot) or is hung. */
+export const PREPARE_LIVE_CEILING_MS = 30 * 60 * 1000;
+
+/** True for a queued decision with no snapshot whose recorded preparing process is gone. */
+export function prepareDied(
+  meta: DecisionMeta,
+  alive: (pid: number) => boolean,
+): boolean {
+  return (
+    meta.state === "queued" &&
+    meta.snapshotAt === undefined &&
+    meta.preparePid !== undefined &&
+    !alive(meta.preparePid)
+  );
+}
+
+/** Present, gone, or unreadable: the file exists, does not parse into a pipeline state, and was written within the grace (a future mtime counts as within), so it may be a write in progress. */
+export function readPipelineState(
+  slug: string,
+  deps: Pick<ExecReviewDeps, "stateDir" | "now">,
+):
+  | { kind: "ok"; state: PipelineState }
+  | { kind: "gone" }
+  | { kind: "unreadable" } {
+  const state = readState(slug, deps.stateDir);
+  if (state !== null) return { kind: "ok", state };
+  try {
+    const age =
+      deps.now().getTime() -
+      fs.statSync(statePath(slug, deps.stateDir)).mtimeMs;
+    return age <= SNAPSHOT_GRACE_MS ? { kind: "unreadable" } : { kind: "gone" };
+  } catch {
+    return { kind: "gone" };
+  }
+}
 
 /** True when the judged documents are exactly those Prepare screened. */
 export function screenedDocsUnchanged(
@@ -37,9 +75,12 @@ export function refuseQueued(
   state: PipelineState | null,
   failed: RefusalId,
   deps: ExecReviewDeps,
-): void {
-  if (!transitionDecision(home, meta.id, ["queued"], { state: "refused" })) {
-    return;
+  when?: (cur: DecisionMeta) => boolean,
+): boolean {
+  if (
+    !transitionDecision(home, meta.id, ["queued"], { state: "refused" }, when)
+  ) {
+    return false;
   }
   refuse(
     {
@@ -58,15 +99,18 @@ export function refuseQueued(
     failed,
     deps,
   );
+  return true;
 }
 
-/** True when the queued decision no longer matches what was screened (it is then refused, not started). */
+/** True when the queued decision must not start in this pass: it was refused because the pause or the judged documents changed, or its pipeline state is unreadable right now (left queued for the next pass). */
 export function dropIfPauseChanged(
   home: string,
   meta: DecisionMeta,
   deps: ExecReviewDeps,
 ): boolean {
-  const state = readState(meta.slug, deps.stateDir);
+  const read = readPipelineState(meta.slug, deps);
+  if (read.kind === "unreadable") return true;
+  const state = read.kind === "ok" ? read.state : null;
   if (
     state !== null &&
     pauseStamp(state) === meta.stamp &&
@@ -78,21 +122,44 @@ export function dropIfPauseChanged(
   return true;
 }
 
-/** True when the queued decision has no snapshot and is older than the grace (it is then refused, not started); a younger one is a Prepare still at work and is left alone. */
+/** True when the queued decision's Prepare was interrupted and the decision was refused for it: its process is gone, or (30 minutes when that process seems alive, two minutes when none was recorded) it has no snapshot. The drop re-checks `snapshotAt` under the decision's lock, so a Prepare that just recorded it is never refused. */
 export function dropIfInterrupted(
   home: string,
   meta: DecisionMeta,
   deps: ExecReviewDeps,
 ): boolean {
   if (meta.snapshotAt !== undefined) return false;
-  const age = deps.now().getTime() - Date.parse(meta.createdAt);
-  if (Number.isNaN(age) || age <= SNAPSHOT_GRACE_MS) return false;
-  refuseQueued(
+  if (!prepareDied(meta, deps.pidAlive)) {
+    const age = deps.now().getTime() - Date.parse(meta.createdAt);
+    const limit =
+      meta.preparePid === undefined
+        ? SNAPSHOT_GRACE_MS
+        : PREPARE_LIVE_CEILING_MS;
+    if (Number.isNaN(age) || age <= limit) return false;
+  }
+  return refuseQueued(
     home,
     meta,
     readState(meta.slug, deps.stateDir),
     "prepare-interrupted",
     deps,
+    (cur) => cur.snapshotAt === undefined,
   );
-  return true;
+}
+
+/** True when the queued decision was refused because today's actual spend leaves no room for one more call: the decide-time rule, applied again once the calls that held it back have landed. A decision held only by other judgments' reservations keeps waiting. */
+export function dropIfSpendExhausted(
+  home: string,
+  meta: DecisionMeta,
+  deps: ExecReviewDeps,
+): boolean {
+  if (!budgetReached(home, deps)) return false;
+  alertBudgetReached(home, meta.repo, deps);
+  return refuseQueued(
+    home,
+    meta,
+    readState(meta.slug, deps.stateDir),
+    "budget-reached",
+    deps,
+  );
 }

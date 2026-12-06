@@ -96,7 +96,47 @@ describe("a queued decision whose Prepare died before its snapshot", () => {
     });
   });
 
-  it("is left alone, and still blocks, while younger than the grace", () => {
+  it("is refused at once when its preparing process is gone, even within the grace, and the one behind it starts", () => {
+    orphan({ createdAt: "2026-10-26T01:02:00.000Z", preparePid: 99_999 });
+    e.seed({
+      id: "plan-later",
+      slug: "other",
+      taskPaths: taskPaths(shared),
+      createdAt: "2026-10-26T01:02:01.000Z",
+    });
+    expect(startQueued(e.repoHome, e.deps())).toEqual(["plan-later"]);
+    expect(state("plan-orphan")).toBe("refused");
+  });
+
+  it("is left alone, and still blocks, while its preparing process is alive, even past the grace", () => {
+    orphan({ createdAt: "2026-10-26T00:52:00.000Z", preparePid: 4242 });
+    e.alive.add(4242);
+    e.seed({
+      id: "plan-later",
+      slug: "other",
+      taskPaths: taskPaths(shared),
+      createdAt: "2026-10-26T01:02:01.000Z",
+    });
+    expect(startQueued(e.repoHome, e.deps())).toEqual([]);
+    expect(state("plan-orphan")).toBe("queued");
+    expect(state("plan-later")).toBe("queued");
+    expect(e.spawns).toHaveLength(0);
+  });
+
+  it("is refused once its preparing process has seemed alive past the ceiling, and the one behind it starts", () => {
+    orphan({ createdAt: "2026-10-26T00:30:00.000Z", preparePid: 4242 });
+    e.alive.add(4242);
+    e.seed({
+      id: "plan-later",
+      slug: "other",
+      taskPaths: taskPaths(shared),
+      createdAt: "2026-10-26T01:02:01.000Z",
+    });
+    expect(startQueued(e.repoHome, e.deps())).toEqual(["plan-later"]);
+    expect(state("plan-orphan")).toBe("refused");
+  });
+
+  it("is left alone, and still blocks, while younger than the grace when no process was recorded", () => {
     orphan({ createdAt: "2026-10-26T01:02:00.000Z" });
     e.seed({
       id: "plan-later",
@@ -108,5 +148,35 @@ describe("a queued decision whose Prepare died before its snapshot", () => {
     expect(state("plan-orphan")).toBe("queued");
     expect(state("plan-later")).toBe("queued");
     expect(e.spawns).toHaveLength(0);
+  });
+});
+
+describe("a Prepare that drops an old version of a queued decision", () => {
+  it("gives the decision it was blocking a start in the same call", () => {
+    e.addPipeline("feat", {}, shared);
+    e.addPipeline("other", {}, shared);
+    e.alive.add(4242);
+    // The old version is still being prepared, so the pass at the top of Prepare skips it.
+    e.seed({
+      id: "plan-old",
+      evidenceKey: feat(),
+      stamp: "plan-pending-review@2026-10-25T00:00:00.000Z",
+      taskPaths: taskPaths(shared),
+      snapshotAt: undefined,
+      preparePid: 4242,
+      createdAt: "2026-10-26T01:02:00.000Z",
+    });
+    e.seed({
+      id: "plan-blocked",
+      slug: "other",
+      taskPaths: taskPaths(shared),
+      createdAt: "2026-10-26T01:02:01.000Z",
+    });
+
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
+
+    expect(state("plan-old")).toBe("refused");
+    expect(state("plan-blocked")).toBe("running");
+    expect(r.decisionId).not.toBe("plan-old");
   });
 });

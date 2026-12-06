@@ -13,26 +13,27 @@ import {
   pauseKeyForPhase,
   pauseStamp,
   readDecisionMeta,
-  updateDecisionMeta,
+  transitionDecision,
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
 import { computeDecisionHash } from "../flow-plan-review";
 import { readCharter } from "./exec-charter";
 import { judgedDigest, planPath, readOptional } from "./exec-review-docs";
-import { reapStale, startPrepared } from "./exec-review-finish";
+import { reapStale, startPrepared, startQueued } from "./exec-review-finish";
 import { existingDecision } from "./exec-review-existing";
 import { gateRefusal } from "./exec-review-gates";
 import { taskPaths } from "./exec-review-overlap";
 import { checkPlanPreconditions } from "./exec-review-preconditions";
 import { canStart } from "./exec-review-queue";
-import { dropIfPauseChanged } from "./exec-review-recheck";
+import { dropIfInterrupted, dropIfPauseChanged } from "./exec-review-recheck";
 import {
   refuse,
   reviewRequest,
   type RefusalContext,
 } from "./exec-review-refuse";
 import { makeDecisionId, type ExecReviewDeps } from "./exec-review-shared";
+import { refusalText } from "./exec-review-skip-text";
 import { snapshot, watchOnly } from "./exec-review-snapshot";
 import type { PrepareResult } from "./exec-review-types";
 import type { DecisionLogPayload } from "./manager-log";
@@ -83,6 +84,20 @@ const FITS: Record<"plan" | "interview", PauseKey[]> = {
   plan: ["plan-approval"],
   interview: ["first-questions", "plan-interview"],
 };
+
+/** True when a queued match was refused (its preparation died or its pause changed); the queue then gets a pass, since the drop may have been what blocked another decision. */
+function dropExisting(
+  home: string,
+  d: DecisionMeta,
+  deps: ExecReviewDeps,
+): boolean {
+  if (!dropIfInterrupted(home, d, deps) && !dropIfPauseChanged(home, d, deps)) {
+    return false;
+  }
+  if (readDecisionMeta(home, d.id)?.state !== "refused") return false;
+  startQueued(home, deps);
+  return true;
+}
 
 export function prepareDecision(
   input: { slug: string; kind: "plan" | "interview" },
@@ -138,11 +153,7 @@ export function prepareDecision(
     watch,
     deps,
   });
-  if (
-    existing?.state === "queued" &&
-    dropIfPauseChanged(home, existing, deps) &&
-    readDecisionMeta(home, existing.id)?.state === "refused"
-  ) {
+  if (existing?.state === "queued" && dropExisting(home, existing, deps)) {
     existing = undefined;
   }
   if (existing) {
@@ -221,15 +232,27 @@ export function prepareDecision(
     createdAt: deps.now().toISOString(),
     taskPaths: ctx.taskPaths,
     evidenceKey: key,
+    preparePid: process.pid,
     screenedSha,
     prep: { settle, finalExchange: gate.finalExchange, oneWay },
   };
   createDecision(home, meta);
   snapshot(home, id, state, deps);
-  updateDecisionMeta(home, id, { snapshotAt: deps.now().toISOString() });
+  const snapshotAt = deps.now().toISOString();
+  if (!transitionDecision(home, id, ["queued", "watched"], { snapshotAt })) {
+    const failed = "prepare-interrupted";
+    const skipText = refusalText(failed);
+    return {
+      state: "refused",
+      decisionId: id,
+      repo: ctx.repo,
+      failed,
+      skipText,
+    };
+  }
 
   if (watch) return watchOnly(home, meta, ctx, deps);
-  const start = canStart(meta, listDecisions(home));
+  const start = canStart(meta, listDecisions(home), deps.pidAlive);
   if (!start.ok) {
     return {
       state: "queued",

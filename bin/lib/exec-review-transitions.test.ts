@@ -168,7 +168,7 @@ describe("a watch decision", () => {
     const deps = e.deps({
       writeFile: (p, c) => {
         if (p.endsWith("packet.md") && seen === null) {
-          const id = path.basename(path.dirname(p));
+          const id = /decisions\/([^/]+)\//.exec(p)?.[1] as string;
           seen = { state: state(id), started: startQueued(e.repoHome, base) };
         }
         base.writeFile(p, c);
@@ -243,7 +243,7 @@ describe("finishing once", () => {
 describe("the daily budget and the queue", () => {
   const cfg = { manager: { dailyBudgetUsd: 10 } };
 
-  it("holds a queued decision back when the day's spend has reached the budget", () => {
+  it("refuses a queued decision, with no call, when the day's spend has reached the budget", () => {
     appendManagerLog(
       {
         ts: "2026-10-26T01:00:00.000Z",
@@ -258,11 +258,11 @@ describe("the daily budget and the queue", () => {
     expect(startQueued(e.repoHome, e.deps({ readConfig: () => cfg }))).toEqual(
       [],
     );
-    expect(state("plan-q")).toBe("queued");
+    expect(state("plan-q")).toBe("refused");
     expect(e.spawns).toHaveLength(0);
   });
 
-  it("counts queued decisions as reserved when a new one asks", () => {
+  it("does not refuse a new decision at the gate for the calls ahead of it, and holds it at the claim", () => {
     e.addPipeline("other", {}, planWith(["src/shared.ts"]));
     const files = taskPaths(planWith(["src/shared.ts"]));
     e.seed({
@@ -279,7 +279,8 @@ describe("the daily budget and the queue", () => {
       e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 5 } }) }),
     );
     expect(state("plan-q")).toBe("queued");
-    expect(r).toMatchObject({ state: "refused", failed: "budget-reached" });
+    expect(r).toMatchObject({ state: "queued", blockedBy: "budget" });
+    expect(e.spawns).toHaveLength(0);
   });
 
   describe("with room for exactly one more call", () => {

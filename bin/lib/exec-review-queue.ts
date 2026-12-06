@@ -16,9 +16,9 @@ import {
 } from "./decision-store";
 import { budgetReached, queuedLimit } from "./exec-review-gates";
 import { overlap, sharesFile } from "./exec-review-overlap";
+import { prepareDied, readPipelineState } from "./exec-review-recheck";
 import { withFileLockSync } from "./lock";
 import { EXEC_TIMEOUT_SEC, type ExecReviewDeps } from "./exec-review-shared";
-import { readState } from "./state";
 
 export const MAX_CONCURRENT_JUDGMENTS = 4;
 
@@ -29,13 +29,16 @@ const LIVE_PID_LIMITS = 3;
 export function canStart(
   meta: DecisionMeta,
   all: DecisionMeta[],
+  alive?: (pid: number) => boolean,
 ): { ok: true } | { ok: false; blockedBy: string } {
   const others = all.filter((d) => d.id !== meta.id);
   const blocker = others.find((d) => {
     const ahead =
       d.state === "running" ||
       d.state === "landed" ||
-      (d.state === "queued" && decisionOrder(d, meta) < 0);
+      (d.state === "queued" &&
+        decisionOrder(d, meta) < 0 &&
+        !(alive !== undefined && prepareDied(d, alive)));
     return ahead && sharesFile(overlap(meta.taskPaths, d.taskPaths));
   });
   if (blocker) return { ok: false, blockedBy: blocker.id };
@@ -71,36 +74,43 @@ const START_LOCK = { timeoutMs: 5000, pollMs: 25 };
 
 type Claim = { kind: "claimed"; meta: DecisionMeta; worktree: string };
 
+/** Runs `fn` holding the one start lock per repo home that `claim` and a packet promotion share. */
+export function withStartLock<T>(home: string, fn: () => T): T {
+  return withFileLockSync(path.join(home, "start.lock"), fn, START_LOCK);
+}
+
 /** The start rule, the exchange and commitment limits, the daily budget and the claim, as one step under one lock per repo home. */
 function claim(
   home: string,
   id: string,
   deps: ExecReviewDeps,
 ): Claim | Exclude<StartResult, { kind: "started" }> {
-  return withFileLockSync(
-    path.join(home, "start.lock"),
-    () => {
-      const meta = readDecisionMeta(home, id);
-      if (meta === null || meta.state !== "queued") return { kind: "lost" };
-      const worktree = readState(meta.slug, deps.stateDir)?.worktree;
-      if (!worktree) return { kind: "spawn-failed" };
-      const start = canStart(meta, listDecisions(home));
-      if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
-      const limit = queuedLimit(home, meta, deps);
-      if (limit !== null) return { kind: "blocked", blockedBy: limit };
-      if (budgetReached(home, deps, id)) {
-        return { kind: "blocked", blockedBy: "budget" };
-      }
-      const claimed = transitionDecision(home, id, ["queued"], {
-        state: "running",
-        startedAt: deps.now().toISOString(),
-      });
-      return claimed === null
-        ? { kind: "lost" }
-        : { kind: "claimed", meta, worktree };
-    },
-    START_LOCK,
-  );
+  return withStartLock(home, () => {
+    const meta = readDecisionMeta(home, id);
+    if (meta === null || meta.state !== "queued") return { kind: "lost" };
+    const read = readPipelineState(meta.slug, deps);
+    if (read.kind === "unreadable") {
+      return { kind: "blocked", blockedBy: "state-unreadable" };
+    }
+    if (read.kind === "gone" || !read.state.worktree) {
+      return { kind: "spawn-failed" };
+    }
+    const worktree = read.state.worktree;
+    const start = canStart(meta, listDecisions(home), deps.pidAlive);
+    if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
+    const limit = queuedLimit(home, meta, read.state, deps);
+    if (limit !== null) return { kind: "blocked", blockedBy: limit };
+    if (budgetReached(home, deps, id)) {
+      return { kind: "blocked", blockedBy: "budget" };
+    }
+    const claimed = transitionDecision(home, id, ["queued"], {
+      state: "running",
+      startedAt: deps.now().toISOString(),
+    });
+    return claimed === null
+      ? { kind: "lost" }
+      : { kind: "claimed", meta, worktree };
+  });
 }
 
 /** Claims queued -> running under the start lock, then spawns the registered detached judge outside it. */

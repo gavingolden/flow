@@ -12,6 +12,7 @@ import {
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
+import { readJudgeRecord } from "./exec-review-outcome";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
 import { readManagerConfig } from "./manager-config";
@@ -28,8 +29,8 @@ import {
 import { readManagerLog } from "./manager-log";
 import { names, readOwnerWords, type OwnerWords } from "./manager-owner-words";
 import { readStandingRecords } from "./manager-standing";
-import { alertLimitOnce, dailySpendUsd } from "./manager-spend";
-import { phaseEnteredAt, readState, type PipelineState } from "./state";
+import { alertLimitOnce, dailySpendFrom, dailySpendUsd } from "./manager-spend";
+import { phaseEnteredAt, type PipelineState } from "./state";
 
 const DAY_MS = 86_400_000;
 
@@ -71,11 +72,14 @@ export function firstSight(
 }
 
 /**
- * True when today's spend plus the reservation reaches the daily budget. With
- * no `forId` (a decision that does not exist yet) every running and queued
- * judgment is reserved. For an existing decision only the other running ones
- * and the queued ones ahead of it in line are, so the one first in line can
- * always start when there is room for one call.
+ * True when today's spend plus the reservation would pass the daily budget.
+ * With no `forId` (the decide-time gate, for a decision that does not exist
+ * yet) the reservation is the one arriving call: a judgment that fits today's
+ * actual spend is created and waits queued behind the running ones. For an
+ * existing decision it is its own call, the other running ones, the queued ones
+ * ahead of it in line, and each landed one whose log line is not written yet
+ * (at its recorded cost when it has one), so the one first in line can always
+ * start when there is room for one call.
  */
 export function budgetReached(
   home: string,
@@ -83,21 +87,67 @@ export function budgetReached(
   forId?: string,
 ): boolean {
   const cfg = readManagerConfig(deps.readConfig);
+  if (forId === undefined) {
+    return (
+      dailySpendUsd(deps.now(), home) + reservedSpendUsd(1) > cfg.dailyBudgetUsd
+    );
+  }
+  const entries = readManagerLog({}, home);
+  const spend = dailySpendFrom(entries, deps.now());
   const all = listDecisions(home);
-  const me = forId === undefined ? undefined : all.find((d) => d.id === forId);
-  const reserved = all.filter((d) => {
-    if (forId === undefined)
-      return d.state === "running" || d.state === "queued";
+  const me = all.find((d) => d.id === forId);
+  const calls = all.filter((d) => {
     if (d.id === forId) return false;
     if (d.state === "running") return true;
     return (
       d.state === "queued" && (me === undefined || decisionOrder(d, me) < 0)
     );
   }).length;
-  return (
-    dailySpendUsd(deps.now(), home) + reservedSpendUsd(reserved) >=
-    cfg.dailyBudgetUsd
+  const landed = all.filter((d) => d.state === "landed");
+  const logged = new Set(
+    landed.length === 0
+      ? []
+      : entries
+          .filter((l) => l.kind === "decision" && l.repo === landed[0].repo)
+          .map((l) => l.decision?.decisionId),
   );
+  const unlogged = landed
+    .filter((d) => !logged.has(d.id))
+    .reduce(
+      (sum, d) =>
+        sum +
+        (readJudgeRecord(home, d.id, deps)?.costUsd ?? reservedSpendUsd(1)),
+      0,
+    );
+  return spend + reservedSpendUsd(1 + calls) + unlogged > cfg.dailyBudgetUsd;
+}
+
+/** Logs and notifies the repo's one budget summary of the local day. */
+export function alertBudgetReached(
+  home: string,
+  repo: string,
+  deps: ExecReviewDeps,
+): boolean {
+  const cfg = readManagerConfig(deps.readConfig);
+  const now = deps.now();
+  return alertLimitOnce({
+    at: "budget",
+    home,
+    repo,
+    now,
+    notify: deps.notify,
+    text: limitSummary({
+      at: "budget",
+      commitments: commitmentCount({
+        log: readManagerLog({ repo }, home),
+        ownerPrompts: readOwnerWords(home),
+      }),
+      cap: cfg.maxCommitments,
+      spentUsd: dailySpendUsd(now, home),
+      budgetUsd: cfg.dailyBudgetUsd,
+    }),
+    resetAt: "",
+  });
 }
 
 type LimitArgs = {
@@ -145,14 +195,14 @@ export function limitRefusal(
   return reachedLimit(limitCounts(a, readOwnerWords(a.home)), a.deps);
 }
 
-/** The limit a queued decision has reached before it starts; null when it has no pause or its pipeline is gone. */
+/** The limit a queued decision has reached before it starts, against the pipeline state its caller just read; null when it has no pause. */
 export function queuedLimit(
   home: string,
   meta: DecisionMeta,
+  state: PipelineState,
   deps: ExecReviewDeps,
 ): "exchange-limit" | "commitment-limit" | null {
-  const state = readState(meta.slug, deps.stateDir);
-  if (state === null || meta.pauseKey === undefined) return null;
+  if (meta.pauseKey === undefined) return null;
   return limitRefusal({
     home,
     repo: meta.repo,
@@ -211,18 +261,7 @@ export function gateRefusal(
     return { failed: limit, finalExchange: false };
   }
   if (budgetReached(home, deps)) {
-    alertLimitOnce({
-      ...alert,
-      at: "budget",
-      text: limitSummary({
-        at: "budget",
-        commitments: counts.commitments,
-        cap: cfg.maxCommitments,
-        spentUsd: dailySpendUsd(alert.now, home),
-        budgetUsd: cfg.dailyBudgetUsd,
-      }),
-      resetAt: "",
-    });
+    alertBudgetReached(home, a.repo, deps);
     return { failed: "budget-reached", finalExchange: false };
   }
   return {

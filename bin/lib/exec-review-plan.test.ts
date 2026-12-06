@@ -320,7 +320,7 @@ describe("limits", () => {
     expect(r).toMatchObject({ state: "refused", failed: "commitment-limit" });
   });
 
-  it("counts one full call for each running decision against the day's budget", () => {
+  it("holds a decision that fits today's spend queued behind a running decision's full call", () => {
     logLine({
       kind: "decision",
       slug: "other",
@@ -332,8 +332,22 @@ describe("limits", () => {
       { slug: "feat", kind: "plan" },
       e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 10 } }) }),
     );
-    expect(r).toMatchObject({ state: "refused", failed: "budget-reached" });
+    expect(r).toMatchObject({ state: "queued", blockedBy: "budget" });
     expect(e.spawns).toHaveLength(0);
+  });
+
+  it("refuses at once a decision whose own call would pass the day's budget", () => {
+    logLine({
+      kind: "decision",
+      slug: "other",
+      ts: "2026-10-26T01:00:00.000Z",
+      decision: { costUsd: 8 },
+    });
+    const r = prepareDecision(
+      { slug: "feat", kind: "plan" },
+      e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 10 } }) }),
+    );
+    expect(r).toMatchObject({ state: "refused", failed: "budget-reached" });
   });
 });
 

@@ -93,6 +93,10 @@ export type DecisionMeta = {
   createdAt: string;
   startedAt?: string;
   snapshotAt?: string;
+  /** The process preparing this decision; a dead one before `snapshotAt` means Prepare was interrupted. */
+  preparePid?: number;
+  /** Queue passes in which starting this decision threw; at the limit it is escalated. */
+  passFailures?: number;
   pid?: number;
   taskPaths: string[];
   evidenceKey: string;
@@ -198,14 +202,16 @@ export function readDecisionMeta(
 
 /**
  * Read-modify-write under the decision's own lock; null when the decision does
- * not exist, or when `from` is given and the decision is not in one of those
- * states (nothing is written then).
+ * not exist, when `from` is given and the decision is not in one of those
+ * states, or when `when` is given and returns false for the current record
+ * (nothing is written then).
  */
 export function transitionDecision(
   home: string,
   id: string,
   from: DecisionState[] | null,
   patch: Partial<Omit<DecisionMeta, "id">>,
+  when?: (cur: DecisionMeta) => boolean,
 ): DecisionMeta | null {
   return withFileLockSync(
     path.join(decisionDir(home, id), "meta.lock"),
@@ -213,6 +219,7 @@ export function transitionDecision(
       const cur = readDecisionMeta(home, id);
       if (cur === null) return null;
       if (from !== null && !from.includes(cur.state)) return null;
+      if (when !== undefined && !when(cur)) return null;
       const next: DecisionMeta = { ...cur, ...patch, id };
       writeJsonAtomic(metaPath(home, id), next);
       return next;
