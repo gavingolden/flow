@@ -537,7 +537,7 @@ describe("decision-analysis hash helpers (pure)", () => {
       "## Recommendation",
       "proceed",
     ].join("\n");
-    const body = extractDecisionAnalysisBody(stripReviewFootprint(plan));
+    const body = extractDecisionAnalysisBody(plan);
     expect(body).toContain("body line one");
     expect(body).toContain("body line two");
     expect(body).not.toContain("excluded point");
@@ -1708,7 +1708,7 @@ describe("computeDecisionHash — widened content key", () => {
       "## Recommendation",
       "go",
     ].join("\n");
-    const body = extractDecisionAnalysisBody(stripReviewFootprint(plan));
+    const body = extractDecisionAnalysisBody(plan);
     expect(body).toContain("### D1 — format");
     expect(body).toContain("### D2 — pagination");
     expect(body).not.toContain("### Cross-model review (AGY)");
