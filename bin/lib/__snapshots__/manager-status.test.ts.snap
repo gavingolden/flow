@@ -1,0 +1,50 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`rendered samples > pins the status table, both limit summaries, the exchange-limit hand-back and the escalation wording 1`] = `
+"### Status table
+
+# Manager status
+
+Generated 2026-12-01T12:00:00.000Z · watcher last alive at 12:00
+
+Limits: 3/30 runs committed · $1.20 of $300.00 decision calls today (window turns not included) · at exchange limit: fix-login
+Manager approvals later redirected or cancelled: 1
+Median run cost by who approved the plan: owner $31.04 (1 run) · manager $30.35 (2 runs)
+
+| Pipeline | Repo | Epic | Phase | Owner action | Waiting | Plan approved by | Run cost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tidy-docs | flow | - | gated | #38 PR is gated — validate its open Test Steps, then merge | 24h | manager | $48.20 |
+| fix-login | flow | - | plan-pending-review | #41 plan is waiting for your approval | 3h | manager | $12.50 |
+| add-export | flow | - | implementing | - | 1h | owner | $31.04 |
+
+### Commitment limit
+
+The manager has committed to 30 of 30 pipelines since you last answered, about $1,392.60 at the median $46.42 a run. Decision calls today: $41.50 of $300.00. Type continue, or anything that is not a question, to go on.
+
+### Daily budget limit
+
+Today's decision budget is reached. Decision calls today: $300.40 of $300.00. Decisions resume tomorrow, or when manager.dailyBudgetUsd is raised.
+
+### Exchange-limit hand-back
+
+# Needs you: fix-login (plan, decision plan-sample)
+
+**Check that stopped it:** exchange-limit
+
+**Why:** the manager has already sent or asked as many times at this pause as it may, so it is yours now; answer the pipeline yourself or name it to reset the count
+
+**Both positions:**
+- The manager's last exchange (redirect): Ask the pipeline to cut the new settings screen from this plan.
+- The pipeline's last reply: The settings screen is needed for the login redirect; I would rather keep it.
+
+**Recommendation:** weigh the manager's redirect against the pipeline's reply, then answer the pipeline yourself; name it to the manager to reset the count. Nothing was sent to the pipeline and no call was made.
+
+### Escalation
+
+\`\`\`
+ESCALATION e-1a2b3c - fix-login #41
+# Needs you
+**Recommendation:** approve the plan; it touches only the login form.
+\`\`\`
+"
+`;

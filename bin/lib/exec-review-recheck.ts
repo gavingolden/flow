@@ -12,11 +12,10 @@ import {
   type DecisionMeta,
 } from "./decision-store";
 import { judgedDigest } from "./exec-review-docs";
-import { budgetReached } from "./exec-review-gates";
+import { alertBudgetReached, budgetReached } from "./exec-review-gates";
 import { refuse } from "./exec-review-refuse";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
-import { alertBudgetOnce } from "./manager-spend";
 import { readState, statePath, type PipelineState } from "./state";
 
 /** The snapshot is a few local file copies; a queued decision with no recorded Prepare process and no snapshot after this long lost its Prepare. A state file that does not parse and was written within it may be a write in progress. */
@@ -70,7 +69,7 @@ export function screenedDocsUnchanged(
   );
 }
 
-function refuseQueued(
+export function refuseQueued(
   home: string,
   meta: DecisionMeta,
   state: PipelineState | null,
@@ -155,7 +154,7 @@ export function dropIfSpendExhausted(
   deps: ExecReviewDeps,
 ): boolean {
   if (!budgetReached(home, deps)) return false;
-  alertBudgetOnce(deps.now(), deps.notify, home, deps.readConfig, meta.repo);
+  alertBudgetReached(home, meta.repo, deps);
   return refuseQueued(
     home,
     meta,

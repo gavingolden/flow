@@ -43,7 +43,7 @@ if (mode === "prepare") {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(extra));
     return null;
   };
-  const r = prepareDecision({ slug: target, kind: "plan", watch: false }, deps);
+  const r = prepareDecision({ slug: target, kind: "plan" }, deps);
   process.stdout.write(`${JSON.stringify(r)}\n`);
 } else {
   const home = repoManagerHome(target, managerHome);

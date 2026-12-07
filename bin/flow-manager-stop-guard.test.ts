@@ -6,30 +6,34 @@ import { main, REARM_MESSAGE, shouldBlock } from "./flow-manager-stop-guard";
 import { writeManagerRecord } from "./lib/manager-record";
 import { writeWaiter } from "./lib/manager-waiter";
 
+let root: string;
 let home: string;
 const MGR = "2026-11-12T10:00:00.000Z";
 const NOW = Date.parse("2026-11-12T10:05:00.000Z");
-const env = { FLOW_MANAGER: "1" };
+const env = { FLOW_MANAGER: "1", FLOW_MANAGER_REPO: "flow" };
 beforeEach(() => {
-  home = fs.mkdtempSync(path.join(os.tmpdir(), "mstop-"));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "mstop-"));
+  home = path.join(root, "flow");
   writeManagerRecord(
     {
-      version: 1,
-      window: "manager",
+      version: 2,
+      repo: "flow",
+      repoPath: "/r/flow",
+      window: "manager-flow",
+      mode: "drive",
       startedAt: MGR,
       model: "opus",
       effort: "high",
       heartbeatSec: 900,
       stopWhenIdle: false,
-      notices: false,
     },
     home,
   );
 });
-afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const deps = (kill: (pid: number, s: 0) => void = () => {}) => ({
-  home,
+  root,
   now: () => NOW,
   kill,
 });
@@ -65,6 +69,7 @@ describe("shouldBlock", () => {
 
   it("does nothing outside the manager, without a record, or on the second stop of a turn", () => {
     expect(shouldBlock({}, {}, deps())).toBe(false);
+    expect(shouldBlock({}, { FLOW_MANAGER: "1" }, deps())).toBe(false);
     expect(shouldBlock({ stop_hook_active: true }, env, deps())).toBe(false);
     fs.rmSync(path.join(home, "manager.json"));
     expect(shouldBlock({}, env, deps())).toBe(false);

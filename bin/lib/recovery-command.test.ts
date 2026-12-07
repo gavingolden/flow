@@ -19,6 +19,12 @@ describe("recoveryCommandFor", () => {
     expect(recoveryCommandFor("manager", "manager")).toBe("flow manage");
   });
 
+  it("names the repo of a per-repo manager window", () => {
+    expect(recoveryCommandFor("manager-flow", "manager")).toBe(
+      "flow manage --repo flow",
+    );
+  });
+
   it("is defined for every other PIPELINE_KINDS entry and embeds the slug", () => {
     for (const kind of PIPELINE_KINDS) {
       if (kind === "manager") continue;

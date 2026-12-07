@@ -22,6 +22,7 @@ import {
   type Env,
 } from "./exec-review-test-deps";
 import { appendManagerLog } from "./manager-log";
+import { writeManagerRecord } from "./manager-record";
 
 let e: Env;
 beforeEach(() => {
@@ -141,10 +142,7 @@ describe("starters that read the same running count", () => {
 
 describe("a judge that outlives its decision", () => {
   it("leaves a decision finished by another process finished and acts on nothing", () => {
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
     e.reply.result = goodVerdict();
     const base = e.deps();
     const deps = e.deps({
@@ -176,10 +174,21 @@ describe("a watch decision", () => {
         base.writeFile(p, c);
       },
     });
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: true },
-      deps,
+    writeManagerRecord(
+      {
+        version: 2,
+        repo: e.repoName,
+        repoPath: "/r/myrepo",
+        window: `manager-${e.repoName}`,
+        mode: "watch",
+        startedAt: "2026-10-26T00:00:00.000Z",
+        model: "opus",
+        effort: "high",
+        heartbeatSec: 900,
+      },
+      e.repoHome,
     );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, deps);
     expect(r.state).toBe("watched");
     expect(seen).toEqual({ state: "watched", started: [] });
     expect(e.spawns).toHaveLength(0);
@@ -199,10 +208,7 @@ describe("a decision whose snapshot is still being written", () => {
         base.writeFile(p, c);
       },
     });
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      deps,
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, deps);
     expect(during).toEqual([]);
     expect(r.state).toBe("started");
     expect(e.spawns).toHaveLength(1);
@@ -211,10 +217,7 @@ describe("a decision whose snapshot is still being written", () => {
 
 describe("finishing once", () => {
   it("reports an already-finished decision unchanged and logs nothing twice", () => {
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
     const dir = path.join(e.repoHome, "decisions", r.decisionId);
     fs.writeFileSync(
       path.join(dir, "judge.json"),
@@ -272,7 +275,7 @@ describe("the daily budget and the queue", () => {
     e.alive.add(100);
     e.seed({ id: "plan-q", slug: "other", state: "queued", taskPaths: files });
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 5 } }) }),
     );
     expect(state("plan-q")).toBe("queued");

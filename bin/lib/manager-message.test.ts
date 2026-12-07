@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { NormalizedDecision } from "./exec-review-envelope";
 import {
   MESSAGE_KINDS,
+  REVIEW_REQUEST_POINT,
   UNDO_LINES,
+  canonicalMessage,
   messageSha256,
   parseMessageHead,
   prepareMessage,
+  prepareNote,
+  prepareOwnerMessage,
 } from "./manager-message";
 
 const decision = (
@@ -101,7 +105,7 @@ describe("prepareMessage and parseMessageHead", () => {
       ),
     ).toBeNull();
     expect(
-      parseMessageHead("flow-manager cancel decision=a stamp=b by=manager"),
+      parseMessageHead("flow-manager merge decision=a stamp=b by=manager"),
     ).toBeNull();
     expect(parseMessageHead("")).toBeNull();
   });
@@ -117,5 +121,90 @@ describe("messageSha256", () => {
     expect(m.sha256).toBe(messageSha256(m.text));
     expect(messageSha256(m.text.replace("abc", "abd"))).not.toBe(m.sha256);
     expect(m.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("canonical hash", () => {
+  it("should ignore trailing spaces on a line and trailing blank lines", () => {
+    const a = "head\nbody line\n";
+    const b = "head   \r\nbody line\t \n\n\n";
+    expect(canonicalMessage(b)).toBe("head\nbody line");
+    expect(messageSha256(a)).toBe(messageSha256(b));
+  });
+
+  it("should change when a word changes", () => {
+    expect(messageSha256("go ahead")).not.toBe(messageSha256("go ahed"));
+  });
+
+  it("should keep leading and inner whitespace significant", () => {
+    expect(messageSha256("a  b")).not.toBe(messageSha256("a b"));
+    expect(messageSha256(" a")).not.toBe(messageSha256("a"));
+  });
+});
+
+describe("prepareOwnerMessage", () => {
+  const ownerLine = "  yes —  ship it,\tplease  é ";
+  it.each(["approve", "redirect", "answer", "cancel"] as const)(
+    "should quote the owner's line byte for byte in a %s message",
+    (kind) => {
+      const m = prepareOwnerMessage({
+        kind,
+        decisionId: "d-2",
+        stamp: "plan@t",
+        ownerLine,
+        why: "the owner said so",
+      });
+      expect(m.kind).toBe(kind);
+      expect(m.text).toContain(`<<<\n${ownerLine}\n>>>`);
+      expect(parseMessageHead(m.text)).toMatchObject({ kind, by: "owner" });
+      expect(m.sha256).toBe(messageSha256(m.text));
+    },
+  );
+});
+
+describe("prepareNote", () => {
+  it("should produce a note head with the text copied after the blank line", () => {
+    const m = prepareNote({
+      decisionId: "d-3",
+      stamp: "impl@t",
+      by: "manager",
+      text: "Always use bun.\n",
+    });
+    expect(parseMessageHead(m.text)).toEqual({
+      kind: "note",
+      decisionId: "d-3",
+      stamp: "impl@t",
+      by: "manager",
+    });
+    expect(m.text.endsWith("\n\nAlways use bun.\n")).toBe(true);
+  });
+});
+
+describe("every kind", () => {
+  it("should have a non-empty Undo line from the table and parse back", () => {
+    expect(MESSAGE_KINDS).toHaveLength(6);
+    for (const kind of MESSAGE_KINDS) {
+      expect(UNDO_LINES[kind].length).toBeGreaterThan(0);
+    }
+    const note = prepareNote({
+      decisionId: "d",
+      stamp: "s",
+      by: "owner",
+      text: "t",
+    });
+    expect(note.text.split("\n")[2]).toBe(`Undo: ${UNDO_LINES.note}`);
+    const cancel = prepareOwnerMessage({
+      kind: "cancel",
+      decisionId: "d",
+      stamp: "s",
+      ownerLine: "stop",
+      why: "w",
+    });
+    expect(cancel.text.split("\n")[2]).toBe(`Undo: ${UNDO_LINES.cancel}`);
+  });
+
+  it("should carry one fixed review-request sentence", () => {
+    expect(REVIEW_REQUEST_POINT).toMatch(/plan review/);
+    expect(REVIEW_REQUEST_POINT).not.toContain("\n");
   });
 });

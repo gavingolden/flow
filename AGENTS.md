@@ -22,7 +22,7 @@ when you Read/Edit a matching file (Bash touches don't load them).
 | Skill library structure | `skills/` (`pipeline/`, `universal/`, `stacks/`) |
 | Task-tool exemptions, sub-agent Don'ts | `.claude/rules/flow-supervisor-contracts.md` (loads on `skills/`, `agents/`, `references/`, `templates/`) |
 | `bin/` conventions, telemetry, tmux-pane rules, CI | `.claude/rules/flow-bin-conventions.md` (loads on `bin/`, `.github/`, `package.json`) |
-| Global manager (`flow manage`), rulings | `docs/configuration.md` `## Global manager` |
+| Manager (`flow manage`) | `docs/configuration.md` `## Manager` |
 | Git-workflow mechanics | `references/git-workflow.md` |
 | Response-hygiene conventions | `references/output-style.md` |
 | Consumer-repo `flow-pre-commit` contract | `references/consumer-repo-contract.md` |

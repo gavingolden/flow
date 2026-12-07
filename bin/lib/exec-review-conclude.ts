@@ -27,6 +27,7 @@ import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult } from "./exec-review-types";
 import { claimManagerLogKey } from "./manager-log";
 import { prepareMessage, type MessageKind } from "./manager-message";
+import { openEscalation } from "./manager-standing-write";
 import { appendThread, readThread } from "./manager-thread";
 import { readState } from "./state";
 
@@ -86,6 +87,7 @@ export function writeOutcome(
     result.messagePath = path.join(dir, DECISION_FILES.message);
     deps.writeFile(result.messagePath, m.text);
     if (
+      meta.pauseKey &&
       !readThread(home, meta.slug, meta.pauseKey).some(
         (t) => t.decisionId === id,
       )
@@ -102,7 +104,18 @@ export function writeOutcome(
     message = { kind: m.kind, sha256: m.sha256 };
   } else {
     result.escalationPath = path.join(dir, DECISION_FILES.escalation);
-    deps.writeFile(result.escalationPath, escalationText(meta, i, "judge"));
+    const text = escalationText(meta, i, "judge");
+    deps.writeFile(result.escalationPath, text);
+    openEscalation(
+      home,
+      {
+        decisionId: id,
+        slug: meta.slug,
+        text,
+        ...(state?.pr === undefined ? {} : { pr: state.pr }),
+      },
+      deps.now(),
+    );
   }
   const payload = logPayload({
     home,
@@ -137,6 +150,10 @@ export function writeOutcome(
       verdict_returned: payload.verdictReturned,
     });
   }
-  updateDecisionMeta(home, id, { state: "finished", result });
+  const conditions = message && i.normalized ? i.normalized.conditions : [];
+  updateDecisionMeta(home, id, {
+    state: "finished",
+    result: { ...result, ...(conditions.length > 0 ? { conditions } : {}) },
+  });
   return { decisionId: id, ...result, already: false };
 }

@@ -8,7 +8,7 @@
  */
 
 import * as fs from "node:fs";
-import type { PauseKey } from "./decision-store";
+import type { DecisionOrigin, PauseKey } from "./decision-store";
 import { withFileLockSync, type LockOptions } from "./lock";
 import { managerFile, managerHome, managerLockPath } from "./manager-home";
 
@@ -39,7 +39,12 @@ export type ManagerLogKind =
   | "reminder"
   | "ruling-written"
   | "ruling-accepted"
-  | "ruling-refused";
+  | "ruling-refused"
+  | "decision-reversed"
+  | "one-way-disposition"
+  | "limit-alert"
+  | "message-applied"
+  | "message-refused";
 
 export type ExecLogPayload = {
   decisionId: string;
@@ -84,6 +89,8 @@ export type DecisionLogPayload = {
     | "redirect"
     | "answer"
     | "ask"
+    | "cancel"
+    | "note"
     | "escalate"
     | "refused"
     | "watched"
@@ -109,6 +116,11 @@ export type DecisionLogPayload = {
   newestOwnerPromptId: string | null;
   messageKind?: string;
   messageSha256?: string;
+  /** Who decided: absent means the manager; `owner` for an owner-carried message. */
+  by?: "manager" | "owner";
+  /** Set on an owner-driven action's decision: how the message came about. */
+  origin?: DecisionOrigin;
+  ownerPromptId?: string;
   model?: string;
   effort?: string;
 };
@@ -131,6 +143,11 @@ export type ManagerLogEntry = {
   decision?: DecisionLogPayload;
   /** `manager-send` lines: the pause the message was sent at. */
   pauseKey?: PauseKey;
+  /** `manager-send` lines: the decision whose prepared message was sent. */
+  decisionId?: string;
+  /** `manager-send` lines: the kind of the message sent and who decided it. */
+  messageKind?: string;
+  by?: "manager" | "owner";
   /** `rollup` lines only: `YYYY-MM` and counts by kind then outcome. */
   month?: string;
   counts?: Record<string, Record<string, number>>;

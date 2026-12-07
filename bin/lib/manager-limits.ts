@@ -7,8 +7,16 @@
 import type { PauseKey } from "./decision-store";
 import { EXEC_MAX_BUDGET_USD } from "./exec-review-shared";
 import type { ManagerLogEntry } from "./manager-log";
-import { names, type OwnerWords } from "./manager-owner-words";
+import {
+  escalationAnswered,
+  names,
+  type OpenEscalation,
+  type OwnerWords,
+} from "./manager-owner-words";
 import { phaseEnteredAt, type PipelineState } from "./state";
+
+/** Median dollars one pipeline run costs; the first-start line multiplies it by the run ceiling. */
+export const MEDIAN_RUN_COST_USD = 46.42;
 
 export const QUESTION_FIRST_WORDS: readonly string[] = [
   "what",
@@ -127,9 +135,13 @@ export function movedPast(
   return lastMovedPastAt(state, pauseKey, sinceTs) !== null;
 }
 
-type CountArgs = {
+/** Every escalation record of the repo, open or closed; a closed one still counts as answered for the prompts typed before it closed. */
+export type LimitEscalation = OpenEscalation & { closedAt?: string };
+
+export type CountArgs = {
   log: ManagerLogEntry[];
   ownerPrompts: OwnerWords[];
+  escalations: LimitEscalation[];
   state: PipelineState;
   pauseKey: PauseKey;
 };
@@ -142,26 +154,21 @@ function sortedPrompts(prompts: OwnerWords[]): OwnerWords[] {
 
 /** Timestamp of this pause's last reset: an owner prompt that names it or answers its escalation, or the pipeline moving past it. */
 function lastExchangeReset(a: CountArgs): string {
-  const slug = a.state.slug;
-  const escalations = a.log.filter(
-    (e) =>
-      e.slug === slug &&
-      e.decision?.pauseKey === a.pauseKey &&
-      e.decision.action === "escalate",
-  );
-  const prompts = sortedPrompts(a.ownerPrompts);
-  const answering = new Set<string>();
-  for (const esc of escalations) {
-    const first = prompts.find((p) => at(p.ts) > at(esc.ts));
-    if (first && !isQuestion(first.text)) answering.add(first.id);
-  }
+  const { slug, pr } = a.state;
   let reset = EPOCH;
-  for (const p of prompts) {
+  for (const p of sortedPrompts(a.ownerPrompts)) {
+    const open = a.escalations.filter(
+      (e) => e.closedAt === undefined || at(e.closedAt) >= at(p.ts),
+    );
+    const answered = escalationAnswered(p, open);
     const hit = shouldReset("exchange", {
       kind: "owner-prompt",
       text: p.text,
-      namesTarget: names(p.text, slug),
-      answersEscalation: answering.has(p.id),
+      namesTarget:
+        names(p.text, slug) || (pr !== undefined && names(p.text, `#${pr}`)),
+      answersEscalation:
+        "id" in answered &&
+        open.find((e) => e.id === answered.id)?.slug === slug,
     });
     if (hit) reset = p.ts;
   }
@@ -201,25 +208,22 @@ export function reservedSpendUsd(running: number): number {
   return running * EXEC_MAX_BUDGET_USD;
 }
 
+/** A send commits the manager only when its own decision was an approve it made itself. */
 function sentApprove(log: ManagerLogEntry[], send: ManagerLogEntry): boolean {
-  if (send.pauseKey === undefined) return false;
-  const before = log.filter(
+  if (send.decisionId === undefined) return false;
+  const d = log.find(
     (e) =>
       e.kind === "decision" &&
       e.slug === send.slug &&
-      e.decision?.pauseKey === send.pauseKey &&
-      at(e.ts) <= at(send.ts),
-  );
-  const last = before.sort((x, y) => at(y.ts) - at(x.ts))[0];
-  return last?.decision?.action === "approve";
+      e.decision?.decisionId === send.decisionId,
+  )?.decision;
+  return d?.action === "approve" && d.by !== "owner";
 }
 
-export function commitmentCount(a: {
-  log: ManagerLogEntry[];
-  ownerPrompts: OwnerWords[];
-}): number {
+/** Timestamp of the owner prompt that last reset the commitment count; the epoch when none did. */
+export function lastCommitmentReset(ownerPrompts: OwnerWords[]): string {
   let reset = EPOCH;
-  for (const p of sortedPrompts(a.ownerPrompts)) {
+  for (const p of sortedPrompts(ownerPrompts)) {
     const hit = shouldReset("commitment", {
       kind: "owner-prompt",
       text: p.text,
@@ -228,6 +232,33 @@ export function commitmentCount(a: {
     });
     if (hit) reset = p.ts;
   }
+  return reset;
+}
+
+export const money = (n: number) =>
+  `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The one summary the owner reads when a commitment or budget limit is reached. */
+export function limitSummary(a: {
+  at: "commitment" | "budget";
+  commitments: number;
+  cap: number;
+  spentUsd: number;
+  budgetUsd: number;
+}): string {
+  const spend = `Decision calls today: ${money(a.spentUsd)} of ${money(a.budgetUsd)}.`;
+  if (a.at === "budget") {
+    return `Today's decision budget is reached. ${spend} Decisions resume tomorrow, or when manager.dailyBudgetUsd is raised.`;
+  }
+  const committed = money(a.commitments * MEDIAN_RUN_COST_USD);
+  return `The manager has committed to ${a.commitments} of ${a.cap} pipelines since you last answered, about ${committed} at the median ${money(MEDIAN_RUN_COST_USD)} a run. ${spend} Type continue, or anything that is not a question, to go on.`;
+}
+
+export function commitmentCount(a: {
+  log: ManagerLogEntry[];
+  ownerPrompts: OwnerWords[];
+}): number {
+  const reset = lastCommitmentReset(a.ownerPrompts);
   const committed = new Set<string>();
   for (const e of a.log) {
     if (e.slug === undefined || at(e.ts) <= at(reset)) continue;

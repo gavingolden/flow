@@ -17,15 +17,21 @@ import {
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
+import { computeDecisionHash } from "../flow-plan-review";
 import { readCharter } from "./exec-charter";
 import { judgedDigest, planPath, readOptional } from "./exec-review-docs";
 import { reapStale, startPrepared, startQueued } from "./exec-review-finish";
+import { existingDecision } from "./exec-review-existing";
 import { gateRefusal } from "./exec-review-gates";
 import { taskPaths } from "./exec-review-overlap";
 import { checkPlanPreconditions } from "./exec-review-preconditions";
 import { canStart } from "./exec-review-queue";
 import { dropIfInterrupted, dropIfPauseChanged } from "./exec-review-recheck";
-import { refuse, type RefusalContext } from "./exec-review-refuse";
+import {
+  refuse,
+  reviewRequest,
+  type RefusalContext,
+} from "./exec-review-refuse";
 import { makeDecisionId, type ExecReviewDeps } from "./exec-review-shared";
 import { refusalText } from "./exec-review-skip-text";
 import { snapshot, watchOnly } from "./exec-review-snapshot";
@@ -33,8 +39,10 @@ import type { PrepareResult } from "./exec-review-types";
 import type { DecisionLogPayload } from "./manager-log";
 import { repoManagerHome } from "./manager-home";
 import { readOwnerWords } from "./manager-owner-words";
+import { readManagerRecord } from "./manager-record";
 import { repoNameForPath } from "./manager-scope";
 import { readThread } from "./manager-thread";
+import { MIN_LENSES_ENGAGED } from "./plan-review-engagement";
 import { planOneWayPaths } from "./one-way-paths";
 import { readState } from "./state";
 
@@ -50,6 +58,26 @@ export function evidenceKey(a: {
     a.threadLength,
     a.newestOwnerPromptId ?? "none",
   ].join("|");
+}
+
+const REVIEW_MARKER = /<!--\s*flow-plan-review-hash:[^>]*-->/g;
+
+/** True when no check but the outside-model review would fail were it engaged and current; the checks are run again on a copy of the plan that carries its own hash, so nothing in checkPlanPreconditions is relaxed. */
+function onlyReviewMissing(
+  planText: string,
+  worktree: string,
+  deps: ExecReviewDeps,
+): boolean {
+  const current = `${planText.replace(REVIEW_MARKER, "")}\n<!-- flow-plan-review-hash: ${computeDecisionHash(planText)} -->\n`;
+  const runRecordText = JSON.stringify({
+    reviewers: [
+      { model: "outside", ran: true, lensesEngaged: MIN_LENSES_ENGAGED },
+    ],
+  });
+  return checkPlanPreconditions(
+    { planText: current, runRecordText, worktree },
+    deps.preconditions,
+  ).ok;
 }
 
 const FITS: Record<"plan" | "interview", PauseKey[]> = {
@@ -72,7 +100,7 @@ function dropExisting(
 }
 
 export function prepareDecision(
-  input: { slug: string; kind: "plan" | "interview"; watch: boolean },
+  input: { slug: string; kind: "plan" | "interview" },
   deps: ExecReviewDeps,
 ): PrepareResult {
   const id = makeDecisionId(input.kind, deps);
@@ -94,6 +122,7 @@ export function prepareDecision(
     return refuse(ctx, "repo-name", deps);
   }
   ctx.home = home;
+  const watch = readManagerRecord(home)?.mode === "watch";
   reapStale(home, deps);
   const pauseKey = pauseKeyForPhase(state.phase);
   if (pauseKey === null) return refuse(ctx, "not-paused", deps);
@@ -113,12 +142,17 @@ export function prepareDecision(
     threadLength: readThread(home, input.slug, pauseKey).length,
     newestOwnerPromptId: newest?.id ?? null,
   });
-  let existing = listDecisions(home).find(
-    (d) =>
-      d.evidenceKey === key &&
-      d.state !== "refused" &&
-      !(d.state === "watched" && !input.watch),
-  );
+  let existing = existingDecision({
+    home,
+    state,
+    kind: input.kind,
+    pauseKey,
+    stamp: ctx.stamp,
+    evidenceKey: key,
+    newestOwnerPromptId: newest?.id ?? null,
+    watch,
+    deps,
+  });
   if (existing?.state === "queued" && dropExisting(home, existing, deps)) {
     existing = undefined;
   }
@@ -144,6 +178,8 @@ export function prepareDecision(
   const planText = readOptional(deps, planPath(worktree));
   ctx.taskPaths = planText === null ? [] : taskPaths(planText);
   ctx.evidenceKey = key;
+  ctx.screenedSha = screenedSha;
+  ctx.newestOwnerPromptId = newest?.id ?? null;
   let settle: string[] = [];
   let oneWay: DecisionLogPayload["oneWay"] = { words: [], paths: [] };
   if (input.kind === "plan") {
@@ -170,6 +206,13 @@ export function prepareDecision(
     };
     ctx.oneWay = oneWay;
     if (!pre.ok) {
+      if (
+        !watch &&
+        pre.failed === "cross-model-not-engaged" &&
+        onlyReviewMissing(planText, worktree, deps)
+      ) {
+        return reviewRequest(ctx, deps);
+      }
       return refuse(ctx, pre.failed, deps, {
         screen: true,
         detail: pre.detail,
@@ -185,7 +228,7 @@ export function prepareDecision(
     kind: input.kind,
     pauseKey,
     stamp: ctx.stamp,
-    state: input.watch ? "watched" : "queued",
+    state: watch ? "watched" : "queued",
     createdAt: deps.now().toISOString(),
     taskPaths: ctx.taskPaths,
     evidenceKey: key,
@@ -208,7 +251,7 @@ export function prepareDecision(
     };
   }
 
-  if (input.watch) return watchOnly(home, meta, ctx, deps);
+  if (watch) return watchOnly(home, meta, ctx, deps);
   const start = canStart(meta, listDecisions(home), deps.pidAlive);
   if (!start.ok) {
     return {

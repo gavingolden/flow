@@ -203,12 +203,13 @@ feature/non-feature end-condition split. Bash `flow-delegate` (AGY) fan-out, sam
 `/flow-pr-review`'s Gemini lens, spawns **no Task** (Hard rules' "Bash
 fan-out, not an eighth exemption"). Three-part gate: `review.gemini == true`
 in `~/.flow/config.json` (same key the Gemini lens uses), AND a non-empty
-`## Decision analysis` section in plan.md **or** a granted pipeline
-(`$EXEC_SCOPE` reads `granted: true` with `"plan"` in `classes` — a `--relay`-only grant does not count; each Bash call that needs the scope
-runs `EXEC_SCOPE=$(flow-exec-review status --slug "$FLOW_SLUG")` itself and
-echoes the JSON, because shell variables do not persist across Bash calls; an
-empty or unparseable result counts as not granted; then pass `--require-review` on every `flow-plan-review` call below, which
-bypasses only the Decision-analysis part), AND
+`## Decision analysis` section in plan.md **or** a pipeline its repo's driving
+manager covers (`flow-manager-msg covered --slug "$FLOW_SLUG"` prints
+`{"covered":true}`; run it in the Bash call that needs it, because shell
+variables do not persist across Bash calls; any other output, an error or an
+empty result counts as not covered; then pass `--require-review` on every
+`flow-plan-review` call below, which bypasses only the Decision-analysis part,
+so a plan with no `## Decision analysis` still gets a cross-model review), AND
 `flow-module-status --check research` passing (`flow-plan-review` is a
 `research` helper; the check emits its own named notice); when **any** part
 fails, record the reason in the chat summary and skip this sub-step unchanged.
@@ -279,6 +280,17 @@ Then embed the marker hash — run `flow-plan-review --print-hash --plan-file
 pre-revision envelope hash, which would falsely re-fire the next pass) and
 embed its stdout as `<!-- flow-plan-review-hash: <sha> -->` inside the
 appended subsection.
+
+On a prepared manager `redirect` whose single point is the review request
+(`Run the cross-model plan review on this plan, fold in what it finds, and
+pause for approval again.`; see `references/manager-messages.md`), run the
+review ladder above only, with `--require-review`: no re-plan and no new
+research. If the plan already carries a `<!-- flow-plan-review-hash: ... -->`
+marker that matches, `flow-plan-review --start` answers
+`decision-analysis-unchanged` even with `--require-review` (that flag bypasses
+only the Decision-analysis part) and nothing is reviewed; delete that one marker
+line from plan.md first so the review runs, then embed the fresh marker as
+above. Then pause again at plan approval.
 
 This is a **bounded single-pass per step-3 pass** — at most one review
 and one revision, not an unbounded loop. On re-entry the helper re-fires

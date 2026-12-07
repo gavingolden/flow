@@ -25,16 +25,10 @@ const shared = planWith(["src/shared.ts"]);
 function waiting() {
   e.addPipeline("feat", {}, shared);
   e.addPipeline("other", {}, shared);
-  const a = prepareDecision(
-    { slug: "feat", kind: "plan", watch: false },
-    e.deps(),
-  );
+  const a = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
   expect(a.state).toBe("started");
   e.alive.add(4242);
-  const b = prepareDecision(
-    { slug: "other", kind: "plan", watch: false },
-    e.deps(),
-  );
+  const b = prepareDecision({ slug: "other", kind: "plan" }, e.deps());
   expect(b.state).toBe("queued");
   e.spawns.length = 0;
   return { a: a.decisionId, b: b.decisionId };
@@ -91,10 +85,7 @@ describe("a queued decision whose pause moved while it waited", () => {
     const { a, b } = waiting();
     e.addPipeline("other", {}, planWith(["src/shared.ts"], { extra: "x\n" }));
     finishA(a);
-    const again = prepareDecision(
-      { slug: "other", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const again = prepareDecision({ slug: "other", kind: "plan" }, e.deps());
     expect(again).toMatchObject({ state: "started" });
     expect(again.decisionId).not.toBe(b);
     expect(e.spawns).toHaveLength(1);
@@ -131,10 +122,7 @@ describe("a queued decision whose pause moved while it waited", () => {
   it("is dropped by the next decide for the same pause, which then judges the current version", () => {
     const { b } = waiting();
     e.addPipeline("other", {}, planWith(["src/shared.ts"], { extra: "x\n" }));
-    const again = prepareDecision(
-      { slug: "other", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const again = prepareDecision({ slug: "other", kind: "plan" }, e.deps());
     expect(again.state).toBe("queued");
     expect(again.decisionId).not.toBe(b);
     expectDropped(b);
@@ -150,10 +138,7 @@ describe("a queued decision whose pause moved while it waited", () => {
 
 describe("a judge that outlives the plan it screened", () => {
   const judge = (change: boolean) => {
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
     e.reply = { env: { ran: true }, result: goodVerdict() };
     const base = e.deps();
     const deps = e.deps({

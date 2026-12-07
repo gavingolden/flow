@@ -55,8 +55,10 @@ import { relativeTime } from "./time";
 import { flowTelemetryLogPath } from "./paths";
 import { runWaitSummary } from "./owner-waits";
 import { renderAttention, waitingLines, watcherLines } from "./ls-attention";
-import { readManagerRecord } from "./manager-record";
-import { readWaiter } from "./manager-waiter";
+import { managerHome } from "./manager-home";
+import { defaultRearmDeps, rearmIfDead } from "./manager-rearm";
+import { listManagerRecords, type ManagerRecord } from "./manager-record";
+import { readWaiter, waiterLive } from "./manager-waiter";
 import { closeVerdict, type CloseVerdict } from "./close-verdict";
 import { findWindowBySlug, listWindows, type TmuxWindow } from "./tmux";
 import { resolveRepoRoot, makeSameRepository } from "./repo-root";
@@ -72,8 +74,6 @@ import {
   formatDriftNotice,
   type InstallDriftResult,
 } from "./install-drift";
-
-const MANAGER_WINDOW = "manager";
 
 export type LsOptions = {
   cost?: boolean;
@@ -92,8 +92,10 @@ export type LsOptions = {
   checkDrift: () => InstallDriftResult;
   /** Process-liveness seam for sequencer rows (test only). */
   liveness?: LivenessDeps;
-  /** Manager home holding manager.json / waiter.json (test only). Defaults to the real one. */
+  /** Manager root holding one `<repo>/manager.json` per manager (test only). Defaults to the real one. */
   managerHome?: string;
+  /** Re-arm seam for a manager whose waiter died (test only). Defaults to typing into its window. */
+  rearm?: (home: string, record: ManagerRecord) => unknown;
   /** Whether desktop notices are on in this shell (test only). Defaults to `FLOW_NOTIFY=1`. */
   notifyOn?: boolean;
 };
@@ -258,18 +260,26 @@ export async function runLs(opts: LsOptions): Promise<number> {
       ? windows
       : windows.filter((w) => !hiddenWindowIds.has(w.id));
 
+  const orchestrators = listManagerRecords(opts.managerHome ?? managerHome());
+  const rearm =
+    opts.rearm ??
+    ((home: string, record: ManagerRecord) =>
+      rearmIfDead(home, record, defaultRearmDeps()));
+  for (const { home, record } of orchestrators) rearm(home, record);
+
   const rows = await buildRows(states, visibleWindows, now, opts, managers);
   const attention = (): string[] => {
     const resume = new Set(
       rows.filter((r) => r.needsResumeHint).map((r) => r.name),
     );
-    const managerRecord = readManagerRecord(opts.managerHome);
     return renderAttention(
       waitingLines(states, now, (slug) => resume.has(slug)),
       watcherLines(
         {
-          managerRecord,
-          waiter: readWaiter(opts.managerHome),
+          orchestrators: orchestrators.map(({ home, record }) => ({
+            record,
+            waiter: readWaiter(home),
+          })),
           sequencers: managers,
         },
         now,
@@ -538,13 +548,16 @@ export async function buildRows(
   rows.push(...sequencers.rows);
   for (const id of sequencers.claimed) matchedWindowIds.add(id);
 
-  // The global manager window has no state file; claim it so it doesn't
-  // render as "(no state)". Its name is reserved (`isValidSlug` refuses it),
-  // so no pipeline window can be mistaken for it.
-  const globalManager = globalManagerRow(windows, nowMs, opts);
-  if (globalManager) {
-    rows.push(globalManager.row);
-    matchedWindowIds.add(globalManager.windowId);
+  // A manager window has no state file; claim it so it doesn't render
+  // as "(no state)". Its `manager-<repo>` name is not a valid slug, so no
+  // pipeline window can be mistaken for it.
+  for (const { home, record } of listManagerRecords(
+    opts.managerHome ?? managerHome(),
+  )) {
+    const o = orchestratorRow(home, record, windows, nowMs, opts);
+    if (!o) continue;
+    rows.push(o.row);
+    matchedWindowIds.add(o.windowId);
   }
 
   // Surface windows that no state row claimed. They're not pipelines
@@ -573,21 +586,25 @@ export async function buildRows(
   return rows;
 }
 
-function globalManagerRow(
+/** One row per manager whose window is open: its repo, its mode and whether its waiter is running. */
+function orchestratorRow(
+  home: string,
+  record: ManagerRecord,
   windows: TmuxWindow[],
   nowMs: number,
   opts: LsOptions,
 ): { row: Row; windowId: string } | null {
-  const window = findWindowBySlug(windows, MANAGER_WINDOW);
+  const window = findWindowBySlug(windows, record.window);
   if (!window) return null;
+  const waiter = waiterLive(readWaiter(home), nowMs) ? "live" : "stopped";
   return {
     windowId: window.id,
     row: {
-      name: MANAGER_WINDOW,
-      repo: "",
+      name: record.window,
+      repo: record.repo,
       kind: "manager",
       epic: "",
-      phase: "managing",
+      phase: `managing (${record.mode}, waiter ${waiter})`,
       pr: "—",
       lastActivity:
         window.activity > 0 ? relativeTime(window.activity * 1000, nowMs) : "—",

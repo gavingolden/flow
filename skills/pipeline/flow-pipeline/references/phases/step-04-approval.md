@@ -21,11 +21,12 @@ typed something into the tmux chat. Classify the input using
   The trigger is deterministic: approval words PLUS one of `clear`,
   `/clear`, `checkpoint`, `fresh context`. A bare `checkpoint` with no
   approval stays in the redirect-handling Checkpoint category.
-- **Message from the manager** (a `<cross-session-message from="manager">`) →
-  see `references/manager-messages.md`. Only a verified ruling or a peer
-  `continue` at `checkpoint-pending-clear` moves the pipeline; a verified
-  `approve` ruling writes the checkpoint body without arming the marker and
-  continues into step 5 in the same turn.
+- **Message from the manager** (a `<cross-session-message from="manager-<repo>">`
+  whose first line starts `flow-manager `) → check it with
+  `flow-manager-msg check` and apply it per `references/manager-messages.md`.
+  Once `flow-plan-lint` passes, an `approve` runs the continue sub-step below
+  (journal, approval note, consume the step-3 marker), then continues into
+  step 5 in the same turn. It never arms `checkpoint-pending-clear`.
 - **Candidate curation reply** (`drop candidate #N`, `drop all
   candidates`, `file candidate #N`) → **mechanical, not a redirect and
   not a revision pass.** Run `flow-candidate-issues --plan-md-file
@@ -89,16 +90,21 @@ typed something into the tmux chat. Classify the input using
 
 ### Continue sub-step
 
-Runs on a plain **Affirmative** reply, as the last thing step 4 does before
-step 5. Nobody asked for a fresh context, so the turn does not end here.
+Runs on a plain **Affirmative** reply, or on a manager `approve` once
+`flow-plan-lint` passes, as the last thing step 4 does before step 5. Nobody
+asked for a fresh context, so the turn does not end here.
 
 1. **Journal the approval.** Record the approval's rationale with
    `flow-checkpoint --journal`, per the
-   [Phase journal](shared-gate-contracts.md#phase-journal) subsection.
+   [Phase journal](shared-gate-contracts.md#phase-journal) subsection. For an
+   manager `approve`, name who approved (the manager, or the owner
+   when the message is `by=owner`), the decision id and the Why line.
 2. **Write the approval note (non-clobbering).** Write it at the path
    `flow-checkpoint --path` prints. Probe with
    `flow-checkpoint --probe --site plan-approval`; on a `write` verdict write
-   the approval verdict plus any addenda or conditions the user attached
+   the approval verdict plus any addenda or conditions the user attached (for
+   a manager `approve`: who approved, the decision id, the Why line and
+   the condition ids the helper appended)
    (e.g. an "approved with A1" note, a folded-in scope change, an "ignore
    flake X" decision). Tag each item: conditions that constrain the whole
    implementation are written `- [standing]`, the approval verdict and one-off

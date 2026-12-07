@@ -9,6 +9,7 @@ import {
 import { writePacket } from "./exec-review-assemble";
 import { makeEnv, type Env } from "./exec-review-test-deps";
 import { appendManagerLog } from "./manager-log";
+import { managerFile } from "./manager-home";
 import { appendThread } from "./manager-thread";
 
 let e: Env;
@@ -115,5 +116,26 @@ describe("rebuilding a packet", () => {
 
     expect(r.ok).toBe(true);
     expect(fs.existsSync(packet())).toBe(true);
+  });
+
+  it("records the newest owner prompt of all time, even one older than an earlier decision at the pause", () => {
+    e.seed({
+      id: "plan-first",
+      state: "finished",
+      createdAt: "2026-10-26T00:10:00.000Z",
+    });
+    e.seed({ id: "plan-q", createdAt: "2026-10-26T00:20:00.000Z" });
+    fs.mkdirSync(e.repoHome, { recursive: true });
+    fs.writeFileSync(
+      managerFile("owner-words.jsonl", e.repoHome),
+      `${JSON.stringify({ id: "p1", ts: "2026-10-26T00:05:00.000Z", text: "hold on" })}\n`,
+    );
+
+    const r = writePacket(e.repoHome, meta(), e.deps());
+
+    expect(r.ok && r.prep.newestOwnerPromptId).toBe("p1");
+    expect(fs.readFileSync(packet(), "utf8")).toContain(
+      "(none since the last finished decision)",
+    );
   });
 });

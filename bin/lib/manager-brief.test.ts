@@ -93,6 +93,27 @@ describe("buildBrief", () => {
     expect(JSON.stringify(b)).not.toContain("diff --git");
   });
 
+  it("reads the plan's Candidate follow-up issues section, a top-level heading", async () => {
+    const wt = path.join(dir, "wt-plan");
+    fs.mkdirSync(path.join(wt, ".flow-tmp"), { recursive: true });
+    fs.writeFileSync(
+      path.join(wt, ".flow-tmp", "plan.md"),
+      "## Open Questions\n- [ ] which db?\n\n# Candidate follow-up issues\n\n- [ ] split the exporter\n\n# Task breakdown\nTask 1\n",
+    );
+    put({ worktree: wt });
+    const b = await buildBrief("a", { stateDir: dir, exec });
+    expect(Object.keys(b?.planSections ?? {})).toEqual([
+      "Open Questions",
+      "Candidate follow-up issues",
+    ]);
+    expect(b?.planSections?.["Candidate follow-up issues"]).toContain(
+      "split the exporter",
+    );
+    expect(b?.planSections?.["Candidate follow-up issues"]).not.toContain(
+      "Task 1",
+    );
+  });
+
   it("falls back to the outcome text and says the block is missing", async () => {
     put();
     const b = await buildBrief("a", { stateDir: dir, exec });

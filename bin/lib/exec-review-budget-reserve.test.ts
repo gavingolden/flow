@@ -52,7 +52,7 @@ describe("the daily limit counts the call that is starting", () => {
   it("refuses at the gate when $2.99 of $3 is spent, and blocks a queued decision at the claim", () => {
     spent(2.99);
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps({ readConfig: limit(3) }),
     );
     expect(r).toMatchObject({ state: "refused", failed: "budget-reached" });
@@ -79,10 +79,7 @@ describe("the daily limit counts the call that is starting", () => {
     e.alive.add(100);
     const deps = e.deps({ readConfig: limit(5) });
 
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      deps,
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, deps);
 
     expect(r).toMatchObject({ state: "queued", blockedBy: "budget" });
   });

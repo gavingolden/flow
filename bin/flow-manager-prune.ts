@@ -4,12 +4,12 @@
  *
  *   flow-manager-prune
  *
- * Drops notes whose pipelines all finished, drops `pipeline:` grants whose
+ * Drops `pipeline:` grants whose
  * pipeline finished or is gone, rolls log entries older than 90 days into one
  * count line per month and repo (epic: grant lines, wave decisions and any line
  * of a still-unfinished pipeline stay verbatim), and rewrites status.md. Never
  * writes proposals.json. On a terminal it prints a plain-English summary;
- * otherwise (or with `--json`) one JSON line `{ notesDropped, grantsDropped,
+ * otherwise (or with `--json`) one JSON line `{ grantsDropped,
  * entriesRolled, monthsRolled, openProposals, statusPath }`.
  */
 
@@ -21,7 +21,7 @@ import {
 
 export function summarize(r: PruneResult): string {
   return [
-    `Dropped ${r.notesDropped} finished note(s) and ${r.grantsDropped} grant(s) of finished pipelines.`,
+    `Dropped ${r.grantsDropped} grant(s) of finished pipelines.`,
     `Summarised ${r.entriesRolled} log line(s) older than ${ROLLUP_AGE_DAYS} days into ${r.monthsRolled} monthly count(s) (their per-line detail is gone).`,
     ...r.grantLogErrors.map(
       (e) => `warning: grant withdrawn but not logged (${e})`,

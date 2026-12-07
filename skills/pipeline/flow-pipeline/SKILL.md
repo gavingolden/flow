@@ -325,7 +325,7 @@ Open one only when its situation arises.
 | `references/failure-recovery.md` | escalation tags, retry caps |
 | `references/headless-claude.md` | `flow-claude-headless` fan-out |
 | `references/interview-playbook.md` | intent interview rounds |
-| `references/manager-messages.md` | a message from the manager |
+| `references/manager-messages.md` | a manager message |
 | `references/merge-resolver-spawn-prompt.md` | merge-conflict resolver spawn |
 | `references/model-routing.md` | per-phase model choice |
 | `references/partial-result-continuation.md` | partial `maxTurns` agent result |

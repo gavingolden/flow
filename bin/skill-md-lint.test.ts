@@ -9422,7 +9422,7 @@ describe("flow epic manage governance anchors", () => {
   it("docs/target-architecture.md names both exceptions to 'not a long-running daemon': the epic sequencer and the manager's session-bound waiter", () => {
     const arch = read("docs", "target-architecture.md");
     expect(arch).toContain(
-      "It is not a long-running daemon. The two exceptions are `flow epic manage <slug>`: a foreground process the owner starts in its own tmux window and stops with Ctrl-C or by closing the window — never detached, never launchd, and making no model calls — and `flow manage`: one tmux window running a long-lived Claude session over the owner's pipelines, woken only by `flow-manager-wait`, a session-bound background command",
+      "It is not a long-running daemon. The two exceptions are `flow epic manage <slug>`: a foreground process the owner starts in its own tmux window and stops with Ctrl-C or by closing the window — never detached, never launchd, and making no model calls — and `flow manage`: one tmux window per repo running a long-lived Claude session over that repo's pipelines, woken only by `flow-manager-wait`, a session-bound background command",
     );
   });
 
@@ -13237,12 +13237,11 @@ describe("executive review anchors", () => {
     expect(prompt).not.toContain("challenge round");
   });
 
-  it("the plan step keeps the cross-model gate's grant lookup and forced review", () => {
+  it("the plan step reads coverage from the manager and forces the review for a covered pipeline", () => {
     expect(step03).toContain("--require-review");
-    expect(step03).toContain("flow-exec-review status");
-    expect(step03).toContain(
-      'EXEC_SCOPE=$(flow-exec-review status --slug "$FLOW_SLUG")',
-    );
+    expect(step03).toContain("flow-manager-msg covered");
+    expect(step03).not.toContain("flow-exec-review status");
+    expect(step03).not.toContain("EXEC_SCOPE");
   });
 
   it("the plan, approval and epic-run skills name no flow-exec-review review call", () => {
@@ -13260,13 +13259,20 @@ describe("executive review anchors", () => {
     expect(step04).not.toContain("- **`accept`**");
   });
 
-  it("the manager's decision rules start one shadow decision and send nothing from it", () => {
-    expect(decisionRules).toContain("## Shadow decision");
+  it("the manager's decision rules send only what the decision helper prepared and never merge", () => {
+    expect(decisionRules).toContain("## Send what is prepared");
+    expect(decisionRules).toContain("## Escalations");
     expect(decisionRules).toContain(
-      "flow-exec-review decide --kind plan --slug <s>",
+      "flow-exec-review decide --kind plan --slug <slug>",
     );
-    expect(decisionRules).toMatch(/Never read out, relay or send/);
+    expect(decisionRules).toContain(
+      "never compose an approve, redirect or answer",
+    );
+    expect(decisionRules).toContain("never merge");
     expect(decisionRules).not.toContain("flow-exec-review review");
+    for (const gone of ["## Shadow decision", "## Proposals", "ruling"]) {
+      expect(decisionRules, gone).not.toContain(gone);
+    }
   });
 
   it("step 5 runs stamp-check before the first flow-open-pr", () => {
@@ -13510,5 +13516,57 @@ describe("approval NEXT ACTION docs track approvalNextAction", () => {
 
   it("step-03-plan.md keeps the chat Next-action mirror rule", () => {
     expect(step03).toMatch(/lead this slot with\s+`approve, then clear`/);
+  });
+});
+
+describe("no caller of a removed manager command is left", () => {
+  const ROOT = path.resolve(HERE, "..");
+  const REMOVED = [
+    "RULING <",
+    "flow-exec-review status",
+    "flow-exec-review ruling",
+    "flow-manager-note",
+  ];
+  // Left for f3-retire-rulings: the ruling store, the ctl verbs that read it,
+  // and the window's belt-and-braces deny rule.
+  const ALLOWED = new Set([
+    "bin/lib/manager-rulings.ts",
+    "bin/flow-manager-ctl.ts",
+    "bin/lib/manager-settings.ts",
+  ]);
+  const walked: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules") walk(full);
+      } else if (
+        /\.(md|ts)$/.test(entry.name) &&
+        !entry.name.endsWith(".test.ts")
+      ) {
+        walked.push(path.relative(ROOT, full));
+      }
+    }
+  };
+  for (const dir of ["skills", "references", "docs", "bin"]) {
+    walk(path.join(ROOT, dir));
+  }
+
+  it("walks the skills, references, docs and bin trees", () => {
+    expect(walked).toContain("skills/pipeline/flow-manage/SKILL.md");
+    expect(walked).toContain("bin/flow-exec-review.ts");
+    expect(walked).toContain("docs/configuration.md");
+  });
+
+  it("names none of the removed commands outside the allow-list", () => {
+    const hits = walked
+      .filter((rel) => !ALLOWED.has(rel))
+      .flatMap((rel) => {
+        const text = fs.readFileSync(path.join(ROOT, rel), "utf8");
+        return REMOVED.filter((s) => text.includes(s)).map(
+          (s) => `${rel}: ${s}`,
+        );
+      });
+    expect(hits).toEqual([]);
   });
 });

@@ -110,6 +110,8 @@ let originalTmuxPane: string | undefined;
 let originalClaudeEffort: string | undefined;
 let originalKeepAwake: string | undefined;
 let originalFlowNotify: string | undefined;
+let originalFlowManager: string | undefined;
+let originalFlowManagerRepo: string | undefined;
 
 beforeAll(() => {
   if (process.env.HOME !== sandboxHome) process.env.HOME = sandboxHome;
@@ -135,6 +137,14 @@ beforeAll(() => {
   // differ from CI.
   originalFlowNotify = process.env.FLOW_NOTIFY;
   delete process.env.FLOW_NOTIFY;
+
+  // A manager window exports FLOW_MANAGER=1 (and the repo it covers);
+  // flow-merge-guard refuses merge mode when it sees it, so a suite started in
+  // one would otherwise see those refusals.
+  originalFlowManager = process.env.FLOW_MANAGER;
+  originalFlowManagerRepo = process.env.FLOW_MANAGER_REPO;
+  delete process.env.FLOW_MANAGER;
+  delete process.env.FLOW_MANAGER_REPO;
 
   // Makes the keep-awake holder inert for the whole suite: phase writes call
   // syncKeepAwake, which would otherwise spawn a real `caffeinate` and write
@@ -168,6 +178,11 @@ afterAll(() => {
   else process.env.CLAUDE_EFFORT = originalClaudeEffort;
   if (originalFlowNotify === undefined) delete process.env.FLOW_NOTIFY;
   else process.env.FLOW_NOTIFY = originalFlowNotify;
+  if (originalFlowManager === undefined) delete process.env.FLOW_MANAGER;
+  else process.env.FLOW_MANAGER = originalFlowManager;
+  if (originalFlowManagerRepo === undefined)
+    delete process.env.FLOW_MANAGER_REPO;
+  else process.env.FLOW_MANAGER_REPO = originalFlowManagerRepo;
   if (originalKeepAwake === undefined) delete process.env.FLOW_KEEP_AWAKE;
   else process.env.FLOW_KEEP_AWAKE = originalKeepAwake;
 });

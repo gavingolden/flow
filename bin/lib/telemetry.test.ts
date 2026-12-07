@@ -42,6 +42,8 @@ describe("TELEMETRY_EVENTS", () => {
       "plan-review.fallback",
       "manager.wake",
       "manager.heartbeat",
+      "manager.send",
+      "manager.msg",
       "playwright.install",
     ]);
   });

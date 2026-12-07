@@ -5,7 +5,11 @@ import {
   commitmentCount,
   exchangeCount,
   isQuestion,
+  lastCommitmentReset,
+  limitSummary,
+  MEDIAN_RUN_COST_USD,
   movedPast,
+  type LimitEscalation,
   QUESTION_FIRST_WORDS,
   reservedSpendUsd,
   shouldReset,
@@ -20,12 +24,14 @@ const send = (
   slug: string,
   pauseKey: PauseKey,
   n: number,
+  decisionId?: string,
 ): ManagerLogEntry => ({
   ts: T(n),
   kind: "manager-send",
   repo: "flow",
   slug,
   pauseKey,
+  ...(decisionId ? { decisionId } : {}),
 });
 
 const decision = (
@@ -33,6 +39,7 @@ const decision = (
   pauseKey: PauseKey,
   action: DecisionLogPayload["action"],
   n: number,
+  by?: "manager" | "owner",
 ): ManagerLogEntry => ({
   ts: T(n),
   kind: "decision",
@@ -52,6 +59,7 @@ const decision = (
     oneWay: { words: [], paths: [] },
     overlap: { siblings: 0, files: 0, dirs: 0 },
     newestOwnerPromptId: null,
+    ...(by ? { by } : {}),
   },
 });
 
@@ -157,7 +165,11 @@ describe("movedPast", () => {
 });
 
 describe("exchangeCount", () => {
-  const base = { state: state(), pauseKey: "plan-approval" as PauseKey };
+  const base = {
+    state: state(),
+    pauseKey: "plan-approval" as PauseKey,
+    escalations: [] as LimitEscalation[],
+  };
 
   it("should count messages sent to the pipeline at that pause key", () => {
     const log = [
@@ -185,6 +197,7 @@ describe("exchangeCount", () => {
       exchangeCount({
         log,
         ownerPrompts: [],
+        escalations: [],
         state: s,
         pauseKey: "plan-approval",
       }),
@@ -210,6 +223,7 @@ describe("exchangeCount", () => {
       exchangeCount({
         log,
         ownerPrompts,
+        escalations: [],
         state: state({ slug: "beta" }),
         pauseKey: "plan-approval",
       }),
@@ -232,20 +246,98 @@ describe("exchangeCount", () => {
       exchangeCount({
         log,
         ownerPrompts: [],
+        escalations: [],
         state: s,
         pauseKey: "plan-approval",
       }),
     ).toBe(0);
   });
 
-  it("should reset on the first non-question prompt after an escalation", () => {
+  const esc = (
+    id: string,
+    slug: string,
+    pr: number,
+    shown: number | undefined,
+    closed?: number,
+  ): LimitEscalation => ({
+    id,
+    slug,
+    pr,
+    ...(shown === undefined ? {} : { shownAt: T(shown) }),
+    ...(closed === undefined ? {} : { closedAt: T(closed) }),
+  });
+
+  it("should reset when the prompt answers the one open escalation", () => {
     const log = [
       send("alpha", "plan-approval", 2),
-      decision("alpha", "plan-approval", "escalate", 3),
       send("alpha", "plan-approval", 6),
     ];
     const ownerPrompts = [prompt("p1", "go with option b", 4)];
-    expect(exchangeCount({ ...base, log, ownerPrompts })).toBe(1);
+    const escalations = [esc("e1", "alpha", 12, 3)];
+    expect(exchangeCount({ ...base, log, ownerPrompts, escalations })).toBe(1);
+  });
+
+  it("should still count the answer after the escalation is closed", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 6),
+    ];
+    const ownerPrompts = [prompt("p1", "go with option b", 4)];
+    const escalations = [esc("e1", "alpha", 12, 3, 5)];
+    expect(exchangeCount({ ...base, log, ownerPrompts, escalations })).toBe(1);
+  });
+
+  it("should reset on a prompt naming the pipeline's PR number and not another's", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 6),
+      send("beta", "plan-approval", 2),
+      send("beta", "plan-approval", 6),
+    ];
+    const ownerPrompts = [prompt("p1", "carry on with #12", 4)];
+    const mk = (slug: string, pr: number) =>
+      exchangeCount({
+        ...base,
+        log,
+        ownerPrompts,
+        state: state({ slug, pr }),
+      });
+    expect(mk("alpha", 12)).toBe(1);
+    expect(mk("beta", 13)).toBe(2);
+  });
+
+  it("should reset nothing when a prompt answers another pipeline's escalation", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 6),
+    ];
+    const ownerPrompts = [prompt("p1", "go with beta", 4)];
+    const escalations = [esc("e1", "alpha", 12, 3), esc("e2", "beta", 13, 3)];
+    expect(exchangeCount({ ...base, log, ownerPrompts, escalations })).toBe(2);
+  });
+
+  it("should not reset on a question that answers an escalation, and not before it was shown", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 6),
+    ];
+    const escalations = [esc("e1", "alpha", 12, 5)];
+    expect(
+      exchangeCount({
+        ...base,
+        log,
+        ownerPrompts: [prompt("p1", "go with option b", 4)],
+        escalations,
+      }),
+    ).toBe(2);
+    expect(
+      exchangeCount({
+        ...base,
+        log,
+        ownerPrompts: [prompt("p1", "is option b ok?", 4)],
+        escalations: [esc("e1", "alpha", 12, 3)],
+      }),
+    ).toBe(2);
   });
 });
 
@@ -263,6 +355,7 @@ describe("callCount", () => {
       callCount({
         log,
         ownerPrompts: [],
+        escalations: [],
         state: state(),
         pauseKey: "plan-approval",
       }),
@@ -278,6 +371,7 @@ describe("callCount", () => {
     const args = {
       log,
       ownerPrompts: [],
+      escalations: [],
       state: state(),
       pauseKey: "plan-approval" as PauseKey,
     };
@@ -295,6 +389,7 @@ describe("callCount", () => {
       callCount({
         log,
         ownerPrompts: [prompt("p1", "alpha: carry on", 4)],
+        escalations: [],
         state: state(),
         pauseKey: "plan-approval",
       }),
@@ -314,7 +409,7 @@ describe("commitmentCount", () => {
     const log = [
       launch("alpha", 1),
       decision("alpha", "plan-approval", "approve", 2),
-      send("alpha", "plan-approval", 3),
+      send("alpha", "plan-approval", 3, "d2"),
       launch("beta", 4),
     ];
     expect(commitmentCount({ log, ownerPrompts: [] })).toBe(2);
@@ -324,9 +419,34 @@ describe("commitmentCount", () => {
     const log = [
       decision("alpha", "plan-approval", "approve", 2),
       decision("beta", "plan-approval", "redirect", 3),
-      send("beta", "plan-approval", 4),
+      send("beta", "plan-approval", 4, "d3"),
     ];
     expect(commitmentCount({ log, ownerPrompts: [] })).toBe(0);
+  });
+
+  it("should not count an owner-decided approve", () => {
+    const log = [
+      decision("alpha", "plan-approval", "approve", 2, "owner"),
+      send("alpha", "plan-approval", 3, "d2"),
+    ];
+    expect(commitmentCount({ log, ownerPrompts: [] })).toBe(0);
+  });
+
+  it("should pair a send with its decision by id, not by order", () => {
+    const log = [
+      decision("alpha", "plan-approval", "approve", 2),
+      decision("alpha", "plan-approval", "redirect", 3),
+      send("alpha", "plan-approval", 4, "d2"),
+      send("beta", "plan-approval", 5),
+    ];
+    expect(commitmentCount({ log, ownerPrompts: [] })).toBe(1);
+  });
+
+  it("should reset the commitment count on a non-question line that is not `continue`", () => {
+    const log = [launch("alpha", 1), launch("beta", 3)];
+    expect(
+      commitmentCount({ log, ownerPrompts: [prompt("p1", "ok", 2)] }),
+    ).toBe(1);
   });
 
   it("should reset on `continue` and not on a question", () => {
@@ -337,6 +457,48 @@ describe("commitmentCount", () => {
     expect(
       commitmentCount({ log, ownerPrompts: [prompt("p1", "continue", 2)] }),
     ).toBe(1);
+  });
+});
+
+describe("limitSummary", () => {
+  const base = { commitments: 30, cap: 30, spentUsd: 12.5, budgetUsd: 300 };
+
+  it("should state the count, the dollars committed, the day's spend and how to go on at the commitment limit", () => {
+    const text = limitSummary({ at: "commitment", ...base });
+
+    expect(text).toContain("30 of 30");
+    expect(text).toContain("$1,392.60");
+    expect(text).toContain("$46.42");
+    expect(text).toContain("$12.50 of $300.00");
+    expect(text).toContain("continue");
+  });
+
+  it("should multiply the count by the median run cost", () => {
+    expect(MEDIAN_RUN_COST_USD).toBe(46.42);
+    expect(
+      limitSummary({ at: "commitment", ...base, commitments: 3 }),
+    ).toContain("$139.26");
+  });
+
+  it("should say it resumes the next day or when the budget is raised at the budget limit", () => {
+    const text = limitSummary({ at: "budget", ...base });
+
+    expect(text).toContain("$12.50 of $300.00");
+    expect(text).toContain("tomorrow");
+    expect(text).toContain("manager.dailyBudgetUsd");
+    expect(text).not.toContain("continue");
+  });
+});
+
+describe("lastCommitmentReset", () => {
+  it("should be the newest prompt that is not a question, and the epoch with none", () => {
+    expect(lastCommitmentReset([])).toBe(new Date(0).toISOString());
+    expect(
+      lastCommitmentReset([
+        { id: "a", ts: T(1), text: "go on" },
+        { id: "b", ts: T(2), text: "what is going on?" },
+      ]),
+    ).toBe(T(1));
   });
 });
 

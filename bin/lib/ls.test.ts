@@ -29,7 +29,7 @@ import { computeTotals } from "./run-attribution-unit";
 import type { PipelineState } from "./state";
 import type { TmuxWindow } from "./tmux";
 import type { InstallDriftResult } from "./install-drift";
-import { writeManagerRecord } from "./manager-record";
+import { writeManagerRecord, type ManagerRecord } from "./manager-record";
 
 const NOW = Date.UTC(2026, 3, 30, 12, 30, 0); // 2026-04-30T12:30:00Z
 
@@ -55,10 +55,35 @@ function buildRows(
     nowMs,
     {
       checkDrift: NO_DRIFT,
+      managerHome: NO_ORCHESTRATORS,
       ...opts,
     },
     managers,
   );
+}
+
+/** A manager root that does not exist, so no test reads the real `~/.flow/manager`. */
+const NO_ORCHESTRATORS = path.join(os.tmpdir(), "flow-ls-no-orchestrators");
+
+const orchestratorRecord = (repo: string): ManagerRecord => ({
+  version: 2,
+  repo,
+  repoPath: `/r/${repo}`,
+  window: `manager-${repo}`,
+  mode: "drive",
+  startedAt: new Date().toISOString(),
+  model: "opus",
+  effort: "high",
+  heartbeatSec: 60,
+  stopWhenIdle: false,
+});
+
+function managerRoot(repos: string[]): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "flow-ls-mgr-"));
+  for (const repo of repos) {
+    writeManagerRecord(orchestratorRecord(repo), path.join(root, repo));
+  }
+  return root;
 }
 
 // `runLs` reads the real `~/.flow/state/managers/`; keep every test hermetic.
@@ -186,23 +211,39 @@ describe(buildRows, () => {
     expect(rows[0].kind).toBe("");
   });
 
-  it("claims the global manager window instead of rendering it as (no state)", async () => {
-    const rows = await buildRows(
-      [],
-      [window({ name: "manager", slug: "" })],
-      NOW,
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0].name).toBe("manager");
-    expect(rows[0].kind).toBe("manager");
-    expect(rows[0].phase).toBe("managing");
-    expect(rows[0].annotation).toBe("");
-    expect(rows[0].needsResumeHint).toBe(false);
+  it("shows one row per manager window, with its repo, mode and waiter state, instead of (no state)", async () => {
+    const root = managerRoot(["flow", "site"]);
+    try {
+      const rows = await buildRows(
+        [],
+        [
+          window({ id: "@1", name: "manager-flow", slug: "" }),
+          window({ id: "@2", name: "manager-site", slug: "" }),
+        ],
+        NOW,
+        { managerHome: root },
+      );
+      expect(rows.map((r) => [r.name, r.repo, r.kind, r.annotation])).toEqual([
+        ["manager-flow", "flow", "manager", ""],
+        ["manager-site", "site", "manager", ""],
+      ]);
+      expect(rows[0].phase).toBe("managing (drive, waiter stopped)");
+      expect(rows[0].needsResumeHint).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
-  it("renders no manager row when there is no manager window", async () => {
+  it("renders no manager row when there is no manager record or its window is closed", async () => {
     const rows = await buildRows([state({ slug: "csv-export" })], [], NOW);
     expect(rows.filter((r) => r.kind === "manager")).toHaveLength(0);
+    const root = managerRoot(["flow"]);
+    try {
+      const closed = await buildRows([], [], NOW, { managerHome: root });
+      expect(closed).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("pulls the epic slug from state.epic for an epic-launched pipeline", async () => {
@@ -1212,21 +1253,35 @@ describe("runLs — attention lists", () => {
     vi.spyOn(stateModule, "listStates").mockReturnValue([]);
     vi.spyOn(tmuxModule, "listWindows").mockReturnValue([]);
     writeManagerRecord(
-      {
-        version: 1,
-        window: "manager",
-        startedAt: new Date().toISOString(),
-        model: "opus",
-        effort: "high",
-        heartbeatSec: 60,
-        stopWhenIdle: false,
-        notices: false,
-      },
-      managerHome,
+      orchestratorRecord("flow"),
+      path.join(managerHome, "flow"),
     );
     const out = await run(false);
     expect(out).toContain("flow ls: no active pipelines");
-    expect(out).toContain("manager waiter — stopped");
+    expect(out).toContain("manager-flow waiter — stopped");
+  });
+
+  it("re-arms each manager record once per ls", async () => {
+    vi.spyOn(stateModule, "listStates").mockReturnValue([]);
+    vi.spyOn(tmuxModule, "listWindows").mockReturnValue([]);
+    for (const repo of ["flow", "site"]) {
+      writeManagerRecord(
+        orchestratorRecord(repo),
+        path.join(managerHome, repo),
+      );
+    }
+    const seen: string[] = [];
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await runLs({
+      cwd: mine,
+      managerHome,
+      notifyOn: false,
+      checkUpdate: () => ({ status: "current" }),
+      checkDrift: NO_DRIFT,
+      rearm: (home, record) =>
+        void seen.push(`${path.basename(home)}:${record.window}`),
+    });
+    expect(seen).toEqual(["flow:manager-flow", "site:manager-site"]);
   });
 });
 

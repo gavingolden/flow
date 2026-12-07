@@ -5,23 +5,24 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { resolveGrant } from "./manager-grants";
 import { scopeCandidates } from "./manager-brief";
-import { readManagerRecord, writeManagerRecord } from "./manager-record";
+import { ownerSaidSoSinceWake, SAY_SO_NEEDED } from "./manager-owner-gate";
+import { updateManagerRecord } from "./manager-record";
 import {
   ALLOWED_SCOPE_KINDS,
   formatScope,
-  identityForState,
+  leavesRepo,
   originsFor,
   parseScope,
   readScope,
   scopeOrigin,
+  scopeWidens,
   stateInScope,
   updateScope,
   type FocusNote,
   type ScopeFile,
 } from "./manager-scope";
-import { FINISHED_PHASE_SET, listStates } from "./state";
+import { listStates } from "./state";
 
 export type ScopeFlags = {
   scope: string[];
@@ -30,7 +31,13 @@ export type ScopeFlags = {
   resolved: boolean;
 };
 
-export type ScopeDeps = { home?: string; stateDir?: string; now: Date };
+export type ScopeDeps = {
+  home: string;
+  /** The window's own repo name; a scope entry never reaches past it. */
+  repo: string;
+  stateDir?: string;
+  now: Date;
+};
 
 function describe(
   file: ScopeFile | null,
@@ -53,13 +60,7 @@ function describe(
             .map((f) => f.text),
         }
       : {}),
-    pipelines: inScope.map((s) => ({
-      slug: s.slug,
-      phase: s.phase,
-      granted:
-        !FINISHED_PHASE_SET.has(s.phase) &&
-        resolveGrant(identityForState(s), deps.now, deps.home) !== null,
-    })),
+    pipelines: inScope.map((s) => ({ slug: s.slug, phase: s.phase })),
   };
 }
 
@@ -76,15 +77,34 @@ export function scopeWrite(
       };
     }
   }
-  const wanted = flags.scope.map((raw) => formatScope(parseScope(raw)!));
+  const parsed = flags.scope.map((raw) => parseScope(raw)!);
+  const wanted = parsed.map(formatScope);
+  const states = listStates(deps.stateDir);
+  if (op !== "remove") {
+    const foreign = parsed.find((sc) => leavesRepo(sc, states, deps.repo));
+    if (foreign) {
+      return {
+        code: 2,
+        out: `'${formatScope(foreign)}' is outside this window's repo (${deps.repo}); it covers one repo only`,
+      };
+    }
+  }
+  const nextScopes = (have: string[]): string[] =>
+    op === "set"
+      ? wanted
+      : op === "add"
+        ? [...new Set([...have, ...wanted])]
+        : have.filter((x) => !wanted.includes(x));
+  const have = readScope(deps.home)?.scopes ?? [];
+  const widens = scopeWidens(have, nextScopes(have), states);
+  if (widens && !ownerSaidSoSinceWake(deps.home)) {
+    return {
+      code: 2,
+      out: `this widens the scope: ${SAY_SO_NEEDED}`,
+    };
+  }
   const next = updateScope((cur) => {
-    const have = cur?.scopes ?? [];
-    const scopes =
-      op === "set"
-        ? wanted
-        : op === "add"
-          ? [...new Set([...have, ...wanted])]
-          : have.filter((x) => !wanted.includes(x));
+    const scopes = nextScopes(cur?.scopes ?? []);
     const drop = new Set(flags.dropFocus);
     const added: FocusNote[] = flags.focus.map((text) => ({
       id: `f-${randomBytes(3).toString("hex")}`,
@@ -121,13 +141,10 @@ export function scopeWrite(
 
 /** Read-only, except that it stamps `lastSeenAt` on the manager record: the launch's "the skill started" signal. */
 export function scopeShow(deps: ScopeDeps): string {
-  const rec = readManagerRecord(deps.home);
-  if (rec) {
-    writeManagerRecord(
-      { ...rec, lastSeenAt: deps.now.toISOString() },
-      deps.home,
-    );
-  }
+  updateManagerRecord(deps.home, (r) => ({
+    ...r,
+    lastSeenAt: deps.now.toISOString(),
+  }));
   return JSON.stringify(describe(readScope(deps.home), deps, true));
 }
 

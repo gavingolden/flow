@@ -1036,6 +1036,12 @@ describe("pane-read-lint", () => {
       reason:
         "passthrough dependency-injection wrapper — its `state` parameter is not a same-file object literal the tracer can resolve; the one real call site (`deps.saveState({ ...fresh, seedIngest })`) was manually verified to carry no top-level phase/pr key, so this definition site is exempted as out of the depth-aware tracer's reach.",
     },
+    {
+      file: "bin/lib/manager-msg-deps.ts",
+      marker: "writeState: (s) => writeState(s, o.stateDir)",
+      reason:
+        "passthrough dependency-injection wrapper — its `s` parameter is not a same-file object literal the tracer can resolve; the one real call site (`apply` in manager-msg-check.ts) spreads the state it read and adds only `appliedDecisions` / `approvalConditions`, so it never changes phase or pr.",
+    },
   ];
 
   it("write-site parity: every writeState(...) call setting a top-level phase:/pr: key lives in phase-advance.ts/flow-state-update.ts, or is a named exemption", () => {

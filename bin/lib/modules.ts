@@ -194,7 +194,7 @@ export const MODULES: ModuleDefinition[] = [
       "flow-explain-judge",
       "flow-ui-critique",
       "flow-exec-review",
-      "flow-manager-note",
+      "flow-manager-msg",
       "flow-manager-prune",
       "flow-manager-send-guard",
       "flow-manager-wait",

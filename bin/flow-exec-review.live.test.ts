@@ -147,7 +147,7 @@ function liveDeps(): ExecReviewDeps {
 /** Runs Prepare, makes the real call in-process, and checks the folder was read. */
 function liveRound(kind: "plan" | "interview"): void {
   const deps = liveDeps();
-  const prepared = prepareDecision({ slug: "live", kind, watch: false }, deps);
+  const prepared = prepareDecision({ slug: "live", kind }, deps);
   if (prepared.state !== "started") {
     throw new Error(
       `expected a started decision, got ${JSON.stringify(prepared)}`,

@@ -4,8 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listDecisions } from "./decision-store";
 import { evidenceKey, prepareDecision } from "./exec-review-plan";
 import { finishDecision } from "./exec-review-finish";
-import { makeEnv, planWith, type Env } from "./exec-review-test-deps";
+import {
+  goodVerdict,
+  makeEnv,
+  planWith,
+  type Env,
+} from "./exec-review-test-deps";
 import { appendManagerLog, readManagerLog } from "./manager-log";
+import { writeManagerRecord } from "./manager-record";
+import { appendThread } from "./manager-thread";
 
 let e: Env;
 beforeEach(() => {
@@ -13,8 +20,23 @@ beforeEach(() => {
 });
 afterEach(() => e.cleanup());
 
-const plan = (kind: "plan" | "interview" = "plan", watch = false) =>
-  prepareDecision({ slug: "feat", kind, watch }, e.deps());
+const plan = (kind: "plan" | "interview" = "plan") =>
+  prepareDecision({ slug: "feat", kind }, e.deps());
+const setMode = (mode: "watch" | "drive") =>
+  writeManagerRecord(
+    {
+      version: 2,
+      repo: e.repoName,
+      repoPath: "/r/myrepo",
+      window: `manager-${e.repoName}`,
+      mode,
+      startedAt: "2026-10-26T00:00:00.000Z",
+      model: "opus",
+      effort: "high",
+      heartbeatSec: 900,
+    },
+    e.repoHome,
+  );
 const lines = () => readManagerLog({ repo: e.repoName }, e.repoHome);
 const decisionLines = () => lines().filter((l) => l.kind === "decision");
 const folder = (id: string) => path.join(e.repoHome, "decisions", id);
@@ -172,7 +194,7 @@ describe("refusals before any spend", () => {
 
     // Act
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps(c.deps?.()),
     );
 
@@ -288,11 +310,36 @@ describe("limits", () => {
     expect(e.spawns).toHaveLength(0);
   });
 
+  it("gives a second escalation when the limit is reached again after the owner named the pipeline", () => {
+    for (let i = 0; i < 5; i++)
+      logLine({ kind: "manager-send", pauseKey: "plan-approval" });
+    const first = plan();
+    expect(first).toMatchObject({ state: "refused", failed: "exchange-limit" });
+    expect(exists(first.decisionId, "escalation.md")).toBe(true);
+
+    ownerPrompt("o1", "2026-10-26T02:00:00.000Z", "feat is fine, carry on");
+    for (let i = 0; i < 5; i++) {
+      logLine({
+        kind: "manager-send",
+        pauseKey: "plan-approval",
+        ts: "2026-10-26T02:10:00.000Z",
+      });
+    }
+    const second = plan();
+
+    expect(second).toMatchObject({
+      state: "refused",
+      failed: "exchange-limit",
+    });
+    expect(second.decisionId).not.toBe(first.decisionId);
+    expect(exists(second.decisionId, "escalation.md")).toBe(true);
+  });
+
   it("refuses at the commitment limit", () => {
     logLine({ kind: "launch", slug: "a" });
     logLine({ kind: "launch", slug: "b" });
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps({ readConfig: () => ({ manager: { maxCommitments: 2 } }) }),
     );
     expect(r).toMatchObject({ state: "refused", failed: "commitment-limit" });
@@ -307,7 +354,7 @@ describe("limits", () => {
     });
     e.seed({ id: "plan-run-1", slug: "other", state: "running" });
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 10 } }) }),
     );
     expect(r).toMatchObject({ state: "queued", blockedBy: "budget" });
@@ -322,7 +369,7 @@ describe("limits", () => {
       decision: { costUsd: 8 },
     });
     const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
+      { slug: "feat", kind: "plan" },
       e.deps({ readConfig: () => ({ manager: { dailyBudgetUsd: 10 } }) }),
     );
     expect(r).toMatchObject({ state: "refused", failed: "budget-reached" });
@@ -330,8 +377,17 @@ describe("limits", () => {
 });
 
 describe("watch", () => {
-  it("writes a packet, logs its size and starts nothing", () => {
-    const r = plan("plan", true);
+  it("starts the judge in drive mode and with no manager record", () => {
+    expect(plan()).toMatchObject({ state: "started" });
+    e.cleanup();
+    e = makeEnv();
+    setMode("drive");
+    expect(plan()).toMatchObject({ state: "started" });
+  });
+
+  it("writes a packet, logs its size and starts nothing when the record says watch", () => {
+    setMode("watch");
+    const r = plan("plan");
     expect(r).toMatchObject({ state: "watched" });
     expect(exists(r.decisionId, "packet.md")).toBe(true);
     expect(e.spawns).toHaveLength(0);
@@ -423,5 +479,115 @@ describe("a failed spawn", () => {
     expect(exists(r.decisionId, "judge.json")).toBe(true);
     expect(decisionLines()[0].decision?.action).toBe("no-verdict");
     expect(listDecisions(e.repoHome)[0].state).toBe("finished");
+  });
+});
+
+describe("a repeat decide after Finish prepared a message", () => {
+  const judged = () => {
+    const first = plan();
+    if (first.state !== "started") throw new Error("not started");
+    const dir = folder(first.decisionId);
+    fs.writeFileSync(
+      path.join(dir, "judge.json"),
+      JSON.stringify({
+        exitCode: 0,
+        costUsd: 0.4,
+        ms: 10,
+        verdictReturned: true,
+        timedOut: false,
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "verdict.json"),
+      JSON.stringify(goodVerdict()),
+    );
+    const done = finishDecision(
+      { repo: e.repoName, decisionId: first.decisionId },
+      e.deps(),
+    );
+    expect(done.messagePath).toBeDefined();
+    return first.decisionId;
+  };
+  const reply = (ts: string) =>
+    appendThread(e.repoHome, "feat", "plan-approval", {
+      ts,
+      from: "pipeline",
+      text: "the pipeline answered",
+    });
+
+  it("returns the existing decision and makes no further call", () => {
+    const id = judged();
+
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+    expect(e.spawns).toHaveLength(1);
+    expect(e.calls).toHaveLength(0);
+  });
+
+  it("returns the existing decision once the message was sent and nothing came back", () => {
+    const id = judged();
+    logLine({
+      kind: "manager-send",
+      pauseKey: "plan-approval",
+      decisionId: id,
+      ts: "2026-10-26T03:00:00.000Z",
+    });
+
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+  });
+
+  it("judges again when the plan was edited in place", () => {
+    const id = judged();
+    e.addPipeline("feat", {}, planWith(["src/feat.ts", "src/more.ts"]));
+
+    const next = plan();
+
+    expect(next.state).toBe("started");
+    expect(next.decisionId).not.toBe(id);
+    expect(e.spawns).toHaveLength(2);
+  });
+
+  it("judges again when the pipeline replied after the message", () => {
+    const id = judged();
+    reply("2026-10-26T05:00:00.000Z");
+
+    const next = plan();
+
+    expect(next.state).toBe("started");
+    expect(next.decisionId).not.toBe(id);
+  });
+
+  it("judges again when the pipeline replied after the send", () => {
+    const id = judged();
+    logLine({
+      kind: "manager-send",
+      pauseKey: "plan-approval",
+      decisionId: id,
+      ts: "2026-10-26T03:00:00.000Z",
+    });
+    reply("2026-10-26T03:30:00.000Z");
+
+    expect(plan().state).toBe("started");
+  });
+
+  it("keeps the decision when the pipeline replied between the message and its send", () => {
+    const id = judged();
+    reply("2026-10-26T02:00:00.000Z");
+    logLine({
+      kind: "manager-send",
+      pauseKey: "plan-approval",
+      decisionId: id,
+      ts: "2026-10-26T03:00:00.000Z",
+    });
+
+    expect(plan()).toMatchObject({ state: "existing", decisionId: id });
+    expect(e.spawns).toHaveLength(1);
+  });
+
+  it("judges again when the owner typed after the packet was built", () => {
+    judged();
+    ownerPrompt("o9", "2026-10-26T04:00:00.000Z", "one more thing");
+
+    expect(plan().state).toBe("started");
   });
 });

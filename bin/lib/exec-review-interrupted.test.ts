@@ -100,10 +100,7 @@ describe("a Prepare whose decision was dropped before it recorded its snapshot",
       },
     });
 
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      deps,
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, deps);
 
     expect(dropped).toBe(true);
     expect(r).toMatchObject({

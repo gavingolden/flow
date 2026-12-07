@@ -35,7 +35,7 @@ export function appendThread(
   fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
 }
 
-function isEntry(v: unknown): v is ThreadEntry {
+export function isEntry(v: unknown): v is ThreadEntry {
   if (typeof v !== "object" || v === null) return false;
   const e = v as ThreadEntry;
   return (

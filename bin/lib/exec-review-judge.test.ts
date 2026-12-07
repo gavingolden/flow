@@ -132,10 +132,7 @@ describe("startJudge", () => {
 
 describe("runJudge", () => {
   const started = () => {
-    const r = prepareDecision(
-      { slug: "feat", kind: "plan", watch: false },
-      e.deps(),
-    );
+    const r = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
     expect(r.state).toBe("started");
     return r.decisionId;
   };

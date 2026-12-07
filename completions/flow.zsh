@@ -196,14 +196,14 @@ _flow() {
                     ;;
                 manage)
                     _arguments \
+                        '--repo[the repo to cover]:repo:' \
+                        '--watch[start in watch mode, or switch a running window to it]' \
                         '*--scope[cover this scope: pipeline:<slug>, epic:<slug> or repo:<name>]:scope:' \
-                        '--notices[also list out-of-scope pipelines that wait on you]' \
-                        '--no-notices[stop listing out-of-scope pipelines]' \
                         '--model[manager model alias]:model:(opus haiku sonnet fable)' \
                         '--effort[manager effort level]:effort:(low medium high xhigh max)' \
                         '--heartbeat[how often to check GitHub (e.g. 900, 15m, 1h)]:duration:' \
                         '--stop-when-idle[stop once nothing but you can move a pipeline]' \
-                        '--stop[stop the manager and close its window]'
+                        '--stop[stop the manager for this repo and close its window]'
                     ;;
                 ls)
                     _arguments \

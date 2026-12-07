@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import * as path from "node:path";
 import { stripCharterSection } from "./exec-charter";
 import type { ExecReviewDeps } from "./exec-review-shared";
+import { withoutConditions } from "./manager-conditions";
 import { repoNameForPath } from "./manager-scope";
 import { readLastPause, type PauseSlots } from "./pause-capture";
 import { FINISHED_PHASE_SET, listStates, type PipelineState } from "./state";
@@ -104,7 +105,13 @@ export function judgedDigest(
   deps: Pick<ExecReviewDeps, "readFile" | "stateDir">,
 ): string {
   return createHash("sha256")
-    .update(JSON.stringify(judgedDocuments(kind, state, deps)))
+    .update(
+      JSON.stringify(
+        judgedDocuments(kind, state, deps).map((d) =>
+          d.name === "plan" ? { ...d, body: withoutConditions(d.body) } : d,
+        ),
+      ),
+    )
     .digest("hex");
 }
 

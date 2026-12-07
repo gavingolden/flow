@@ -39,6 +39,13 @@ export type PrepareResult =
       escalationPath?: string;
     }
   | {
+      state: "finished";
+      decisionId: string;
+      repo: string;
+      action: "redirect";
+      messagePath: string;
+    }
+  | {
       state: "refused";
       decisionId: string;
       repo: string;

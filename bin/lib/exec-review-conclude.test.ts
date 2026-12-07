@@ -47,7 +47,7 @@ describe("a conclude that ran twice for one decision", () => {
       (l) => l.kind === "decision",
     );
     expect(lines).toHaveLength(1);
-    expect(readThread(e.repoHome, m.slug, m.pauseKey)).toHaveLength(1);
+    expect(readThread(e.repoHome, m.slug, "plan-approval")).toHaveLength(1);
     expect(e.events).toHaveLength(1);
     expect(dailySpendUsd(e.deps().now(), e.repoHome)).toBeCloseTo(0.75);
   });

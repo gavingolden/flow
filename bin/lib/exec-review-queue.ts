@@ -14,7 +14,7 @@ import {
   updateDecisionMeta,
   type DecisionMeta,
 } from "./decision-store";
-import { budgetReached } from "./exec-review-gates";
+import { budgetReached, queuedLimit } from "./exec-review-gates";
 import { overlap, sharesFile } from "./exec-review-overlap";
 import { prepareDied, readPipelineState } from "./exec-review-recheck";
 import { withFileLockSync } from "./lock";
@@ -79,7 +79,7 @@ export function withStartLock<T>(home: string, fn: () => T): T {
   return withFileLockSync(path.join(home, "start.lock"), fn, START_LOCK);
 }
 
-/** The start rule, the daily budget and the claim, as one step under one lock per repo home. */
+/** The start rule, the exchange and commitment limits, the daily budget and the claim, as one step under one lock per repo home. */
 function claim(
   home: string,
   id: string,
@@ -92,10 +92,14 @@ function claim(
     if (read.kind === "unreadable") {
       return { kind: "blocked", blockedBy: "state-unreadable" };
     }
-    const worktree = read.kind === "ok" ? read.state.worktree : undefined;
-    if (!worktree) return { kind: "spawn-failed" };
+    if (read.kind === "gone" || !read.state.worktree) {
+      return { kind: "spawn-failed" };
+    }
+    const worktree = read.state.worktree;
     const start = canStart(meta, listDecisions(home), deps.pidAlive);
     if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
+    const limit = queuedLimit(home, meta, read.state, deps);
+    if (limit !== null) return { kind: "blocked", blockedBy: limit };
     if (budgetReached(home, deps, id)) {
       return { kind: "blocked", blockedBy: "budget" };
     }

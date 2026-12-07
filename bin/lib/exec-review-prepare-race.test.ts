@@ -90,10 +90,7 @@ describe("a real preparation against a real queue pass", () => {
       await prepare.out;
       const deps = e.deps({ pidAlive: defaultExecDeps().pidAlive });
 
-      const r = prepareDecision(
-        { slug: "other", kind: "plan", watch: false },
-        deps,
-      );
+      const r = prepareDecision({ slug: "other", kind: "plan" }, deps);
 
       expect(r.state).toBe("started");
       const orphan = listDecisions(e.repoHome).find((d) => d.slug === "feat");

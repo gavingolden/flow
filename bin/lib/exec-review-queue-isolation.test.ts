@@ -46,7 +46,7 @@ describe("a queue pass with one decision failing", () => {
     e.seed({ id: "plan-landed", slug: "landed", state: "landed" });
 
     const r = prepareDecision(
-      { slug: "fresh", kind: "plan", watch: false },
+      { slug: "fresh", kind: "plan" },
       failing(["plan-bad", "plan-landed"]),
     );
 

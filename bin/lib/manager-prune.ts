@@ -1,5 +1,5 @@
 /**
- * Rule-based pruning of the manager home: drop expired notes, the grants of finished pipelines, ruling files older than 7 days and owner-words lines older than 30, roll log entries
+ * Rule-based pruning of the manager home: drop the grants of finished pipelines, ruling files older than 7 days and owner-words lines older than 30, roll log entries
  * older than 90 days into one `rollup` line per month and repo, and regenerate
  * `status.md`. No model, no judgement: every rule is a predicate on a field.
  * `proposals.json` is only ever read — an open proposal waits for the owner.
@@ -20,7 +20,6 @@ import {
 } from "./manager-home";
 import { readGrants, withdrawPipelineGrant } from "./manager-grants";
 import { logLockPath, logPath, type ManagerLogEntry } from "./manager-log";
-import { dropNotes, isNoteExpired, readNotes } from "./manager-notes";
 import { identityForState } from "./manager-scope";
 import { readProposals } from "./manager-proposals";
 import { writeManagerStatus } from "./manager-status";
@@ -31,7 +30,6 @@ export const RULING_AGE_DAYS = 7;
 export const OWNER_WORDS_AGE_DAYS = 30;
 
 export type PruneResult = {
-  notesDropped: number;
   grantsDropped: number;
   /** Grants removed whose `grant-withdrawn` log line could not be written. */
   grantLogErrors: string[];
@@ -236,21 +234,10 @@ export function pruneManagerHome(
     stateDir?: string;
     /** Test seam: runs between the unlocked roll-up and the lock. */
     beforeLock?: () => void;
-    /** Test seam: runs between the unlocked notes read and the notes lock. */
-    beforeNotesLock?: () => void;
   } = {},
 ): PruneResult {
   const home = deps.home ?? managerHome();
   const readSlug = (slug: string) => readState(slug, deps.stateDir);
-
-  const notes = readNotes(home);
-  const expired = notes.filter((n) => isNoteExpired(n, readSlug));
-  const liveNotes = notes.filter((n) => !expired.includes(n));
-  const notesDropped = expired.length;
-  if (notesDropped > 0) {
-    deps.beforeNotesLock?.();
-    dropNotes(new Set(expired.map((n) => n.id)), home);
-  }
 
   const { dropped: grantsDropped, logErrors: grantLogErrors } =
     dropDeadPipelineGrants(now, readSlug, home);
@@ -288,16 +275,10 @@ export function pruneManagerHome(
   }
 
   const openProposals = readProposals(home).length;
-  const { path: statusPath } = writeManagerStatus(
-    all,
-    now,
-    { openProposals, liveNotes: liveNotes.length },
-    home,
-  );
+  const { path: statusPath } = writeManagerStatus(all, now, {}, home);
   const rulingsDropped = dropOldRulings(now, home);
   const ownerWordsDropped = dropOldOwnerWords(now, home);
   return {
-    notesDropped,
     grantsDropped,
     grantLogErrors,
     entriesRolled,

@@ -13,6 +13,7 @@ import {
   run,
   type Deps,
   type GuardResult,
+  managerRefusal,
   type MergeOutcome,
 } from "./flow-merge-guard";
 import type { InstallOnlyName } from "./lib/install-only-names";
@@ -603,6 +604,121 @@ describe("run() — phase advance", () => {
       pr: 5,
       confirmedAt: new Date(NOW).toISOString(),
     });
+  });
+});
+
+describe("manager window (FLOW_MANAGER=1)", () => {
+  const MANAGER = { FLOW_MANAGER: "1" } as NodeJS.ProcessEnv;
+  const read = (slug: string) =>
+    JSON.parse(
+      fs.readFileSync(path.join(stateDir, `${slug}.json`), "utf8"),
+    ) as PipelineState;
+  const ghBody = (body: string) =>
+    vi.fn(() => ({
+      stdout: JSON.stringify({
+        body,
+        state: "OPEN",
+        url: "https://x/y/pull/5",
+      }),
+      stderr: "",
+      exitCode: 0,
+    }));
+
+  function quietRun(argv: string[], deps: Deps): number {
+    const cap = captureStdout();
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      return run(argv, { stateDir, now: () => NOW, ...deps });
+    } finally {
+      cap.restore();
+      errSpy.mockRestore();
+    }
+  }
+
+  it("managerRefusal refuses merge and record, never check", () => {
+    expect(managerRefusal(MANAGER, "merge")).toContain("refused");
+    expect(managerRefusal(MANAGER, "record")).toContain("refused");
+    expect(managerRefusal(MANAGER, "check")).toBeNull();
+    expect(managerRefusal({}, "merge")).toBeNull();
+    expect(managerRefusal({ FLOW_MANAGER: "0" }, "record")).toBeNull();
+  });
+
+  it("refuses merge mode with exit 1 and no merge, gh or state write", () => {
+    seedState("mgr1", { pr: 5, phase: "gated" });
+    const before = fs.readFileSync(path.join(stateDir, "mgr1.json"), "utf8");
+    const gh = vi.fn();
+    const runMerge = vi.fn();
+    const exit = quietRun(["merge", "5", "--slug", "mgr1"], {
+      env: MANAGER,
+      gh,
+      runMerge,
+      resolveSlug: () => null,
+    });
+    expect(exit).toBe(1);
+    expect(gh).not.toHaveBeenCalled();
+    expect(runMerge).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(stateDir, "mgr1.json"), "utf8")).toBe(
+      before,
+    );
+  });
+
+  it.each([
+    ["flag last", ["5", "--slug", "mgr2", "--record-override"]],
+    ["flag before --slug", ["5", "--record-override", "--slug", "mgr2"]],
+  ])("refuses --record-override (%s), writing no token", (_n, argv) => {
+    seedState("mgr2", { pr: 5, phase: "gated" });
+    const exit = quietRun(argv, { env: MANAGER, gh: vi.fn() });
+    expect(exit).toBe(1);
+    expect(read("mgr2").gateOverride).toBeUndefined();
+  });
+
+  it("writes no token when the flag leads and the parse fails", () => {
+    seedState("mgr3", { pr: 5, phase: "gated" });
+    const exit = quietRun(["--record-override", "5", "--slug", "mgr3"], {
+      env: MANAGER,
+      gh: vi.fn(),
+    });
+    expect(exit).not.toBe(0);
+    expect(read("mgr3").gateOverride).toBeUndefined();
+  });
+
+  it("check mode prints its verdict and leaves the phase unchanged", () => {
+    seedState("mgr4", { phase: "gating", pr: 5 });
+    const cap = captureStdout();
+    const exit = run(["5", "--slug", "mgr4"], {
+      env: MANAGER,
+      gh: ghBody(NO_UNCHECKED),
+      stateDir,
+      now: () => NOW,
+    });
+    cap.restore();
+    expect(exit).toBe(0);
+    expect((JSON.parse(cap.writes.join("")) as GuardResult).decision).toBe(
+      "clear",
+    );
+    expect(read("mgr4").phase).toBe("gating");
+  });
+
+  it("behaves as before without FLOW_MANAGER", () => {
+    seedState("mgr5", { phase: "gating", pr: 5 });
+    const cap = captureStdout();
+    const exit = run(["5", "--slug", "mgr5"], {
+      env: {},
+      gh: ghBody(NO_UNCHECKED),
+      stateDir,
+      now: () => NOW,
+    });
+    cap.restore();
+    expect(exit).toBe(0);
+    expect(read("mgr5").phase).toBe("merging");
+    seedState("mgr6", { pr: 5, phase: "gated" });
+    expect(
+      quietRun(["5", "--slug", "mgr6", "--record-override"], {
+        env: {},
+        gh: vi.fn(),
+      }),
+    ).toBe(0);
+    expect(read("mgr6").gateOverride).toBeDefined();
   });
 });
 

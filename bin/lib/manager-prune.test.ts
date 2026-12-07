@@ -7,7 +7,6 @@ import {
   readManagerLog,
   type ManagerLogEntry,
 } from "./manager-log";
-import { appendNote, readNotes } from "./manager-notes";
 import { isRollupExempt, logOutcome, pruneManagerHome } from "./manager-prune";
 import * as grantsModule from "./manager-grants";
 import { readGrants, upsertGrant } from "./manager-grants";
@@ -40,37 +39,6 @@ const prune = (extra: Parameters<typeof pruneManagerHome>[1] = {}) =>
   pruneManagerHome(NOW, { home, stateDir, ...extra });
 const rollups = () =>
   readManagerLog({}, home).filter((e) => e.kind === "rollup");
-
-describe("notes", () => {
-  const note = (id: string, about: string[]) =>
-    appendNote({ id, ts: daysAgo(2), about, text: "t" }, home);
-
-  it("keeps a note while any named pipeline is merged-vs-gated, drops it once all are finished or gone", () => {
-    seed("w", "merged");
-    seed("z", "gated");
-    note("n1", ["w", "z"]);
-    expect(prune().notesDropped).toBe(0);
-    expect(readNotes(home)).toHaveLength(1);
-    seed("z", "cancelled");
-    expect(prune().notesDropped).toBe(1);
-    expect(readNotes(home)).toHaveLength(0);
-
-    seed("q", "needs-human");
-    note("n2", ["q"]);
-    expect(prune().notesDropped).toBe(0);
-    fs.rmSync(path.join(stateDir, "q.json"));
-    expect(prune().notesDropped).toBe(1);
-  });
-
-  it("keeps a note appended between the unlocked read and the notes lock", () => {
-    note("old", ["gone"]);
-    seed("live", "implementing");
-    expect(
-      prune({ beforeNotesLock: () => note("late", ["live"]) }).notesDropped,
-    ).toBe(1);
-    expect(readNotes(home).map((n) => n.id)).toEqual(["late"]);
-  });
-});
 
 describe("log roll-up", () => {
   it("rolls entries older than 90 days into one line per month with counts by kind and outcome, leaving recent ones", () => {
@@ -255,7 +223,8 @@ describe("proposals and status", () => {
     const status = fs.readFileSync(r.statusPath, "utf8");
     expect(r.statusPath).toBe(path.join(home, "status.md"));
     expect(status).toContain("| g | flow | - | gated |");
-    expect(status).toContain("open proposals: 1");
+    expect(status).toMatch(/Limits: 0\/\d+ runs committed/);
+    expect(status).not.toContain("open proposals");
   });
 });
 
@@ -348,14 +317,16 @@ describe("status through writeManagerStatus", () => {
     );
     writeManagerRecord(
       {
-        version: 1,
+        version: 2,
+        repo: "flow",
+        repoPath: "/r/flow",
         window: "manager",
+        mode: "drive",
         startedAt: daysAgo(1),
         model: "opus",
         effort: "medium",
         heartbeatSec: 900,
         stopWhenIdle: false,
-        notices: false,
       },
       home,
     );

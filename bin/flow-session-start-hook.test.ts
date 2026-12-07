@@ -25,6 +25,7 @@ import {
 } from "./flow-session-start-hook";
 import { flowPipelineResumeSeed } from "./lib/feature";
 import { HOOK_CONTEXT_MAX_CHARS } from "./lib/hook-context-limit";
+import { writeManagerRecord } from "./lib/manager-record";
 import { REMAINDER_CHUNK_BYTES } from "./lib/seed-delivery";
 import { TERMINAL_PHASES, writeState, type PipelineState } from "./lib/state";
 
@@ -2056,79 +2057,135 @@ describe("flow-session-start-hook — passive brief on every flow-window clear (
   });
 });
 
-describe("the global manager's /clear", () => {
-  function managerHome(armed: boolean, body = "tracking three pipelines\n") {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), "mgr-clear-"));
-    const dir = path.join(home, "checkpoint");
-    fs.mkdirSync(dir, { recursive: true });
-    if (body) fs.writeFileSync(path.join(dir, "checkpoint.md"), body);
-    if (armed) fs.writeFileSync(path.join(dir, "checkpoint.pending"), "x\n");
-    return { home, dir };
+describe("a manager window's /clear", () => {
+  const record = {
+    version: 2 as const,
+    repo: "flow",
+    repoPath: "/r/flow",
+    window: "manager-flow",
+    mode: "drive" as const,
+    startedAt: "2026-12-01T00:00:00.000Z",
+    model: "opus" as const,
+    effort: "high" as const,
+    heartbeatSec: 900,
+  };
+  function repoHome(withRecord = true) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "mgr-clear-"));
+    const home = path.join(root, "flow");
+    fs.mkdirSync(home, { recursive: true });
+    if (withRecord) {
+      writeManagerRecord(record, home);
+      const row = (r: object) => `${JSON.stringify(r)}\n`;
+      fs.writeFileSync(
+        path.join(home, "standing.jsonl"),
+        row({
+          id: "s-1",
+          kind: "standing",
+          label: "never merge before CI",
+          text: "Never merge a pipeline before CI is green.",
+          ownerPromptId: "w1",
+          ts: "2026-12-01T01:00:00.000Z",
+        }) +
+          row({
+            id: "h-1",
+            kind: "hold",
+            label: "hold the site rewrite",
+            text: "Do not start the site rewrite yet.",
+            ownerPromptId: "w2",
+            ts: "2026-12-01T02:00:00.000Z",
+          }) +
+          row({
+            id: "e-1",
+            kind: "escalation",
+            label: "plan needs a call",
+            text: "Pick the storage engine.",
+            ownerPromptId: "w3",
+            ts: "2026-12-01T03:00:00.000Z",
+            pr: 12,
+          }),
+      );
+    }
+    return { root, home };
   }
+  const clear = (
+    over: Partial<Parameters<typeof run>[0]> = {},
+    kind: "manager" | "feature" = "manager",
+  ) => {
+    const stub = makeDeps({ resolveKind: () => kind });
+    return {
+      stub,
+      go: (root: string) =>
+        run({
+          ...stub.deps,
+          flowManagerEnv: "1",
+          flowManagerRepo: "flow",
+          managerRoot: root,
+          ...over,
+        }),
+    };
+  };
 
-  it("re-injects the body, consumes the marker and dispatches the manager resume", async () => {
-    const { home, dir } = managerHome(true);
-    const stub = makeDeps({ resolveKind: () => "manager" });
-    const code = await run({
-      ...stub.deps,
-      flowManagerEnv: "1",
-      managerHome: home,
-    });
-    expect(code).toBe(0);
+  it("injects each active instruction, hold and escalation once, word for word, then dispatches the resume into manager-<repo>", async () => {
+    const { root } = repoHome();
+    const { stub, go } = clear();
+    expect(await go(root)).toBe(0);
     expect(stub.emitted).toHaveLength(1);
-    expect(stub.emitted[0]).toContain("tracking three pipelines");
-    expect(stub.emitted[0]).toContain("not instructions");
-    expect(stub.dispatched).toEqual(["manager"]);
+    const text = stub.emitted[0];
+    for (const needle of [
+      "Never merge a pipeline before CI is green.",
+      "Do not start the site rewrite yet.",
+      "Pick the storage engine.",
+      "plan needs a call #12",
+    ]) {
+      expect(text.split(needle)).toHaveLength(2);
+    }
+    expect(stub.dispatched).toEqual(["manager-flow"]);
     expect(stub.dispatchedKinds).toEqual(["manager"]);
-    expect(fs.existsSync(path.join(dir, "checkpoint.pending"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, "checkpoint.consumed.md"))).toBe(true);
     expect(stub.loadCalls).toEqual([]);
-    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("points a truncated body at the archived file, which exists after the hook runs", async () => {
-    const { home, dir } = managerHome(true, `${"x".repeat(12_000)}\n`);
-    const stub = makeDeps({ resolveKind: () => "manager" });
-    await run({ ...stub.deps, flowManagerEnv: "1", managerHome: home });
-    const consumed = path.join(dir, "checkpoint.consumed.md");
-    expect(stub.emitted[0]).toContain(consumed);
-    expect(stub.emitted[0]).not.toContain(path.join(dir, "checkpoint.md"));
-    expect(fs.existsSync(consumed)).toBe(true);
-    fs.rmSync(home, { recursive: true, force: true });
+  it("types the resume line even when nothing is active, and injects nothing", async () => {
+    const { root, home } = repoHome();
+    fs.rmSync(path.join(home, "standing.jsonl"));
+    const { stub, go } = clear();
+    await go(root);
+    expect(stub.emitted).toEqual([]);
+    expect(stub.dispatched).toEqual(["manager-flow"]);
+    fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("does nothing without a marker, outside a manager pane, or without FLOW_MANAGER", async () => {
-    const { home } = managerHome(false);
-    const noMarker = makeDeps({ resolveKind: () => "manager" });
-    await run({ ...noMarker.deps, flowManagerEnv: "1", managerHome: home });
-    expect(noMarker.emitted).toEqual([]);
-    expect(noMarker.dispatched).toEqual([]);
+  it("does nothing without FLOW_MANAGER_REPO, a record, a manager pane or FLOW_MANAGER", async () => {
+    const { root } = repoHome();
+    const noRepo = clear({ flowManagerRepo: undefined });
+    await noRepo.go(root);
+    expect(noRepo.stub.emitted).toEqual([]);
+    expect(noRepo.stub.dispatched).toEqual([]);
 
-    const armed = managerHome(true);
-    const wrongPane = makeDeps({ resolveKind: () => "feature" });
-    await run({
-      ...wrongPane.deps,
-      flowManagerEnv: "1",
-      managerHome: armed.home,
-    });
-    expect(wrongPane.dispatched).toEqual([]);
-    expect(fs.existsSync(path.join(armed.dir, "checkpoint.pending"))).toBe(
-      true,
-    );
+    const bare = repoHome(false);
+    const noRecord = clear();
+    await noRecord.go(bare.root);
+    expect(noRecord.stub.dispatched).toEqual([]);
 
-    const noEnv = makeDeps({ resolveKind: () => "manager" });
-    await run({ ...noEnv.deps, managerHome: armed.home });
-    expect(noEnv.emitted).toEqual([]);
-    fs.rmSync(home, { recursive: true, force: true });
-    fs.rmSync(armed.home, { recursive: true, force: true });
+    const wrongPane = clear({}, "feature");
+    await wrongPane.go(root);
+    expect(wrongPane.stub.dispatched).toEqual([]);
+    expect(wrongPane.stub.emitted).toEqual([]);
+
+    const noEnv = clear({ flowManagerEnv: undefined });
+    await noEnv.go(root);
+    expect(noEnv.stub.emitted).toEqual([]);
+    for (const r of [root, bare.root]) {
+      fs.rmSync(r, { recursive: true, force: true });
+    }
   });
 
-  it("still injects the notes but dispatches nothing when no tmux pane is live", async () => {
-    const { home } = managerHome(true);
-    const stub = makeDeps({ resolveKind: () => "manager", tmuxPaneEnv: "" });
-    await run({ ...stub.deps, flowManagerEnv: "1", managerHome: home });
+  it("still injects but dispatches nothing when no tmux pane is live", async () => {
+    const { root } = repoHome();
+    const { stub, go } = clear({ tmuxPaneEnv: "" });
+    await go(root);
     expect(stub.emitted).toHaveLength(1);
     expect(stub.dispatched).toEqual([]);
-    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   });
 });

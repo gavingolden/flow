@@ -50,6 +50,47 @@ export function names(text: string, token: string): boolean {
   ).test(text);
 }
 
+export type OpenEscalation = {
+  id: string;
+  slug: string;
+  pr?: number;
+  shownAt?: string;
+};
+
+/**
+ * Which open escalation an owner line answers. A line that names a pipeline
+ * (slug or `#<pr>`) answers that one; a line naming none answers the only
+ * open one; a question answers nothing. The escalation must have been shown
+ * before the line was typed, or the owner may be replying to something else.
+ */
+export function escalationAnswered(
+  line: OwnerWords,
+  open: OpenEscalation[],
+):
+  | { id: string }
+  | {
+      none:
+        | "question"
+        | "no-open"
+        | "names-none-of-several"
+        | "not-shown-before";
+    } {
+  if (line.text.includes("?")) return { none: "question" };
+  if (open.length === 0) return { none: "no-open" };
+  const named = open.filter(
+    (e) =>
+      names(line.text, e.slug) ||
+      (e.pr !== undefined && names(line.text, `#${e.pr}`)),
+  );
+  const target = named.length > 0 ? named : open.length === 1 ? open : [];
+  if (target.length !== 1) return { none: "names-none-of-several" };
+  const shown = target[0].shownAt;
+  if (shown === undefined || Date.parse(shown) > Date.parse(line.ts)) {
+    return { none: "not-shown-before" };
+  }
+  return { id: target[0].id };
+}
+
 function namesHandle(
   text: string,
   target: { slug: string; phase: string },

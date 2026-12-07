@@ -312,6 +312,8 @@ export type Deps = {
   runMerge?: (pr: number, cwd: string) => { exitCode: number; stderr: string };
   /** Test seam for the design-review backstop's git and config reads. */
   uiReview?: UiReviewDeps;
+  /** Test seam for the caller's environment; default `process.env`. */
+  env?: NodeJS.ProcessEnv;
   /** Test seam for the install-only-name collection (reads the branch diff). */
   installNames?: (
     worktree: string,
@@ -872,6 +874,15 @@ function installNamesFor(
     : null;
 }
 
+/** A manager window (`FLOW_MANAGER=1`) never merges and never records an override; check mode is read-only for it. */
+export function managerRefusal(
+  env: NodeJS.ProcessEnv,
+  mode: "check" | "merge" | "record",
+): string | null {
+  if (env.FLOW_MANAGER !== "1" || mode === "check") return null;
+  return `flow-merge-guard: ${mode} mode is refused in a manager window; the pipeline owns its own merge.`;
+}
+
 function checkGuard(
   pr: number,
   slug: string,
@@ -880,6 +891,7 @@ function checkGuard(
   now: () => number,
   uiDeps?: UiReviewDeps,
   installNamesDep?: Deps["installNames"],
+  readOnly = false,
 ): number {
   const fetched = fetchPrInputs(pr, gh);
   if (fetched.kind === "error") {
@@ -935,7 +947,7 @@ function checkGuard(
   // Out of `gated` (the gate-override path), `merging` lands only when the
   // guard clears — a blocked override must leave the pipeline visibly gated,
   // not parked at `merging` with nothing merging.
-  if (state?.phase !== "gated" || result.decision === "clear") {
+  if (!readOnly && (state?.phase !== "gated" || result.decision === "clear")) {
     advancePhase("merging", { slug, expectPr: pr, dir: stateDir });
   }
   process.stdout.write(JSON.stringify(result) + "\n");
@@ -955,7 +967,14 @@ export function run(argv: string[], deps: Deps = {}): number {
     "flow-merge-guard: no slug given and no FLOW_SLUG in the environment.\n" +
     "  pass --slug <slug>, or run inside a pipeline launched by `flow feature create`.";
 
+  const env = deps.env ?? process.env;
+
   if (argv[0] === "merge") {
+    const refusal = managerRefusal(env, "merge");
+    if (refusal) {
+      console.error(refusal);
+      return 1;
+    }
     const m = parseMergeArgs(argv);
     if ("error" in m) {
       console.error(`flow-merge-guard: ${m.error}`);
@@ -995,6 +1014,15 @@ export function run(argv: string[], deps: Deps = {}): number {
     return 2;
   }
 
+  const refusal = managerRefusal(
+    env,
+    parsed.recordOverride ? "record" : "check",
+  );
+  if (refusal) {
+    console.error(refusal);
+    return 1;
+  }
+
   const slug = parsed.slug ?? resolveSlug();
   if (!slug) {
     console.error(noSlug);
@@ -1019,6 +1047,7 @@ export function run(argv: string[], deps: Deps = {}): number {
     now,
     deps.uiReview,
     deps.installNames,
+    env.FLOW_MANAGER === "1",
   );
 }
 

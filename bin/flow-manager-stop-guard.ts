@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Claude Code Stop hook for the global manager's settings. The manager hears
+ * Claude Code Stop hook for a manager window's settings. The window hears
  * about pipelines only through its background `flow-manager-wait`; a turn that
  * ends with no live waiter leaves it deaf until the owner types. So when
- * `FLOW_MANAGER=1` and `waiter.json` does not name a live waiter that started
+ * `FLOW_MANAGER=1` and the per-repo `waiter.json` does not name a live waiter that started
  * at or after this manager launched, the turn end is blocked (exit 2) with
  * "re-arm the waiter first".
  *
@@ -13,7 +13,7 @@
  */
 
 import { readHookStdin } from "./lib/hook-stdin";
-import { managerHome } from "./lib/manager-home";
+import { windowHome } from "./lib/manager-home";
 import { readManagerRecord } from "./lib/manager-record";
 import { readWaiter, waiterLive } from "./lib/manager-waiter";
 
@@ -25,13 +25,15 @@ export function shouldBlock(
   env: NodeJS.ProcessEnv,
   deps: {
     home?: string;
+    root?: string;
     now?: () => number;
     kill?: (pid: number, signal: 0) => void;
   } = {},
 ): boolean {
   if (env.FLOW_MANAGER !== "1") return false;
   if (input.stop_hook_active === true) return false;
-  const home = deps.home ?? managerHome();
+  const home = deps.home ?? windowHome(env, deps.root);
+  if (!home) return false;
   const record = readManagerRecord(home);
   if (!record) return false;
   const waiter = readWaiter(home);

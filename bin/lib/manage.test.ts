@@ -3,20 +3,19 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  awaitManagerCheckIn,
-  ensureManagerSettings,
-  managerLaunchConsumed,
-  parseHeartbeat,
+  orchestratorWindowName,
   runManageCli,
   type ManageOptions,
 } from "./manage";
-import { readManagerRecord, writeManagerRecord } from "./manager-record";
+import {
+  readManagerRecord,
+  writeManagerRecord,
+  type ManagerRecord,
+} from "./manager-record";
 import { readScope, updateScope } from "./manager-scope";
 import { writeState, type PipelineState } from "./state";
-import { SECRET_FILE_DENY_RULES } from "./secret-deny-rules";
 import { createWindowVerified } from "./tmux";
 import { flowClaudeHome } from "./paths";
-import { tildePath } from "./trust-dialog";
 
 vi.mock("./tmux", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./tmux")>()),
@@ -25,7 +24,7 @@ vi.mock("./tmux", async (importOriginal) => ({
 
 const TRUST_MENU = `Accessing workspace:
 
- ~/.flow/manager
+ /r/flow
 
  Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team).
 
@@ -41,37 +40,50 @@ const ADD_DIR_MENU = `╭──────────────────�
 │   Yes, add it
 ╰──────────────────────────────╯`;
 
+const NOW = "2026-11-12T10:00:00.000Z";
 let dir: string;
+let root: string;
 let home: string;
+let stateDir: string;
 let logs: string[];
 let errs: string[];
+const launches: Array<{ command: string[]; cwd: string }> = [];
+
+const put = (slug: string, repo = "/r/flow", phase = "implementing") =>
+  writeState({ slug, phase, repo, updatedAt: NOW } as PipelineState, stateDir);
+
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "manage-"));
-  home = path.join(dir, "manager");
+  root = path.join(dir, "manager");
+  home = path.join(root, "flow");
+  stateDir = path.join(dir, "state");
   logs = [];
   errs = [];
+  launches.length = 0;
   vi.spyOn(console, "log").mockImplementation(
     (...a) => void logs.push(a.join(" ")),
   );
   vi.spyOn(console, "error").mockImplementation(
     (...a) => void errs.push(a.join(" ")),
   );
+  put("alpha");
 });
 afterEach(() => {
   vi.restoreAllMocks();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const launches: Array<{ command: string[]; cwd: string }> = [];
 const opts = (over: Partial<ManageOptions> = {}): ManageOptions => ({
-  home,
-  stateDir: path.join(dir, "state"),
-  settingsPath: path.join(dir, "settings.json"),
+  root,
+  cwd: dir,
+  stateDir,
+  isTTY: true,
   env: { PATH: "/usr/bin" },
-  now: () => new Date("2026-11-12T10:00:00.000Z"),
+  now: () => new Date(NOW),
   tmuxOnPath: () => true,
   windowExists: () => false,
   killWindow: () => true,
+  rearm: () => {},
   setPaneKind: () => {},
   retrySleepMs: 0,
   isAlive: () => true,
@@ -91,457 +103,320 @@ const opts = (over: Partial<ManageOptions> = {}): ManageOptions => ({
   },
   ...over,
 });
-beforeEach(() => {
-  launches.length = 0;
-});
 
-describe("parseHeartbeat", () => {
-  it("reads seconds, minutes and hours and rejects anything under a minute", () => {
-    expect(parseHeartbeat("900")).toBe(900);
-    expect(parseHeartbeat("15m")).toBe(900);
-    expect(parseHeartbeat("1h")).toBe(3600);
-    expect(parseHeartbeat("30")).toBeNull();
-    expect(parseHeartbeat("soon")).toBeNull();
+const REPO = ["--repo", "flow"];
+const RUNNING: ManagerRecord = {
+  version: 2 as const,
+  repo: "flow",
+  repoPath: "/r/flow",
+  window: "manager-flow",
+  mode: "drive" as const,
+  startedAt: NOW,
+  model: "opus" as const,
+  effort: "high" as const,
+  heartbeatSec: 900,
+  stopWhenIdle: false,
+  lastSeenAt: "2026-11-12T10:00:05.000Z",
+};
+const running = (over: Partial<ManagerRecord> = {}) =>
+  writeManagerRecord({ ...RUNNING, ...over }, home);
+const open = (over: Partial<ManageOptions> = {}) =>
+  opts({ windowExists: (n) => n === "manager-flow", ...over });
+
+describe("orchestratorWindowName", () => {
+  it("is manager-<repo>, apart from the epic sequencer's manage-<epic>", () => {
+    expect(orchestratorWindowName("flow")).toBe("manager-flow");
   });
 });
 
-describe("ensureManagerSettings", () => {
-  it("writes its own file with the three hooks and keeps the secret-file denies", () => {
-    const file = ensureManagerSettings(path.join(dir, "ms.json"));
-    const s = JSON.parse(fs.readFileSync(file, "utf8"));
-    expect(s.hooks.PreToolUse[0].matcher).toBe("SendMessage");
-    const bash = s.hooks.PreToolUse.find(
-      (h: { matcher: string }) => h.matcher === "Bash",
-    );
-    expect(bash.hooks[0].command).toContain("flow-bg-loop-guard");
-    expect(s.hooks.UserPromptSubmit[0].hooks[0].command).toContain(
-      "flow-manager-owner-words",
-    );
-    expect(s.hooks.Stop[0].hooks[0].command).toContain(
-      "flow-manager-stop-guard",
-    );
-    for (const rule of SECRET_FILE_DENY_RULES)
-      expect(s.permissions.deny).toContain(rule);
-    expect(s.permissions.deny).toContain(
-      "Edit(~/.flow/manager/owner-words.jsonl)",
-    );
-    expect(s.permissions.deny).not.toContain("Bash(*flow-manager-ctl*)");
-    expect(s.permissions.deny).toContain("Bash(*flow-exec-review ruling*)");
-    expect(s.permissions.allow).not.toContain(
-      "Bash(flow-exec-review ruling *)",
-    );
-    expect(s.permissions.allow).toContain("Bash(flow-manager-ctl *)");
-  });
-
-  it("lets the manager start a shadow decision but never judge or finish, and keeps the per-repo records denied", () => {
-    const file = ensureManagerSettings(path.join(dir, "ms2.json"));
-    const s = JSON.parse(fs.readFileSync(file, "utf8"));
-    const deny: string[] = s.permissions.deny;
-    expect(s.permissions.allow).toContain("Bash(flow-exec-review decide *)");
-    expect(deny.some((r) => /flow-exec-review(\.ts)? decide/.test(r))).toBe(
-      false,
-    );
-    for (const sub of ["judge", "finish"]) {
-      expect(deny).toContain(`Bash(flow-exec-review ${sub} *)`);
-      expect(deny).toContain(`Bash(bun *flow-exec-review.ts ${sub}*)`);
-    }
-    for (const r of [
-      "Bash(*manager/*/log.jsonl*)",
-      "Bash(*manager/*/decisions*)",
-      "Edit(~/.flow/manager/*/decisions/**)",
-      "Edit(~/.flow/manager/*/threads/**)",
-    ]) {
-      expect(deny).toContain(r);
-    }
-  });
-});
-
-describe("runManageCli", () => {
-  it("launches a fresh manager with the words as a launch focus note, pending resolve", () => {
-    expect(runManageCli(["watch the flow repo"], opts())).toBe(0);
-    const scope = readScope(home);
-    expect(scope?.scopes).toEqual([]);
-    expect(scope?.focus?.[0]).toMatchObject({
-      text: "watch the flow repo",
-      from: "launch",
+describe("a first start", () => {
+  it("writes a drive record under the per-repo home and launches in the repo's main checkout", () => {
+    expect(runManageCli([...REPO, "watch the flow repo"], opts())).toBe(0);
+    expect(readManagerRecord(home)).toMatchObject({
+      version: 2,
+      repo: "flow",
+      repoPath: "/r/flow",
+      window: "manager-flow",
+      mode: "drive",
+      words: "watch the flow repo",
+      startedAt: NOW,
     });
-    expect(scope?.pendingResolve).toBe(true);
-    expect(scope?.source).toBe("cli");
-    const rec = readManagerRecord(home);
-    expect(rec).toMatchObject({
-      window: "manager",
-      notices: false,
-      startedAt: "2026-11-12T10:00:00.000Z",
-    });
+    expect(readScope(home)?.scopes).toEqual(["repo:flow"]);
     const { command, cwd } = launches[0];
-    expect(cwd).toBe(home);
-    expect(command.slice(0, 6)).toEqual([
+    expect(cwd).toBe("/r/flow");
+    expect(command.slice(0, 7)).toEqual([
       "env",
       "-u",
       "FLOW_SLUG",
       "-u",
       "FLOW_PIPELINE",
       "FLOW_MANAGER=1",
+      "FLOW_MANAGER_REPO=flow",
     ]);
-    expect(command).toContain("--name");
-    expect(command[command.indexOf("--name") + 1]).toBe("manager");
+    expect(command[command.indexOf("--name") + 1]).toBe("manager-flow");
     expect(command[command.indexOf("--settings") + 1]).toBe(
-      path.join(dir, "settings.json"),
+      path.join(home, "launch-settings.json"),
     );
-    expect(logs.join("\n")).toContain("daily reminders are off");
+    expect(logs.join("\n")).toContain("flow attach manager-flow");
+    expect(logs.join("\n")).not.toContain("reminders");
   });
 
-  it("clears the last session's baseline and unacked wake on a fresh launch", () => {
+  it("prints the ceilings line before the window opens, naming --watch", () => {
+    runManageCli(REPO, opts());
+    const line = logs.find((l) => l.includes("Ceilings"));
+    expect(line).toContain("covers 1 open pipeline.");
+    expect(line).toContain("30 runs (about $1,392.60");
+    expect(line).toContain("$46.42");
+    expect(line).toContain("$300 of decision calls a day");
+    expect(line).toContain("--watch");
+    expect(logs.indexOf(line!)).toBeLessThan(
+      logs.findIndex((l) => l.includes("started")),
+    );
+  });
+
+  it("--watch starts in watch mode and prints no ceilings line", () => {
+    expect(runManageCli([...REPO, "--watch"], opts())).toBe(0);
+    expect(readManagerRecord(home)?.mode).toBe("watch");
+    expect(logs.join("\n")).not.toContain("Ceilings");
+  });
+
+  it("resolves the repo from the current folder when no --repo is given", () => {
+    expect(runManageCli([], opts({ cwd: "/r/flow/sub" }))).toBe(0);
+    expect(readManagerRecord(home)?.repo).toBe("flow");
+  });
+
+  it("narrows the default scope with --scope and refuses another repo's", () => {
+    expect(runManageCli([...REPO, "--scope", "pipeline:alpha"], opts())).toBe(
+      0,
+    );
+    expect(readScope(home)?.scopes).toEqual(["pipeline:alpha"]);
+    expect(runManageCli([...REPO, "--scope", "repo:other"], opts())).toBe(2);
+    expect(errs.join("\n")).toContain("outside flow");
+  });
+
+  it("clears the last session's baseline and unacked wake", () => {
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, "waiter-seen.json"), "{}");
     fs.writeFileSync(path.join(home, "wake.json"), "{}");
-    runManageCli(["watch the flow repo"], opts());
+    runManageCli(REPO, opts());
     expect(fs.existsSync(path.join(home, "waiter-seen.json"))).toBe(false);
     expect(fs.existsSync(path.join(home, "wake.json"))).toBe(false);
   });
 
-  it("passes --model and --effort to the launch command", () => {
+  it("passes --model and --effort, and records --stop-when-idle", () => {
     runManageCli(
-      ["watch the flow repo", "--model", "sonnet", "--effort", "low"],
+      [...REPO, "--model", "sonnet", "--effort", "low", "--stop-when-idle"],
       opts(),
     );
     const { command } = launches[0];
     expect(command[command.indexOf("--model") + 1]).toBe("sonnet");
     expect(command[command.indexOf("--effort") + 1]).toBe("low");
+    expect(readManagerRecord(home)?.stopWhenIdle).toBe(true);
   });
 
-  it("replaces yesterday's scope when a launch carries --scope, and keeps the saved one for a bare launch", () => {
+  it("with no repo resolved, prints the known repos and exits 2", () => {
+    expect(runManageCli([], opts())).toBe(2);
+    expect(errs.join("\n")).toContain("Known repos: flow");
+    expect(runManageCli(["--repo", "nope"], opts())).toBe(2);
+    expect(errs.join("\n")).toContain("no repo named 'nope'");
+    expect(launches).toEqual([]);
+  });
+
+  it("refuses without tmux, and rejects --notices as an unknown flag", () => {
+    expect(runManageCli(REPO, opts({ tmuxOnPath: () => false }))).toBe(2);
+    expect(errs.join("\n")).toContain("tmux");
+    expect(runManageCli([...REPO, "--notices"], opts())).toBe(2);
+    expect(errs.join("\n")).toContain("unknown flag: --notices");
+    expect(launches).toEqual([]);
+  });
+
+  it("names a leftover global window in a one-line notice", () => {
+    runManageCli(REPO, opts({ windowExists: (n) => n === "manager" }));
+    expect(logs.join("\n")).toContain("old global window 'manager'");
+  });
+});
+
+describe("a re-run with the window open", () => {
+  it("checks whether the window's waiter died, once per re-run, and not on a fresh launch", () => {
+    const seen: string[] = [];
+    const rearm = (h: string, r: ManagerRecord) =>
+      void seen.push(`${path.basename(h)}:${r.window}`);
+    runManageCli(REPO, opts({ rearm }));
+    expect(seen).toEqual([]);
+    running();
+    runManageCli(REPO, open({ rearm }));
+    expect(seen).toEqual(["flow:manager-flow"]);
+  });
+
+  it("launches no second window and updates the words", () => {
+    running({ words: "old" });
+    expect(runManageCli([...REPO, "new words"], open())).toBe(0);
+    expect(launches).toEqual([]);
+    expect(readManagerRecord(home)?.words).toBe("new words");
+    expect(logs.join("\n")).toContain("manager updated: words");
+  });
+
+  it("--watch switches a drive window to watch", () => {
+    running();
+    expect(runManageCli([...REPO, "--watch"], open())).toBe(0);
+    expect(readManagerRecord(home)?.mode).toBe("watch");
+  });
+
+  it("a person's plain re-run switches watch to drive and prints the ceilings", () => {
+    running({ mode: "watch" });
+    expect(runManageCli(REPO, open())).toBe(0);
+    expect(readManagerRecord(home)?.mode).toBe("drive");
+    expect(logs.join("\n")).toContain("Ceilings");
+  });
+
+  it("an agent caller cannot switch watch to drive; the record is unchanged", () => {
+    running({ mode: "watch" });
+    const before = fs.readFileSync(path.join(home, "manager.json"), "utf8");
+    expect(runManageCli(REPO, open({ isTTY: false }))).toBe(2);
+    expect(
+      runManageCli(REPO, open({ env: { PATH: "/usr/bin", CLAUDECODE: "1" } })),
+    ).toBe(2);
+    expect(fs.readFileSync(path.join(home, "manager.json"), "utf8")).toBe(
+      before,
+    );
+  });
+
+  it("an agent caller may switch to watch, but cannot widen the scope", () => {
+    put("beta");
+    running();
     updateScope(
       () => ({
         version: 1,
-        scopes: ["repo:old"],
-        updatedAt: "x",
+        scopes: ["pipeline:alpha"],
+        updatedAt: NOW,
         source: "cli",
       }),
       home,
     );
-    runManageCli(["--scope", "repo:flow", "--notices"], opts());
-    expect(readScope(home)?.scopes).toEqual(["repo:flow"]);
-    expect(readManagerRecord(home)?.notices).toBe(true);
-    fs.rmSync(path.join(home, "manager.json"));
-    logs.length = 0;
-    expect(runManageCli([], opts())).toBe(0);
-    expect(readScope(home)?.scopes).toEqual(["repo:flow"]);
-    expect(logs.join("\n")).toContain("repo:flow — from a flag");
+    const agent = open({ isTTY: false });
+    expect(runManageCli([...REPO, "--scope", "repo:flow"], agent)).toBe(2);
+    expect(readScope(home)?.scopes).toEqual(["pipeline:alpha"]);
+    expect(runManageCli([...REPO, "--watch"], agent)).toBe(0);
+    expect(readManagerRecord(home)?.mode).toBe("watch");
   });
 
-  it("marks flag entries as such and prints words-resolved entries as from your words", () => {
-    runManageCli(["watch it", "--scope", "repo:flow"], opts());
-    expect(readScope(home)?.origins).toEqual({ "repo:flow": "flag" });
-    updateScope(
-      (cur) => ({
-        ...cur!,
-        scopes: ["repo:flow", "epic:e1"],
-        origins: { "repo:flow": "flag", "epic:e1": "words" },
-      }),
-      home,
+  it("a person may widen or narrow the scope", () => {
+    running();
+    expect(runManageCli([...REPO, "--scope", "pipeline:alpha"], open())).toBe(
+      0,
     );
-    fs.rmSync(path.join(home, "manager.json"));
-    logs.length = 0;
-    runManageCli([], opts());
-    const out = logs.join("\n");
-    expect(out).toContain("repo:flow — from a flag");
-    expect(out).toContain("epic:e1 — from your words");
+    expect(readScope(home)?.scopes).toEqual(["pipeline:alpha"]);
   });
 
-  it("refuses a bare launch with nothing saved, and refuses without tmux", () => {
-    expect(runManageCli([], opts())).toBe(2);
-    expect(errs.join("\n")).toContain("nothing saved");
-    expect(runManageCli(["x"], opts({ tmuxOnPath: () => false }))).toBe(2);
-    expect(errs.join("\n")).toContain("tmux");
-    expect(launches).toEqual([]);
+  it("refuses a record whose repo path differs, naming both paths", () => {
+    running({ repoPath: "/old/flow" });
+    expect(runManageCli(REPO, open())).toBe(2);
+    const err = errs.join("\n");
+    expect(err).toContain("/old/flow");
+    expect(err).toContain("/r/flow");
   });
 
-  it("prints a grant line for each in-scope pipeline once the words are resolved", () => {
-    const stateDir = path.join(dir, "state");
-    const st = (slug: string): PipelineState =>
-      ({
-        slug,
-        phase: "implementing",
-        repo: "/r/flow",
-        updatedAt: "2026-11-12T00:00:00.000Z",
-      }) as PipelineState;
-    writeState(st("alpha"), stateDir);
-    runManageCli(["--scope", "repo:flow"], opts());
-    const out = logs.join("\n");
-    expect(out).toContain("alpha: not granted");
-    expect(out).toContain("flow grant <scope> --relay");
-    expect(out.indexOf("--relay")).toBeLessThan(out.indexOf("--autonomy high"));
-    expect(out).not.toContain("flow grant pipeline:alpha");
+  it("with a never-started window open, any re-run says it has not started yet", () => {
+    running({ lastSeenAt: undefined });
+    expect(runManageCli([...REPO, "words"], open())).toBe(2);
+    expect(errs.join("\n")).toContain("has not started yet");
+    expect(readManagerRecord(home)?.words).toBeUndefined();
   });
 
-  const openRecord = {
-    version: 1 as const,
-    window: "manager",
-    startedAt: "2026-11-12T10:00:00.000Z",
-    model: "opus" as const,
-    effort: "high" as const,
-    heartbeatSec: 900,
-    stopWhenIdle: false,
-    notices: false,
-  };
-
-  it("with the window open and checked in: --scope updates, --notices flips, words and bare launches point at attach", () => {
-    writeManagerRecord(
-      { ...openRecord, lastSeenAt: "2026-11-12T10:00:05.000Z" },
-      home,
-    );
-    const open = opts({ windowExists: () => true });
-    expect(runManageCli(["--scope", "repo:a"], open)).toBe(0);
-    expect(logs).toContain("scope updated");
-    expect(readScope(home)?.scopes).toEqual(["repo:a"]);
-    expect(runManageCli(["--notices"], open)).toBe(0);
-    expect(readManagerRecord(home)?.notices).toBe(true);
-    expect(runManageCli(["add repo b"], open)).toBe(2);
-    expect(errs.join("\n")).toContain(
-      "say it in the manager window: flow attach manager",
-    );
-    expect(runManageCli([], open)).toBe(2);
-    expect(errs.join("\n")).toContain("flow attach manager");
-    expect(launches).toEqual([]);
+  it("re-run while the add-directory question blocks it: prints the same steps", () => {
+    running({ lastSeenAt: undefined });
+    expect(runManageCli(REPO, open({ readPane: () => ADD_DIR_MENU }))).toBe(2);
+    expect(errs.join("\n")).toContain("Yes, add it");
+    expect(errs.join("\n")).not.toContain("has not started yet");
   });
+});
 
-  it.each([
-    ["bare", []],
-    ["words", ["add repo b"]],
-    ["--scope", ["--scope", "repo:a"]],
-  ])(
-    "with a never-started window open, a %s re-run says it has not started yet",
-    (_n, args) => {
-      writeManagerRecord(openRecord, home);
-      expect(runManageCli(args, opts({ windowExists: () => true }))).toBe(2);
-      const err = errs.join("\n");
-      expect(err).toContain("has not started yet");
-      expect(err).not.toContain("already running");
-      expect(err).not.toContain("say it in the manager window");
-      expect(logs).not.toContain("scope updated");
-      expect(readScope(home)).toBeNull();
-    },
-  );
-
-  it("--stop removes the record and closes the window", () => {
-    writeManagerRecord(
-      {
-        version: 1,
-        window: "manager",
-        startedAt: "x",
-        model: "opus",
-        effort: "high",
-        heartbeatSec: 900,
-        stopWhenIdle: false,
-        notices: false,
-      },
-      home,
-    );
+describe("--stop", () => {
+  it("removes the record and closes the window", () => {
+    running();
     const kill = vi.fn(() => true);
-    expect(runManageCli(["--stop"], opts({ killWindow: kill }))).toBe(0);
-    expect(kill).toHaveBeenCalledWith("manager");
+    expect(runManageCli([...REPO, "--stop"], opts({ killWindow: kill }))).toBe(
+      0,
+    );
+    expect(kill).toHaveBeenCalledWith("manager-flow");
     expect(readManagerRecord(home)).toBeNull();
+  });
+
+  it("also closes a leftover global window, naming it first", () => {
+    running();
+    const kill = vi.fn(() => true);
+    runManageCli(
+      [...REPO, "--stop"],
+      opts({ killWindow: kill, windowExists: (n) => n === "manager" }),
+    );
+    expect(kill).toHaveBeenCalledWith("manager");
+    expect(logs[0]).toContain("old global window 'manager'");
+  });
+});
+
+describe("the launch outcome", () => {
+  const unconfirmed = () => ({
+    status: "launched-not-confirmed" as const,
+    stderr: "",
   });
 
   it("removes the record when every launch attempt fails", () => {
     const launch = vi.fn(() => ({ status: "failed" as const, stderr: "boom" }));
-    expect(runManageCli(["x"], opts({ launch }))).toBe(2);
+    expect(runManageCli(REPO, opts({ launch }))).toBe(2);
     expect(launch).toHaveBeenCalledTimes(3);
     expect(readManagerRecord(home)).toBeNull();
   });
 
-  it("checks in: prints manager started and exits 0 once the manager stamps lastSeenAt", () => {
-    expect(runManageCli(["x"], opts())).toBe(0);
-    expect(logs.join("\n")).toContain("manager started");
-  });
-
-  it("trust question: exits 2 naming the question, keeps the window and record, never says started", () => {
-    const launch = () => ({
-      status: "launched-not-confirmed" as const,
-      stderr: "",
-    });
+  it("trust question: exits 2 naming the question, keeps the window and record", () => {
     const code = runManageCli(
-      ["x"],
-      opts({ launch, readPane: () => TRUST_MENU }),
+      REPO,
+      opts({ launch: unconfirmed, readPane: () => TRUST_MENU }),
     );
     expect(code).toBe(2);
-    expect(logs.join("\n")).not.toContain("manager started");
+    expect(logs.join("\n")).not.toContain("started");
     expect(errs.join("\n")).toContain("Yes, I trust this folder");
-    expect(errs.join("\n")).toContain("flow attach manager");
+    expect(errs.join("\n")).toContain("flow attach manager-flow");
     expect(readManagerRecord(home)).not.toBeNull();
-  });
-
-  it("add-directory question: exits 2 with the press-down steps, keeps the record, never says started", () => {
-    const launch = () => ({
-      status: "launched-not-confirmed" as const,
-      stderr: "",
-    });
-    const code = runManageCli(
-      ["x"],
-      opts({ launch, readPane: () => ADD_DIR_MENU }),
-    );
-    const err = errs.join("\n");
-    expect(code).toBe(2);
-    expect(logs.join("\n")).not.toContain("manager started");
-    expect(err).toContain("Yes, add it");
-    expect(err).toContain(`cd ${tildePath(flowClaudeHome())} && claude`);
-    expect(readManagerRecord(home)).not.toBeNull();
-  });
-
-  it("re-run while the add-directory question blocks the manager: prints the same steps", () => {
-    writeManagerRecord(openRecord, home);
-    const code = runManageCli(
-      [],
-      opts({ windowExists: () => true, readPane: () => ADD_DIR_MENU }),
-    );
-    const err = errs.join("\n");
-    expect(code).toBe(2);
-    expect(err).toContain("Yes, add it");
-    expect(err).toContain(`cd ${tildePath(flowClaudeHome())} && claude`);
-    expect(err).not.toContain("has not started yet");
   });
 
   it("never checks in: exits 2 after the timeout, keeps the window and record", () => {
     const kill = vi.fn(() => true);
-    const launch = () => ({
-      status: "launched-not-confirmed" as const,
-      stderr: "",
-    });
-    expect(runManageCli(["x"], opts({ launch, killWindow: kill }))).toBe(2);
+    expect(
+      runManageCli(REPO, opts({ launch: unconfirmed, killWindow: kill })),
+    ).toBe(2);
     expect(errs.join("\n")).toContain("may still be starting");
-    expect(logs.join("\n")).not.toContain("manager started");
     expect(kill).not.toHaveBeenCalled();
     expect(readManagerRecord(home)).not.toBeNull();
   });
 
-  it("dies: exits 2 and deletes the record when claude exits before checking in", () => {
-    const launch = () => ({
-      status: "launched-not-confirmed" as const,
-      stderr: "",
-    });
-    expect(runManageCli(["x"], opts({ launch, isAlive: () => false }))).toBe(2);
+  it("dies: exits 2, deletes the record and kills the dead window", () => {
+    const kill = vi.fn(() => true);
+    expect(
+      runManageCli(
+        REPO,
+        opts({ launch: unconfirmed, isAlive: () => false, killWindow: kill }),
+      ),
+    ).toBe(2);
     expect(errs.join("\n")).toContain(
       "claude exited before the manager checked in",
     );
     expect(readManagerRecord(home)).toBeNull();
+    expect(kill).toHaveBeenCalledWith("manager-flow");
   });
 
-  it("dies: kills the dead manager window so a remain-on-exit pane cannot wedge later runs", () => {
-    const kill = vi.fn(() => true);
-    const launch = () => ({
-      status: "launched-not-confirmed" as const,
-      stderr: "",
-    });
-    expect(
-      runManageCli(
-        ["x"],
-        opts({ launch, isAlive: () => false, killWindow: kill }),
-      ),
-    ).toBe(2);
-    expect(kill).toHaveBeenCalledWith("manager");
-  });
-
-  it("launch line: the default launch hands /flow-manage to the shared launcher as the seed and waits for the check-in once", () => {
+  it("the default launch hands /flow-manage to the shared launcher as the seed and waits once", () => {
     const create = vi.mocked(createWindowVerified);
     create.mockReturnValue({ status: "launched-not-confirmed", stderr: "" });
     const o = opts();
     delete o.launch;
-    expect(runManageCli(["x"], o)).toBe(2);
+    expect(runManageCli(REPO, o)).toBe(2);
     const [slug, cwd, command, seed, deps] = create.mock.calls[0];
-    expect(slug).toBe("manager");
-    expect(cwd).toBe(home);
+    expect(slug).toBe("manager-flow");
+    expect(cwd).toBe("/r/flow");
     expect(command[command.indexOf("--settings") + 1]).toBe(
-      path.join(dir, "settings.json"),
+      path.join(home, "launch-settings.json"),
     );
     expect(seed).toBe("/flow-manage");
     expect(deps?.consumeAttempts).toBe(1);
-  });
-
-  it("rejects a bad heartbeat, a bad scope and two positionals", () => {
-    expect(runManageCli(["--heartbeat", "5"], opts())).toBe(2);
-    expect(runManageCli(["--scope", "all"], opts())).toBe(2);
-    expect(runManageCli(["a", "b"], opts())).toBe(2);
-  });
-});
-
-describe("managerLaunchConsumed", () => {
-  it("is true only once lastSeenAt is newer than this launch", () => {
-    const base = {
-      version: 1 as const,
-      window: "manager",
-      startedAt: "2026-11-12T10:00:00.000Z",
-      model: "opus" as const,
-      effort: "high" as const,
-      heartbeatSec: 900,
-      stopWhenIdle: false,
-      notices: false,
-    };
-    writeManagerRecord(base, home);
-    expect(managerLaunchConsumed(home, base.startedAt)).toBe(false);
-    writeManagerRecord(
-      { ...base, lastSeenAt: "2026-11-12T09:59:00.000Z" },
-      home,
-    );
-    expect(managerLaunchConsumed(home, base.startedAt)).toBe(false);
-    writeManagerRecord(
-      { ...base, lastSeenAt: "2026-11-12T10:00:05.000Z" },
-      home,
-    );
-    expect(managerLaunchConsumed(home, base.startedAt)).toBe(true);
-  });
-});
-
-describe("awaitManagerCheckIn", () => {
-  const base = { sleep: () => {}, timeoutMs: 2000 };
-  it("checks consumed before liveness and the trust menu", () => {
-    expect(
-      awaitManagerCheckIn({
-        ...base,
-        consumed: () => true,
-        isAlive: () => false,
-        readPane: () => TRUST_MENU,
-      }),
-    ).toEqual({ status: "checked-in" });
-  });
-  it("lets a consumed launch win over a visible add-directory question", () => {
-    expect(
-      awaitManagerCheckIn({
-        ...base,
-        consumed: () => true,
-        isAlive: () => true,
-        readPane: () => ADD_DIR_MENU,
-      }),
-    ).toEqual({ status: "checked-in" });
-  });
-  it("reports the add-directory question as a trust-prompt naming the folder", () => {
-    expect(
-      awaitManagerCheckIn({
-        ...base,
-        consumed: () => false,
-        isAlive: () => true,
-        readPane: () => ADD_DIR_MENU,
-      }),
-    ).toEqual({
-      status: "trust-prompt",
-      dialog: { kind: "add-dir", folder: flowClaudeHome() },
-    });
-  });
-  it("reports dead before trust-prompt, and timeout otherwise", () => {
-    const common = { ...base, consumed: () => false };
-    expect(
-      awaitManagerCheckIn({
-        ...common,
-        isAlive: () => false,
-        readPane: () => TRUST_MENU,
-      }),
-    ).toEqual({ status: "dead" });
-    expect(
-      awaitManagerCheckIn({
-        ...common,
-        isAlive: () => true,
-        readPane: () => "",
-      }),
-    ).toEqual({ status: "timeout" });
   });
 });

@@ -362,7 +362,7 @@ describe("bin/flow wiring", () => {
   });
 
   it("ships the manager helpers executable", () => {
-    for (const f of ["flow-manager-note.ts", "flow-manager-prune.ts"]) {
+    for (const f of ["flow-manager-prune.ts"]) {
       expect(
         fs.statSync(path.resolve(__dirname, "..", f)).mode & 0o111,
       ).not.toBe(0);

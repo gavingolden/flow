@@ -14,11 +14,13 @@ import {
   type DecisionState,
 } from "./decision-store";
 import { writePacket } from "./exec-review-assemble";
-import { budgetReached } from "./exec-review-gates";
+import { budgetReached, queuedLimit } from "./exec-review-gates";
 import {
   dropIfInterrupted,
   dropIfPauseChanged,
   dropIfSpendExhausted,
+  readPipelineState,
+  refuseQueued,
 } from "./exec-review-recheck";
 import { canStart, startJudge } from "./exec-review-queue";
 import { conclude, noVerdict, reapOnly } from "./exec-review-reap";
@@ -59,7 +61,7 @@ export function startQueued(
   return started;
 }
 
-/** One decision's queue pass: the id when it started, else null (dropped, blocked or skipped). */
+/** One decision's queue pass: the id when it started, else null (dropped, blocked or skipped). One held by the commitment limit stays queued, as one held by the day's budget does; one at the exchange limit is refused, because that limit ends in an escalation. */
 function passOne(
   home: string,
   id: string,
@@ -70,6 +72,14 @@ function passOne(
   if (dropIfInterrupted(home, meta, deps)) return null;
   if (meta.snapshotAt === undefined) return null;
   if (dropIfPauseChanged(home, meta, deps)) return null;
+  const read = readPipelineState(meta.slug, deps);
+  if (read.kind !== "ok") return null;
+  const limit = queuedLimit(home, meta, read.state, deps);
+  if (limit === "commitment-limit") return null;
+  if (limit === "exchange-limit") {
+    refuseQueued(home, meta, read.state, limit, deps);
+    return null;
+  }
   if (dropIfSpendExhausted(home, meta, deps)) return null;
   if (!canStart(meta, listDecisions(home), deps.pidAlive).ok) return null;
   if (budgetReached(home, deps, meta.id)) return null;

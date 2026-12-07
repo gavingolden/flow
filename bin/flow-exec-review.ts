@@ -2,39 +2,34 @@
 /**
  * flow-exec-review — the epic executive's PATH helper.
  *
- *   flow-exec-review decide|judge|finish|order|charter|stamp-check|ruling|status
+ *   flow-exec-review decide|judge|finish|order|charter|stamp-check
  *
- *   decide      --kind plan|interview --slug <s> [--watch]
+ *   decide      --kind plan|interview --slug <s>
  *   judge       --repo <name> --decision <id>
  *   finish      --repo <name> --decision <id>
- *   status      --slug <s> [--epic <e>]
  *   order       --epic <e> --frontier <id,id,...>
  *   charter     --add "<line>" [--decision <id>]
  *   stamp-check --slug <s> --body-file <path>
- *   ruling      --slug <s> --id <id>
  *
  * Every non-usage path prints exactly one JSON line and exits 0; a usage error
  * exits 2. The pipeline branches on the JSON, never the exit code.
  */
 
 import * as fs from "node:fs";
-import { grantForSlug } from "./lib/manager-grants";
 import { readManagerLog } from "./lib/manager-log";
+import { managerApproveId } from "./lib/manager-stamp";
 import { addCorrection } from "./lib/exec-charter";
 import { runDecisionCommand } from "./lib/exec-review-commands";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
 import { orderFrontier } from "./lib/exec-review-wave";
-import { verifyRuling } from "./lib/manager-rulings";
 
-const USAGE = `usage: flow-exec-review decide|judge|finish|order|charter|stamp-check|ruling|status [flags]
-  decide      --kind plan|interview --slug <s> [--watch]
+const USAGE = `usage: flow-exec-review decide|judge|finish|order|charter|stamp-check [flags]
+  decide      --kind plan|interview --slug <s>
   judge       --repo <name> --decision <id>
   finish      --repo <name> --decision <id>
-  status      --slug <s> [--epic <e>]
   order       --epic <e> --frontier <id,id,...>
   charter     --add "<line>" [--decision <id>]
-  stamp-check --slug <s> --body-file <path>
-  ruling      --slug <s> --id <id>`;
+  stamp-check --slug <s> --body-file <path>`;
 
 type Parsed = {
   flags: Record<string, string>;
@@ -150,20 +145,6 @@ export function run(
       return 0;
     }
 
-    case "status": {
-      const p = parse(rest, ["slug", "epic"]);
-      if ("error" in p) return usage(p.error);
-      if (!p.flags.slug) return usage("status requires --slug");
-      const scope = grantForSlug(p.flags.slug, {
-        stateDir: deps.stateDir,
-        home: deps.managerHome,
-        now: deps.now,
-        expectedEpic: p.flags.epic,
-      });
-      out(scope);
-      return 0;
-    }
-
     case "order": {
       const p = parse(rest, ["epic", "frontier"]);
       if ("error" in p) return usage(p.error);
@@ -213,16 +194,22 @@ export function run(
             (e.exec?.ownerReply === "redirect" ||
               e.exec?.ownerReply === "cancel"),
         );
-      if (
-        !latest ||
-        latest.kind !== "exec-decision" ||
-        latest.exec?.action !== "approve" ||
-        overruled
-      ) {
+      const legacyId =
+        latest?.kind === "exec-decision" &&
+        latest.exec?.action === "approve" &&
+        !overruled
+          ? latest.exec.decisionId
+          : null;
+      const id =
+        legacyId ??
+        managerApproveId(p.flags.slug, {
+          stateDir: deps.stateDir,
+          managerHome: deps.managerHome,
+        });
+      if (id === null) {
         out({ ok: true, decisionId: null });
         return 0;
       }
-      const id = latest.exec.decisionId;
       let body = "";
       try {
         body = fs.readFileSync(p.flags["body-file"], "utf8");
@@ -230,29 +217,6 @@ export function run(
         body = "";
       }
       out({ ok: body.includes(`decision ${id}`), decisionId: id });
-      return 0;
-    }
-
-    case "ruling": {
-      const p = parse(rest, ["slug", "id"]);
-      if ("error" in p) return usage(p.error);
-      if (!p.flags.slug || !p.flags.id) {
-        return usage("ruling requires --slug and --id");
-      }
-      // A pipeline consumes only its own ruling; another session's id is not its to spend.
-      if (process.env.FLOW_SLUG && process.env.FLOW_SLUG !== p.flags.slug) {
-        out({ ok: false, reason: "wrong-slug" });
-        return 0;
-      }
-      out(
-        verifyRuling(p.flags.slug, p.flags.id, {
-          home: deps.managerHome,
-          stateDir: deps.stateDir,
-          now: deps.now,
-          readFile: deps.readFile,
-          readConfig: deps.readConfig,
-        }),
-      );
       return 0;
     }
 

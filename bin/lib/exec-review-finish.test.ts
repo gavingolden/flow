@@ -15,6 +15,7 @@ import {
 } from "./exec-review-test-deps";
 import { readManagerLog } from "./manager-log";
 import { parseMessageHead } from "./manager-message";
+import { readStandingRecords } from "./manager-standing";
 import { readThread } from "./manager-thread";
 
 let e: Env;
@@ -111,6 +112,15 @@ describe("no verdict", () => {
 
     expect(r.action).toBe("no-verdict");
     expect(has(m.id, "escalation.md")).toBe(true);
+    const records = readStandingRecords(e.repoHome);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      kind: "escalation",
+      decisionId: m.id,
+      text: read(m.id, "escalation.md"),
+    });
+    finish(m.id);
+    expect(readStandingRecords(e.repoHome)).toHaveLength(1);
     expect(e.calls).toHaveLength(0);
     expect(e.spawns).toHaveLength(0);
     expect(log()[0].decision).toMatchObject({

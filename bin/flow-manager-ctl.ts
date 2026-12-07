@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 /**
- * One PATH helper for the global manager session: every manager read and
- * write is a bare call to this. Scope bounds every read — an out-of-scope slug
+ * One PATH helper for a repo's manager window: every read and write is a
+ * bare call to this, against the per-repo home `FLOW_MANAGER_REPO` names (no
+ * repo, no work, exit 2). Scope bounds every read — an out-of-scope slug
  * prints `{"ok":false,"reason":"out-of-scope"}` and exits 3 without reading
  * anything else.
  *
  *   brief --slug <s> [--transcript-tail <n>]
  *   digest [--mark-seen]
- *   log --kind manager-decision --slug <s> --reason <text>
  *   proposal add --kind <k> --text <t> [--slug <s>] [--epic <e>] [--repo <r>] [--recommendation <t>]
  *   proposal list | proposal answer <id> --answer <text>
  *   ruling write --slug <s> --reply approve|redirect|answer --source manager|owner
@@ -15,16 +15,30 @@
  *                prints the peer-message text `RULING <id>` to send the pipeline
  *   scope set|add|remove [--scope <s>]… [--focus <text>]… [--drop-focus <id>]… [--resolved]
  *   scope show | scope candidates
+ *   standing add --label <l> [--prompt <id>] [--slug <s>] | standing list | standing revoke <id>
+ *   hold --slug <s> --label <l> [--prompt <id>] | unhold <id>|--slug <s>
+ *   outbox [--json]            prepared messages, open escalations, what went stale
+ *   owner-reply --kind approve|redirect|answer|cancel   prepares the owner's answer
+ *   note --slug <s> (--standing <id> | --prompt <id>)   prepares a copied note
+ *   reverse --decision <id> --kind redirect|cancel      prepares the owner's reversal
+ *   status                     the status table: limits line first, run costs per pipeline
+ *   mode watch|drive           drive needs an owner prompt since the wake
  *   ack                        the manager has handled the last wake
  *
  * Exit 0 ok, 2 bad arguments, 3 out of scope or a refused ruling.
  */
 
 import { randomBytes } from "node:crypto";
+import * as path from "node:path";
 import { defaultExec, type ExecFn } from "./lib/epic-manage-observe";
 import { buildBrief } from "./lib/manager-brief";
 import { digestSince, markSeen, readDigestSeen } from "./lib/manager-digest";
+import { windowHome } from "./lib/manager-home";
 import { appendManagerLog } from "./lib/manager-log";
+import { runOwnerVerb } from "./lib/manager-ctl-owner";
+import { statusText, type StatusDeps } from "./lib/manager-ctl-status";
+import { runRecordsVerb } from "./lib/manager-ctl-records";
+import { ownerSaidSoSinceWake, SAY_SO_NEEDED } from "./lib/manager-owner-gate";
 import {
   addProposal,
   answerProposal,
@@ -32,6 +46,7 @@ import {
   type Proposal,
   type ProposalKind,
 } from "./lib/manager-proposals";
+import { updateManagerRecord } from "./lib/manager-record";
 import { repoNameForPath, readScope, stateInScope } from "./lib/manager-scope";
 import {
   scopeCandidateLines,
@@ -48,14 +63,17 @@ import { ackWake } from "./lib/manager-waiter";
 import { readState, listStates } from "./lib/state";
 
 const MULTI = new Set(["scope", "focus", "drop-focus"]);
-const BOOL = new Set(["mark-seen", "resolved"]);
+const BOOL = new Set(["mark-seen", "resolved", "json"]);
 const KINDS = ["epic-change", "stale-cancel", "interview-draft"];
 
 export type CtlDeps = {
   home?: string;
+  env?: NodeJS.ProcessEnv;
+  root?: string;
   stateDir?: string;
   now?: () => Date;
   exec?: ExecFn;
+  cost?: StatusDeps["cost"];
   out?: (s: string) => void;
   err?: (s: string) => void;
 };
@@ -87,12 +105,20 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
   const out = deps.out ?? ((s: string) => console.log(s));
   const err = deps.err ?? ((s: string) => console.error(s));
   const now = deps.now ?? (() => new Date());
-  const { home, stateDir } = deps;
-  const p = parse(argv);
+  const { stateDir } = deps;
   const bad = (msg: string): number => {
     err(`flow-manager-ctl: ${msg}`);
     return 2;
   };
+  const env = deps.env ?? process.env;
+  const home = deps.home ?? windowHome(env, deps.root);
+  if (!home) {
+    return bad(
+      "this runs only inside a manager window (FLOW_MANAGER_REPO is not set)",
+    );
+  }
+  const repo = env.FLOW_MANAGER_REPO ?? path.basename(home);
+  const p = parse(argv);
   if ("error" in p) return bad(p.error);
   const flag = (n: string): string | undefined => p.flags.get(n)?.[0];
   const many = (n: string): string[] => p.flags.get(n) ?? [];
@@ -131,30 +157,6 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
       if (flag("mark-seen")) markSeen(now(), home);
       return 0;
     }
-    case "log": {
-      const slug = flag("slug");
-      const reason = flag("reason");
-      if (flag("kind") !== "manager-decision" || !slug || !reason) {
-        return bad(
-          "log needs --kind manager-decision --slug <s> --reason <text>",
-        );
-      }
-      if (!slugInScope(slug)) return refuse();
-      const s = readState(slug, stateDir);
-      appendManagerLog(
-        {
-          ts: now().toISOString(),
-          kind: "manager-decision",
-          repo: s ? repoNameForPath(s.repo) : "unknown",
-          ...(s?.epic ? { epic: s.epic.slug } : {}),
-          slug,
-          reason,
-        },
-        { home },
-      );
-      out(JSON.stringify({ ok: true }));
-      return 0;
-    }
     case "proposal":
       return proposal(sub, p, {
         home,
@@ -166,7 +168,7 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
         slugInScope,
       });
     case "scope": {
-      const d = { home, stateDir, now: now() };
+      const d = { home, repo, stateDir, now: now() };
       if (sub === "show") {
         out(scopeShow(d));
         return 0;
@@ -227,13 +229,52 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
       );
       return r.ok ? 0 : 3;
     }
+    case "mode": {
+      if (sub !== "watch" && sub !== "drive")
+        return bad("mode needs watch|drive");
+      if (sub === "drive" && !ownerSaidSoSinceWake(home)) {
+        return bad(`this window cannot drive yet: ${SAY_SO_NEEDED}`);
+      }
+      const next = updateManagerRecord(home, (r) => ({ ...r, mode: sub }));
+      if (!next) return bad("no manager is running for this repo");
+      out(`mode ${next.mode}`);
+      return 0;
+    }
+    case "standing":
+    case "hold":
+    case "unhold":
+      return runRecordsVerb(verb, p, { home, now: now(), out, err });
+    case "outbox":
+    case "owner-reply":
+    case "note":
+    case "reverse":
+      return runOwnerVerb(verb, p, {
+        home,
+        repo,
+        stateDir,
+        now: now(),
+        slugInScope,
+        out,
+        err,
+      });
+    case "status":
+      out(
+        (
+          await statusText({ home, now: now(), stateDir, cost: deps.cost })
+        ).trimEnd(),
+      );
+      return 0;
     case "ack":
       ackWake(home);
+      updateManagerRecord(home, (r) => ({
+        ...r,
+        lastAckAt: now().toISOString(),
+      }));
       out(JSON.stringify({ ok: true }));
       return 0;
     default:
       return bad(
-        "usage: flow-manager-ctl brief|digest|log|proposal|ruling|scope|ack …",
+        "usage: flow-manager-ctl brief|digest|proposal|ruling|scope|standing|hold|unhold|outbox|owner-reply|note|reverse|status|mode|ack …",
       );
   }
 }
