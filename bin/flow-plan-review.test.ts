@@ -599,6 +599,16 @@ describe("decision-analysis hash helpers (pure)", () => {
     expect(computeDecisionHash(b)).not.toBe(computeDecisionHash(a));
   });
 
+  it("readPriorHash returns the last marker so a stale earlier stamp cannot shadow a fresh one", () => {
+    const stale = "a".repeat(64);
+    const fresh = "b".repeat(64);
+    expect(
+      readPriorHash(
+        `<!-- flow-plan-review-hash: ${stale} -->\n...\n<!-- flow-plan-review-hash: ${fresh} -->`,
+      ),
+    ).toBe(fresh);
+  });
+
   it("readPriorHash is tolerant: null on absent or malformed marker", () => {
     expect(readPriorHash("no marker here")).toBeNull();
     expect(readPriorHash("<!-- flow-plan-review-hash: xyz -->")).toBeNull();

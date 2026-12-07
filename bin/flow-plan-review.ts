@@ -585,9 +585,12 @@ export function computeDecisionHash(rawPlanText: string): string {
  * compare against `computeDecisionHash`'s output.
  */
 export function readPriorHash(planText: string): string | null {
-  const m = planText.match(
-    /<!--\s*flow-plan-review-hash:\s*([0-9a-fA-F]{64})\s*-->/,
-  );
+  const all = [
+    ...planText.matchAll(
+      /<!--\s*flow-plan-review-hash:\s*([0-9a-fA-F]{64})\s*-->/g,
+    ),
+  ];
+  const m = all.at(-1);
   return m ? m[1].toLowerCase() : null;
 }
 
