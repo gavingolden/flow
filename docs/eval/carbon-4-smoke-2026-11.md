@@ -54,3 +54,53 @@ The first review-lens attempt timed out after 1235 s on a DNS error
 This measures time and non-emptiness only, not answer quality, and n=1 per
 step. A full Carbon evaluation (quality, both tiers) is planned as a separate pipeline. Argon
 evidence stays in `argon-4-routing-2026-10.md`.
+
+## Addendum, 2026-12-06: the Argon defaults are withdrawn
+
+**Basis.** This is not a new measurement. `agy models`, run on 2026-12-06,
+lists Gemini 4 Carbon (High) and (Medium) and no Argon variant, so the two
+steps that kept Argon in the table above would fail with "model no longer
+offered". It also no longer lists `GPT-OSS 120B (Medium)`, the research
+fact-check fallback. The owner asked for the defaults to be moved and for
+similar withdrawals to be covered in the same change. The JSON record beside
+this file is left as written.
+
+**New defaults.** Gemini review lens: Gemini 4 Carbon (High). Refused-review
+re-run: Gemini 4 Carbon (Medium). Research fact-check fallback: Claude Sonnet
+5.5 (Medium), which keeps the stand-in refuter a different vendor from the
+Gemini gather pass. `WITHDRAWN_MODELS` in `bin/lib/delegate-models.ts` lists
+the three names, and a test asserts no default is in it.
+
+**Per-step limit rule (the owner's decision).** A step's default limit rises
+above today's value only where a recorded successful call would be cut by it;
+otherwise today's value stays. The limit that rule gives each step, with the
+production telemetry it rests on (`delegate.call` events, successful calls
+only):
+
+| Step (config key)                          | Default   | Basis                                                                            |
+| ------------------------------------------ | --------- | -------------------------------------------------------------------------------- |
+| Review lens (`reviewLens`)                 | 20m       | Carbon High median 501 s, slowest 882 s, n=30; 10m (600 s) would cut the slowest |
+| Refused-review re-run (`lensReroute`)      | 20m       | Carbon Medium review-shaped median 468 s, slowest 1127 s, n=27                   |
+| Intent guess (`intentGuess`)               | 10m       | slowest 173 s, n=61                                                              |
+| Plan reviewers (`planReview`, `...Second`) | 15m / 15m | slowest successes 556 s / 358 s; reviewer 1's four timeouts were stall-shaped    |
+| Survey judges (`blindSurvey`, `...Second`) | 10m / 6m  | slowest 483 s / 73 s                                                             |
+| Delegated Claude lenses (`claudeLenses`)   | 8m        | slowest 288 s, 0 timeouts in 108                                                 |
+| Research (`research.timeout`)              | 20m       | slowest 709 s                                                                    |
+
+**What is not applied.** The committed rule above (3 x the answer time must fit
+the limit) is not applied to the plan reviewers: it would raise reviewer 1 for
+calls that stalled rather than ran long. The 60m bound on `delegate.timeouts.*`
+and `research.timeout` amends the rule's 20m cap for owner-set values only; no
+default is above 20m.
+
+**Reproduce the numbers.** Run this against `~/.flow/telemetry/events.jsonl`
+and read the row for each step's `task` and `model`:
+
+```sh
+jq -rs '[.[] | select(.event=="delegate.call" and .attrs.ran==true and .attrs.duration_ms!=null)]
+  | group_by([.attrs.task, .attrs.model])
+  | map({task: .[0].attrs.task, model: .[0].attrs.model, n: length,
+         medianSec: (map(.attrs.duration_ms) | sort | .[length/2|floor] / 1000 | floor),
+         slowestSec: (map(.attrs.duration_ms) | max / 1000 | floor)})
+  | .[] | [.task, .model, .n, .medianSec, .slowestSec] | @tsv' ~/.flow/telemetry/events.jsonl
+```

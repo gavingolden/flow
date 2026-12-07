@@ -4,12 +4,14 @@ import {
   DEFAULT_DELEGATED_LENSES,
   DELEGATABLE_LENSES,
   DELEGATE_MODEL_DEFAULTS,
-  DELEGATED_LENS_TIMEOUT,
   DELEGATED_SCOUT_TIMEOUT,
+  WITHDRAWN_MODELS,
+  collectDelegateModelWarnings,
   resolveDelegateModel,
   resolveDelegatedLenses,
   type DelegateSurface,
 } from "./delegate-models";
+import { DELEGATE_TIMEOUT_DEFAULTS } from "./delegate-timeouts";
 import type { ReadConfigFile } from "./models-config";
 
 // Inject the config-read seam so the real ~/.flow/config.json is never
@@ -155,7 +157,7 @@ describe("resolveDelegateModel", () => {
     expect(agyScoutSrc).toContain('resolveDelegateModel("scout"');
 
     const researchRunSrc = fs.readFileSync(
-      new URL("../flow-research-run.ts", import.meta.url),
+      new URL("./research-defaults.ts", import.meta.url),
       "utf8",
     );
     expect(researchRunSrc).toContain("DELEGATE_MODEL_DEFAULTS[surface]");
@@ -166,19 +168,19 @@ describe("resolveDelegateModel", () => {
       "utf8",
     );
     expect(planReviewSrc).toContain(
-      'const MODEL = resolveDelegateModel("planReview")',
+      'resolveDelegateModel("planReview", configReader)',
     );
-    expect(planReviewSrc).toContain(
-      'const SECOND_MODEL = resolveDelegateModel("planReviewSecond")',
-    );
+    expect(planReviewSrc).toContain('"planReviewSecond",\n    configReader');
 
     const blindSurveySrc = fs.readFileSync(
       new URL("../flow-blind-survey.ts", import.meta.url),
       "utf8",
     );
-    expect(blindSurveySrc).toContain('resolveDelegateModel("blindSurvey")');
     expect(blindSurveySrc).toContain(
-      'resolveDelegateModel("blindSurveySecond")',
+      'resolveDelegateModel("blindSurvey", deps.readConfig)',
+    );
+    expect(blindSurveySrc).toContain(
+      '"blindSurveySecond",\n    deps.readConfig',
     );
   });
 
@@ -312,10 +314,10 @@ describe("resolveDelegateModel", () => {
         "utf8",
       ),
     ) as { verdicts: Record<string, string> };
-    const preCarbon = {
-      reviewLens: "Gemini 4 Argon (High)",
-      lensReroute: "Gemini 4 Argon (Medium)",
-    } as Record<string, string>;
+    // reviewLens and lensReroute failed the smoke and kept Argon until
+    // `agy models` stopped offering it; the 2026-12-06 addendum moved them to
+    // Carbon on that withdrawal, so the verdict no longer decides them.
+    const withdrawnDefaultSteps: string[] = ["reviewLens", "lensReroute"];
     for (const surface of [
       "intentGuess",
       "researchGather",
@@ -326,14 +328,46 @@ describe("resolveDelegateModel", () => {
     ] as const) {
       const verdict = record.verdicts[surface];
       expect(verdict, `no smoke verdict for ${surface}`).toBeDefined();
-      const actual = DELEGATE_MODEL_DEFAULTS[surface]!;
+      if (withdrawnDefaultSteps.includes(surface)) continue;
       if (verdict.startsWith("pass")) {
-        expect(actual).toBe("Gemini 4 Carbon (Medium)");
-      } else {
-        expect(actual).not.toContain("Carbon");
-        expect(actual).toBe(preCarbon[surface]);
+        expect(DELEGATE_MODEL_DEFAULTS[surface]).toBe(
+          "Gemini 4 Carbon (Medium)",
+        );
       }
     }
+  });
+
+  it("no default names a model agy no longer offers", () => {
+    for (const surface of ALL_SURFACES) {
+      expect(WITHDRAWN_MODELS).not.toContain(DELEGATE_MODEL_DEFAULTS[surface]);
+    }
+    expect(DELEGATE_MODEL_DEFAULTS.reviewLens).toBe("Gemini 4 Carbon (High)");
+    expect(DELEGATE_MODEL_DEFAULTS.lensReroute).toBe(
+      "Gemini 4 Carbon (Medium)",
+    );
+  });
+});
+
+describe("collectDelegateModelWarnings", () => {
+  it("is empty for an absent or clean table", () => {
+    expect(collectDelegateModelWarnings(reader(undefined))).toEqual([]);
+    expect(
+      collectDelegateModelWarnings(
+        reader({ delegate: { models: { planReview: "Gemini 4 Test (Low)" } } }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("names an unknown key and a non-string value without printing", () => {
+    const warnings = collectDelegateModelWarnings(
+      reader({
+        delegate: { models: { planReveiw: "x", blindSurvey: 5 } },
+      }),
+    );
+    expect(warnings).toHaveLength(2);
+    expect(warnings.join("\n")).toContain("delegate.models.planReveiw");
+    expect(warnings.join("\n")).toContain("delegate.models.blindSurvey");
+    expect(stderrSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -383,8 +417,8 @@ describe("claudeLenses surface", () => {
     ).toBe("Claude Opus 5.5 (High)");
   });
 
-  it("keeps the fixed delegated budgets at 8m", () => {
-    expect(DELEGATED_LENS_TIMEOUT).toBe("8m");
+  it("keeps the delegated lens default and the fixed scout budget at 8m", () => {
+    expect(DELEGATE_TIMEOUT_DEFAULTS.claudeLenses).toBe("8m");
     expect(DELEGATED_SCOUT_TIMEOUT).toBe("8m");
   });
 });

@@ -105,7 +105,7 @@ describe("startHelpers launch", () => {
     const s = start(d);
     expect(d.files.get(P.snapshot)).toBe("diff");
     expect(s.diffSnapshot).toBe(P.snapshot);
-    expect(s.helpers["gemini-lens"].giveUpAtSec).toBe(1000 + 1020);
+    expect(s.helpers["gemini-lens"].giveUpAtSec).toBe(1000 + 1620); // 20m lens default + 7m
     expect(s.helpers["gemini-intent-guess"].giveUpAtSec).toBe(1000 + 900);
     expect(s.watchdog).toEqual({ pid: 4242, pidStartEpoch: 77 });
     expect(d.runs).toHaveLength(1);

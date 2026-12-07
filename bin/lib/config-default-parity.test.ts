@@ -144,14 +144,14 @@ describe("config-default-parity: the view's defaults match their real consumer's
 });
 
 // delegateTimeoutRow in config-settings.ts repeats resolveDelegateTimeout's
-// 20m clamp by hand; a drift would make `flow config all` show a limit that
+// 60m clamp by hand; a drift would make `flow config all` show a limit that
 // pipelines do not use.
 describe("config-default-parity: delegate.timeouts overrides", () => {
   const surfaces = Object.keys(
     DELEGATE_TIMEOUT_DEFAULTS,
   ) as DelegateTimeoutSurface[];
 
-  it.each(["15m", "20m", "30m"])(
+  it.each(["15m", "60m", "90m"])(
     "an override of %s resolves to the same value in the view and the resolver",
     (override) => {
       vi.spyOn(console, "error").mockImplementation(() => {});
@@ -163,8 +163,8 @@ describe("config-default-parity: delegate.timeouts overrides", () => {
         expect(row?.value, surface).toBe(
           resolveDelegateTimeout(surface, () => cfg),
         );
-        expect(row?.source.includes("clamped from 30m"), surface).toBe(
-          override === "30m",
+        expect(row?.source.includes("clamped from 90m"), surface).toBe(
+          override === "90m",
         );
       }
       vi.restoreAllMocks();

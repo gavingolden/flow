@@ -456,6 +456,32 @@ describe("routing without an agy call", () => {
     expect(fanoutCalls[0][0].model).toBe(OVERRIDE);
   });
 
+  it("--force-route safeguards-retry runs its one Gemini call at delegate.timeouts.lensReroute", async () => {
+    await run(
+      argv("security", ["--force-route", "safeguards-retry"]),
+      deps({
+        readConfig: () => ({
+          review: { gemini: true },
+          delegate: { timeouts: { lensReroute: "30m" } },
+        }),
+      }),
+    );
+    expect(fanoutCalls[0]![0]!.timeout).toBe("30m");
+  });
+
+  it("--force-route safeguards-retry caps its limit like the wave", async () => {
+    await run(
+      argv("security", ["--force-route", "safeguards-retry"]),
+      deps({
+        readConfig: () => ({
+          review: { gemini: true },
+          delegate: { timeouts: { lensReroute: "60m" } },
+        }),
+      }),
+    );
+    expect(fanoutCalls[0]![0]!.timeout).toBe("3430s");
+  });
+
   it("forced route without review.gemini returns the lens as a fallback and makes no agy call", async () => {
     await run(
       argv("security", ["--force-route", "safeguards-retry"]),
@@ -960,7 +986,7 @@ describe("Gemini re-run of a refused lens", () => {
       .find((c) => c.task.startsWith("agy-reroute-"))!;
     expect(rerun.task).toBe("agy-reroute-bug-detection");
     expect(rerun.model).toBe(GEMINI);
-    expect(rerun.timeout).toBe("480s");
+    expect(rerun.timeout).toBe("1200s");
     expect(rerun.addDirs).toEqual([worktree]);
     expect(rerun.outputFormat).toBe("json");
   });
@@ -1070,7 +1096,7 @@ describe("Gemini re-run of a refused lens", () => {
         runFanout: fanoutWith(refusePrimaryOnly),
         now: () => {
           const v = t;
-          t = 600_000;
+          t = 1_700_000;
           return v;
         },
       }),
@@ -1083,6 +1109,21 @@ describe("Gemini re-run of a refused lens", () => {
         rerouteOutcome: "skipped-no-time",
       }),
     ]);
+  });
+
+  it("caps the re-run at a configured delegate.timeouts.lensReroute", async () => {
+    await run(
+      argv("bug-detection"),
+      deps({
+        runFanout: fanoutWith(refusePrimaryOnly),
+        now: () => 1000,
+        readConfig: cfg({ timeouts: { lensReroute: "5m" } }),
+      }),
+    );
+    const rerun = fanoutCalls
+      .map((c) => c[0]!)
+      .find((c) => c.task.startsWith("agy-reroute-"))!;
+    expect(rerun.timeout).toBe("300s");
   });
 
   it("never arms the cooldown on a Gemini re-run quota failure", async () => {
@@ -1257,6 +1298,43 @@ describe("prompt inputs", () => {
     expect(new Set(manifests).size).toBe(2);
     const paths = fanoutOpts.flatMap((o) => [o.manifestPath, o.outPath]);
     expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  it("passes a configured delegate.timeouts.claudeLenses to each lens call and reports the plan", async () => {
+    await run(
+      argv("bug-detection"),
+      deps({ readConfig: cfg({ timeouts: { claudeLenses: "30m" } }) }),
+    );
+    expect(fanoutCalls[0]![0]!.timeout).toBe("30m");
+    const e = envelope();
+    expect(e.budgetSec).toBe(1800 + 1200 + 100);
+    expect(e.limitsSec).toEqual({ lens: 1800, reroute: 1200 });
+  });
+
+  it("reports the default budget of 8m + 20m + two slacks in the envelope", async () => {
+    await run(argv("bug-detection"), deps());
+    const e = envelope();
+    expect(e.budgetSec).toBe(1780);
+    expect(e.limitsSec).toEqual({ lens: 480, reroute: 1200 });
+  });
+
+  it("warns and cuts the lens limit when both limits exceed the wave cap", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await run(
+      argv("bug-detection"),
+      deps({
+        readConfig: cfg({
+          timeouts: { claudeLenses: "60m", lensReroute: "60m" },
+        }),
+      }),
+    );
+    const warned = err.mock.calls.filter((c) =>
+      String(c[0]).includes("wave budget"),
+    );
+    err.mockRestore();
+    expect(warned).toHaveLength(1);
+    expect(fanoutCalls[0]![0]!.timeout).toBe("3430s");
+    expect(envelope().budgetSec).toBe(3480);
   });
 
   it("removes its scratch files, including the re-run rung's", async () => {

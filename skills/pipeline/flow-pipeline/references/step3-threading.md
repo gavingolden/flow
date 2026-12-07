@@ -193,11 +193,13 @@ stdout stays empty on every skip path. Shell variables do not survive
 between Bash calls, so persist the pid and start time under `.flow-tmp/`.
 
 Launch (one Bash call). The `rm -f` is load-bearing: a stale status file
-from an earlier pass would satisfy the waiter instantly.
+from an earlier pass would satisfy the waiter instantly, and a stale limits
+file would hand the waiter the previous run's give-up.
 
 ```bash
 STATUS="$WORKTREE/.flow-tmp/research-status.json"
 rm -f "$STATUS" "$WORKTREE/.flow-tmp/research-findings.md"
+rm -f "$STATUS.limits.json"
 date +%s > "$WORKTREE/.flow-tmp/research-run.start"
 PID=$(flow-spawn --detach --stdout "$WORKTREE/.flow-tmp/research-run.log" \
   --stderr "$WORKTREE/.flow-tmp/research-run.err" -- \
@@ -221,8 +223,11 @@ The waiter prints one `{"outcome": …}` line. On `complete`, branch on the
 status file exactly as below (`ran` / `reason`). On
 `process-exited-without-result` the runner died without a status: note the
 skip and proceed to planning appending nothing. On `timeout`, re-run the wait
-until the **give-up time** — the resolved research limit (`research.timeout`,
-default `20m`) + 5 minutes (25 minutes by default) since the start time. Past it, kill the runner's
+until the **give-up time**: the runner's own `giveUpSec` (the validated research
+limit + 5 minutes), read after the first wait chunk returns with
+`jq -r '.giveUpSec // 1500' "$WORKTREE/.flow-tmp/research-status.json.limits.json"`
+(an absent file reads as 25 minutes, the default limit's give-up), measured
+since the start time. Past it, kill the runner's
 process group (`kill -- -"$(cat "$WORKTREE/.flow-tmp/research-run.pid")"`;
 `$PID` is unset in a later Bash call), print the skip line
 `research skipped — research-timeout`, and proceed to planning appending
@@ -535,8 +540,8 @@ reviewer's `skipReason` exactly as a standard-tier skip would (no
 reason a Claude Code fallback replaced, `fallbackSkipReason` says why a
 `ran:false` reviewer 2 got no fallback, and `costUsd` is the fallback's spend.
 The fallback runs only on an eligible agy failure of reviewer 2, when
-reviewer 1 engaged, at least 300 s of reviewer 2's 900 s slot remain, and at least 360 s of the
-33-minute give-up (a 60 s safety margin), and `review.planReviewClaudeFallback` is not
+reviewer 1 engaged, at least 300 s of reviewer 2's configured limit remain, and at least 360 s of
+the give-up (both reviewer limits + 5 minutes; a 60 s safety margin), and `review.planReviewClaudeFallback` is not
 `false`.
 
 ## Blind product critic (brief-gated, once per pipeline)
@@ -592,8 +597,12 @@ critic for this pass rather than falling back to in-line execution.
 when `agents/core/flow-product-critic.md` is installed; else
 `general-purpose` plus a `NOTICE — agent-fallback: flow-product-critic →
 general-purpose (definition not installed; run \`flow install\`).`line —
-same fallback shape as every other named-agent spawn in this file. Pass`model:`from`MODEL_PLANNING` (the same per-phase planning model resolved
-above) when non-empty.
+same fallback shape as every other named-agent spawn in this file. Resolve the
+critic's own model and effort in the same Bash call that gathers the inputs:
+`CRITIC_MODEL=$(flow-review-model product-critic --slug "$FLOW_SLUG" 2>/dev/null || true)`(its chain is`config.models.productCritic`, then the per-phase planning model,
+then inherit) and `CRITIC_EFFORT=$(flow-spawn-effort product-critic 2>/dev/null || true)`.
+Pass `model:`and`effort:`when the matching value is non-empty; a helper that
+predates the`product-critic` role prints nothing and the spawn inherits.
 
 **Spawn prompt template.** The agent's tools are Read and Write ONLY — it
 never reads repository code, matching its "blind" name. Inputs:

@@ -51,23 +51,25 @@ export const DELEGATE_MODEL_DEFAULTS: Record<DelegateSurface, string | null> = {
   // Evidence: docs/eval/carbon-4-smoke-2026-11.md (a smoke of time and
   // non-emptiness, n=1 per step) decides Carbon vs Argon per step; prior
   // quality evidence is docs/eval/argon-4-routing-2026-10.md. Carbon Medium
-  // where the smoke gate passed; a step that failed keeps its pre-Carbon
-  // default; full Carbon evaluation pending a separate eval.
+  // where the smoke gate passed. The two steps that failed it kept Argon until
+  // `agy models` stopped offering Argon (2026-12-06), so they moved to Carbon
+  // on the vendor's withdrawal and the owner's request, not a new measurement
+  // (see the 2026-12-06 addendum in the smoke record).
   intentGuess: "Gemini 4 Carbon (Medium)",
   researchGather: "Gemini 4 Carbon (Medium)",
   blindSurvey: "Gemini 4 Carbon (Medium)",
   planReview: "Gemini 4 Carbon (Medium)",
-  reviewLens: "Gemini 4 Argon (High)",
+  reviewLens: "Gemini 4 Carbon (High)",
   // The Gemini re-run of a Claude review lens the content filter refused.
-  lensReroute: "Gemini 4 Argon (Medium)",
+  lensReroute: "Gemini 4 Carbon (Medium)",
   // Structural holds: the adversarial / second voter must be a different
   // vendor from its Gemini counterpart, whatever any bench says.
   researchRefute: "Claude Opus 5.5 (Medium)",
   planReviewSecond: "Claude Opus 5.5 (High)",
   blindSurveySecond: "Claude Opus 5.5 (High)",
   // Second refute voter, and the stand-in refuter when researchRefute
-  // collides with researchGather.
-  researchRefuteFallback: "GPT-OSS 120B (Medium)",
+  // collides with researchGather; a different vendor from the Gemini gather.
+  researchRefuteFallback: "Claude Sonnet 5.5 (Medium)",
   // null means "use the Claude Task subagent" rather than delegating
   // scouting to an agy variant; setting it runs flow-agy-scout first.
   scout: null,
@@ -89,10 +91,18 @@ export const DELEGATABLE_LENSES: readonly DelegatableLens[] =
 // `delegate.lenses`.
 export const DEFAULT_DELEGATED_LENSES: readonly DelegatableLens[] = [];
 
-// Fixed per-run agy budgets for the delegated Claude lenses and scout (not
-// configurable; see delegate-timeouts.ts for the configurable surfaces and
-// their 20m sanity bound).
-export const DELEGATED_LENS_TIMEOUT = "8m";
+// Models `agy models` stopped offering (checked 2026-12-06). No default above
+// may name one; delegate-models.test.ts asserts it.
+export const WITHDRAWN_MODELS: readonly string[] = [
+  "Gemini 4 Argon (High)",
+  "Gemini 4 Argon (Medium)",
+  "GPT-OSS 120B (Medium)",
+];
+
+// The delegated scout's agy budget stays fixed, not configurable: the scout
+// runs inside one foreground 10-minute Bash tool call, so a limit above about
+// 9m would be killed by the tool, not by agy. The configurable limits (the
+// delegated lenses included) are in delegate-timeouts.ts.
 export const DELEGATED_SCOUT_TIMEOUT = "8m";
 
 // Fires at most once per surface per process. Without this, a maintainer
@@ -160,6 +170,41 @@ export function resolveDelegateModel(
   }
 
   return value;
+}
+
+/**
+ * Every warning the runtime would print for the `delegate.models` table,
+ * returned instead of printed: an unknown key (a typo that would otherwise be
+ * silently ignored) or a value that is not a model string. The allowlist is
+ * the keys of `DELEGATE_MODEL_DEFAULTS`.
+ */
+export function collectDelegateModelWarnings(
+  readConfigFile: ReadConfigFile = defaultReadConfigFile,
+): string[] {
+  const raw = readConfigFile();
+  const delegate =
+    typeof raw === "object" && raw !== null
+      ? (raw as Record<string, unknown>).delegate
+      : undefined;
+  const models =
+    typeof delegate === "object" && delegate !== null
+      ? (delegate as Record<string, unknown>).models
+      : undefined;
+  if (typeof models !== "object" || models === null) return [];
+  const known = Object.keys(DELEGATE_MODEL_DEFAULTS);
+  const warnings: string[] = [];
+  for (const [key, value] of Object.entries(models)) {
+    if (!known.includes(key)) {
+      warnings.push(
+        `delegate.models.${key}: unknown key; known keys are ${known.join(", ")}.`,
+      );
+    } else if (typeof value !== "string" || value.trim() === "") {
+      warnings.push(
+        `delegate.models.${key}: '${String(value)}' is not a valid model string; ignoring and using the default.`,
+      );
+    }
+  }
+  return warnings;
 }
 
 let warnedLensesType = false;

@@ -30,7 +30,7 @@ Let `AGY_LENSES` be the lenses the plan routed to `agy`, comma-joined, and
 
 1. **Start the agy wave and the never-moved lenses together.** In ONE
    message: a Bash call with `run_in_background: true` and an explicit
-   `timeout: 600000` running
+   `timeout: 3600000` running
 
    ```bash
    flow-agy-lenses --worktree "$WORKTREE" --skill-dir "$SKILL_DIR" \
@@ -46,7 +46,7 @@ Let `AGY_LENSES` be the lenses the plan routed to `agy`, comma-joined, and
 
 2. **Collect the fallback.** When the background Bash call's completion
    notification arrives, read its stdout: one JSON envelope
-   `{model, routes, delegated, fallback, cooldownArmed}`. Every lens in
+   `{model, routes, delegated, fallback, cooldownArmed, budgetSec, limitsSec}`. Every lens in
    `AGY_LENSES` is in exactly one of `delegated` or `fallback` — a lens the
    helper's second plan re-routed to Claude (a cooldown armed by a concurrent
    review in between) is a `fallback` lens with its route reason.
@@ -56,12 +56,15 @@ Let `AGY_LENSES` be the lenses the plan routed to `agy`, comma-joined, and
      the same spawn mechanics as Step 3. Each carries a `reason`
      (and `skipClass`). They start only after the WHOLE agy wave returns, so
      a lens whose own agy attempt failed at once still waits for its slowest
-     sibling (about 2-3 minutes when a sibling succeeds, up to about 8.5
-     minutes when one hangs to the per-lens timeout, or up to about 9.5 minutes
-     when a refused lens spends its Gemini re-run; see "Refused lenses get one Gemini re-run").
-   - No parseable envelope (helper killed or crashed): treat every lens in
-     `AGY_LENSES` as a fallback lens, reason "the Google-plan run produced no
-     result".
+     sibling (about 2-3 minutes when a sibling succeeds; when one hangs, up to
+     its `delegate.timeouts.claudeLenses` limit plus about 35 seconds; longer
+     when a refused lens spends its Gemini re-run, see "Refused lenses get one
+     Gemini re-run"). The helper reports its budget as `budgetSec`.
+   - No parseable envelope (helper killed or crashed): Task-spawn only the
+     `AGY_LENSES` lenses that have no schema-valid
+     `$WORKTREE/.flow-tmp/agent-output-<lens>.json` written after the wave
+     started, with the reason "the Google-plan run produced no result". A lens
+     that finished before the helper died keeps its artifact.
 
 3. **Widen re-fan.** A consolidator widen re-spawns the ungated lenses; route
    that wave through the helper again: one Bash call running the Step 3 plan
@@ -82,12 +85,14 @@ when the primary model is a Claude variant, so a Gemini primary is never
 re-run on Gemini. There is exactly one attempt per lens.
 
 - **Timing.** The re-run starts the moment that lens is refused; it does not
-  wait for its siblings. The helper has a 9.5-minute budget counted from its
-  own start. The re-run timeout is `min(8 min, remaining - 50 s)` and the
-  re-run is skipped when less than 3 minutes are left. Worst case, a lens refused
-  early adds about 8.5 minutes (the full 8-minute re-run timeout plus kill
-  grace); the helper as a whole never exceeds 9.5 minutes. Typically the
-  re-run adds about 4 minutes in place of a Claude run of that lens.
+  wait for its siblings. The helper has a budget counted from its own start:
+  the two limits (`delegate.timeouts.claudeLenses` and
+  `delegate.timeouts.lensReroute`) plus 50 seconds of slack for each, at most
+  58 minutes. The re-run timeout is `min(lensReroute, budget left - 50 s)` and
+  the re-run is skipped when less than 3 minutes are left. The helper as a
+  whole never exceeds its budget, so it ends inside its 60-minute background
+  call. Typically the re-run adds about 4 minutes in place of a Claude run of
+  that lens.
 - **Cooldown.** A re-run failure never arms the cooldown, and a lens only the
   re-run recovered is not a primary success, so a quota-exhausted sibling
   still arms it.

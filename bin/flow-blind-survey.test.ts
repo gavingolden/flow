@@ -3,19 +3,20 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  JUDGE_A_TIMEOUT,
-  JUDGE_B_TIMEOUT,
   parseArgs,
   run,
   type Deps,
   type FanoutAggregate,
 } from "./flow-blind-survey";
 import { DELEGATE_MODEL_DEFAULTS } from "./lib/delegate-models";
-import { godurToSec } from "./lib/delegate-timeouts";
+import { defaultReadConfigFile } from "./lib/models-config";
+import { DELEGATE_TIMEOUT_DEFAULTS, godurToSec } from "./lib/delegate-timeouts";
 
 describe("judge limits", () => {
   it("keeps judge A at or above the 10-minute floor", () => {
-    expect(godurToSec(JUDGE_A_TIMEOUT)).toBeGreaterThanOrEqual(600);
+    expect(
+      godurToSec(DELEGATE_TIMEOUT_DEFAULTS.blindSurvey),
+    ).toBeGreaterThanOrEqual(600);
   });
 });
 
@@ -88,6 +89,11 @@ function makeDeps(overrides: Partial<Deps> = {}): Deps & {
         anyRan: entries.length > 0,
         allSkipped: entries.length === 0,
       } as FanoutAggregate;
+    },
+    readConfig: defaultReadConfigFile,
+    rename: (from, to) => {
+      files.set(to, files.get(from)!);
+      files.delete(from);
     },
     readFile: (p) => {
       if (!files.has(p)) throw new Error(`ENOENT: ${p}`);
@@ -218,13 +224,13 @@ describe("run — happy path", () => {
     expect(manifest[0]).toMatchObject({
       task: "blind-survey-judge-a",
       model: MODEL_A,
-      timeout: JUDGE_A_TIMEOUT,
+      timeout: DELEGATE_TIMEOUT_DEFAULTS.blindSurvey,
       addDirs: [WORKTREE],
     });
     expect(manifest[1]).toMatchObject({
       task: "blind-survey-judge-b",
       model: MODEL_B,
-      timeout: JUDGE_B_TIMEOUT,
+      timeout: DELEGATE_TIMEOUT_DEFAULTS.blindSurveySecond,
       addDirs: [WORKTREE],
     });
     expect(manifest[0].promptFile).toEqual(expect.any(String));
@@ -234,6 +240,34 @@ describe("run — happy path", () => {
     const written = deps.calls.writes.map((w) => w.path);
     expect(written).toEqual(
       expect.arrayContaining([manifest[0].promptFile, manifest[1].promptFile]),
+    );
+  });
+
+  it("passes configured judge limits to the manifest and writes the give-up to the limits file", () => {
+    const deps = makeDeps({
+      readConfig: () => ({
+        delegate: { timeouts: { blindSurvey: "30m", blindSurveySecond: "9m" } },
+      }),
+    });
+    expect(run(BASE_ARGV, deps)).toBe(0);
+    const manifest = JSON.parse(
+      deps.calls.writes.find(
+        (w) => w.path === deps.calls.fanout[0]!.manifestPath,
+      )!.contents,
+    );
+    expect(manifest[0].timeout).toBe("30m");
+    expect(manifest[1].timeout).toBe("9m");
+    expect(JSON.parse(deps.files.get(`${OUT}.limits.json`)!)).toEqual({
+      limitsSec: { judgeA: 1800, judgeB: 540 },
+      giveUpSec: 1800 + 540 + 300,
+    });
+  });
+
+  it("writes the default give-up (A + B + 5 minutes) before the judges start", () => {
+    const deps = makeDeps();
+    expect(run(BASE_ARGV, deps)).toBe(0);
+    expect(JSON.parse(deps.files.get(`${OUT}.limits.json`)!).giveUpSec).toBe(
+      600 + 360 + 300,
     );
   });
 

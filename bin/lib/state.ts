@@ -60,8 +60,8 @@ export const INHERITANCE_CAP_ALIAS: ModelAlias = "opus";
  * The six per-phase model override fields on `PipelineState`, paired with the
  * `flow feature create --model-<phase>` flag that sets each. Single source of
  * truth for the parse loop (`feature.ts`), the state validator
- * (`isPipelineState`), and the tests. The gatekeeper is deliberately absent —
- * it stays pinned to `model: "haiku"` and gets no flag. `scout`/`coder` are
+ * (`isPipelineState`), and the tests. The gatekeeper is absent because it
+ * no longer spawns a model (a helper decides the skip rules). `scout`/`coder` are
  * config-only fine-grain (no flags), so they are not here either.
  */
 export const PHASE_MODEL_FLAGS = [
@@ -152,7 +152,7 @@ export type PipelineState = {
    * (with the verify `sonnet`-default and scout/coder config-only-fine-grain
    * exceptions documented at their spawn sites). All optional-additive: absent
    * ≡ inherit (no migration; AGENTS.md forbids back-compat shims). The gatekeeper
-   * has no field — it stays pinned to `model: "haiku"` by design.
+   * has no field: it no longer spawns a model.
    */
   modelPlanning?: ModelAlias;
   modelImplement?: ModelAlias;
@@ -430,6 +430,9 @@ export type PlanReviewRecord = {
   stderrPath: string;
   lastObservedAt: string | null;
   checks: number;
+  // The reviewer limits (seconds) `--start` resolved, so `--check`'s give-up
+  // cannot drift if the config changes mid-run. Absent on older records.
+  limitsSec?: { r1: number; r2: number };
 };
 
 /**
@@ -956,6 +959,12 @@ export function isPlanReviewRecord(x: unknown): x is PlanReviewRecord {
   if (o.lastObservedAt !== null && typeof o.lastObservedAt !== "string")
     return false;
   if (typeof o.checks !== "number") return false;
+  if (o.limitsSec !== undefined) {
+    const l = o.limitsSec;
+    if (typeof l !== "object" || l === null || Array.isArray(l)) return false;
+    const lim = l as Record<string, unknown>;
+    if (typeof lim.r1 !== "number" || typeof lim.r2 !== "number") return false;
+  }
   return true;
 }
 

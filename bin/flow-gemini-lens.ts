@@ -19,8 +19,8 @@
  *     and delegate ONE bounded agy call via `flow-delegate` (model
  *     `delegate.models.reviewLens`, `--timeout` from
  *     `resolveDelegateTimeout("reviewLens", configReader)` —
- *     `delegate.timeouts.reviewLens` from that same `--config`, default 10m,
- *     20m sanity bound).
+ *     `delegate.timeouts.reviewLens` from that same `--config`; the default and
+ *     the 1m-60m bounds are in `flow config models`).
  *  3. Branch on the flow-delegate envelope's `ran` field (NEVER the exit
  *     code): `ran:false` → propagate the skipReason, promoting it to
  *     `gemini-tools-denied` when a denial is the plausible cause

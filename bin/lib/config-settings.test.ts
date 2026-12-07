@@ -163,7 +163,7 @@ describe("buildSettingsRows", () => {
     errSpy.mockRestore();
   });
 
-  it("renders 14 individual delegate rows (12 models + 2 timeouts)", () => {
+  it("renders 20 individual delegate rows (12 models + 8 timeouts)", () => {
     const rows = buildSettingsRows(reader(undefined));
     const modelRows = rows.filter((r) =>
       r.setting.startsWith("delegate.models."),
@@ -172,7 +172,7 @@ describe("buildSettingsRows", () => {
       r.setting.startsWith("delegate.timeouts."),
     );
     expect(modelRows.length).toBe(12);
-    expect(timeoutRows.length).toBe(2);
+    expect(timeoutRows.length).toBe(8);
   });
 
   it("renders a Claude lensReroute override as built-in with the default value", () => {

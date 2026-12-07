@@ -139,6 +139,13 @@ import { resolveProductBrief } from "./flow-product-brief";
 import { classifyEngagement } from "./lib/plan-review-engagement";
 import { resolveDelegateModel } from "./lib/delegate-models";
 import { godurToSec } from "./lib/delegate-timeouts";
+import {
+  maxElapsedSec,
+  resolveReviewerLimits,
+  resolveReviewerTimeouts,
+  type ReviewerLimitsSec,
+} from "./lib/delegate-step-limits";
+import { readerFromConfigText } from "./lib/models-config";
 import { readState, writeState, type PlanReviewRecord } from "./lib/state";
 import { flowStateDir } from "./lib/paths";
 import { isLive, pidStartEpoch } from "./lib/liveness";
@@ -167,31 +174,20 @@ export { extractGoalLine };
 
 const DEFAULT_TASK = "plan-review";
 
-// Bounds each agy call explicitly rather than relying on flow-delegate's own
-// default. `--start` (see the async spine below) detaches the worker that
-// makes these calls, so NEITHER cap is bounded above by any Bash-tool
-// ceiling — each is bounded ONLY BELOW, by what an agentic six-lens run
-// actually needs.
+// Each agy call is bounded explicitly rather than by flow-delegate's own
+// default: reviewer 1 by `delegate.timeouts.planReview` and reviewer 2 by
+// `delegate.timeouts.planReviewSecond` (per-step defaults in
+// bin/lib/delegate-timeouts.ts, sized in docs/eval/carbon-4-smoke-2026-11.md).
+// `--start` detaches the worker that makes these calls, so neither limit is
+// bounded above by any Bash-tool ceiling.
 //
-// REVIEWER_2_TIMEOUT is `15m`: ~3x the measured engaged Opus run (~4m30-4m50)
-// and ~2.5x the observed unbounded-verification burn, so a bounded reviewer
-// has real writing headroom well past the point that killed the unbounded one.
-// REVIEWER_1_TIMEOUT is `15m`: reviewer 1 defaults to Carbon Medium, whose one
-// smoke answer took 284.8 s (docs/eval/carbon-4-smoke-2026-11.md); 3 x 284.8 s
-// = 854 s needs a 900 s limit under the probe's 3x sizing rule
-// (docs/eval/argon-latency-probe/README.md). The old 3-minute limit cut a
-// reviewer that had already written 24 KB of findings.
-//
-// The deep tier still runs its two reviewers SERIALLY (see the fanout
-// call's `concurrency: 1` and the comment there), so reviewer 1 + reviewer 2
-// is the wall-clock SUM a live deep run can take. The give-up cap `--check`
-// must accommodate before declaring a still-alive worker `review-timed-out` is
-// DERIVED via `maxElapsedSec()` below (reviewer 1 + reviewer 2 + 300 s slack —
-// 20m standard / 35m deep at a 15m reviewer 1), never restated as a number
-// here, so it can never drift from the constants it guards. The standard tier
-// runs only reviewer 1 (MODEL, i.e. Gemini), so it uses REVIEWER_1_TIMEOUT.
-export const REVIEWER_1_TIMEOUT = "15m";
-export const REVIEWER_2_TIMEOUT = "15m";
+// The deep tier runs its two reviewers SERIALLY (see the fanout call's
+// `concurrency: 1` and the comment there), so reviewer 1 + reviewer 2 is the
+// wall-clock SUM a live deep run can take. The give-up `--check` allows
+// before declaring a still-alive worker `review-timed-out` is DERIVED by
+// `maxElapsedSec()` (reviewer 1 + reviewer 2 + 300 s slack), from the limits
+// `--start` recorded, so it can never drift from the limits it guards.
+export { maxElapsedSec, resolveReviewerLimits, type ReviewerLimitsSec };
 
 // godurToSec now lives in ./lib/delegate-timeouts.ts (the single owner of
 // Go-duration parsing, per Task 2) and is re-exported here so existing
@@ -200,26 +196,6 @@ export const REVIEWER_2_TIMEOUT = "15m";
 // m/s-only regex (adds ns/us/µs/ms/h) — a deliberate widening, not a
 // behaviour change for the m/s inputs this module's own call sites feed it.
 export { godurToSec };
-
-// Slack added on top of the two reviewer caps to derive `--check`'s give-up
-// cap — covers bun startup, two agy spawns, and the fanout's own overhead,
-// none of which count against either reviewer's own timeout.
-const WORKER_SLACK_SEC = 300;
-
-/**
- * The derived wall-clock cap `--check` gives a detached worker before
- * declaring it `review-timed-out` and killing it. NEVER a hardcoded number
- * — always re-derived from the live REVIEWER_*_TIMEOUT constants so it can
- * never silently drift from the caps it is meant to guard (2100s / 35m
- * deep, 1200s / 20m standard, at today's `15m`/`15m` split).
- */
-export function maxElapsedSec(depth: "standard" | "deep"): number {
-  return (
-    godurToSec(REVIEWER_1_TIMEOUT) +
-    (depth === "deep" ? godurToSec(REVIEWER_2_TIMEOUT) : 0) +
-    WORKER_SLACK_SEC
-  );
-}
 
 // The DEEP-tier combined --out preamble: names the convergence rule the
 // supervisor applies when reading a two-reviewer file (kept in sync with
@@ -852,6 +828,7 @@ function applyReviewer2Fallback(
     fanoutSec: number;
     runStartedMs: number;
     rawConfig: string;
+    limits: ReviewerLimitsSec;
     out: string;
     worktree: string;
     task: string;
@@ -864,9 +841,10 @@ function applyReviewer2Fallback(
     reviewer1Engaged: c.r1.ran === true,
     agyEntry: c.rawR2,
     agyElapsedSecFallback: c.fanoutSec - (c.rawR1?.durationMs ?? 0) / 1000,
-    slotSec: godurToSec(REVIEWER_2_TIMEOUT),
+    slotSec: c.limits.r2,
     capRemainingSec:
-      maxElapsedSec("deep") - (deps.now().getTime() - c.runStartedMs) / 1000,
+      maxElapsedSec("deep", c.limits) -
+      (deps.now().getTime() - c.runStartedMs) / 1000,
   });
   if (!decision.run) {
     return c.r2.ran ? c.r2 : { ...c.r2, fallbackSkipReason: decision.reason };
@@ -973,7 +951,12 @@ function applyReviewer2Fallback(
 
 type CheapGateResult =
   | { skip: true; skipReason: string }
-  | { skip: false; plan: string; depth: "standard" | "deep" };
+  | {
+      skip: false;
+      plan: string;
+      depth: "standard" | "deep";
+      rawConfig: string;
+    };
 
 // Mirrors run()'s own default-mode cheap-gate sequence (config gate →
 // plan-unreadable → no-decision-analysis → decision-analysis-unchanged →
@@ -1015,7 +998,7 @@ function evaluateStartGates(deps: Deps, args: Args): CheapGateResult {
   }
 
   const depth = args.depth === "auto" ? computeDepth(plan) : args.depth;
-  return { skip: false, plan, depth };
+  return { skip: false, plan, depth, rawConfig };
 }
 
 /**
@@ -1033,6 +1016,7 @@ function runStart(deps: Deps, args: Args): number {
     return emit(deps, { ran: false, skipReason: gate.skipReason });
   }
   const { depth } = gate;
+  const limitsSec = resolveReviewerLimits(readerFromConfigText(gate.rawConfig));
 
   const slug = resolveSlugFromEnv(deps.env);
   const decisionHash = computeDecisionHash(gate.plan);
@@ -1121,6 +1105,7 @@ function runStart(deps: Deps, args: Args): number {
       stderrPath: workerStderrPath,
       lastObservedAt: null,
       checks: 0,
+      limitsSec,
     };
     deps.writeStateRecord(slug, record);
   }
@@ -1132,6 +1117,18 @@ function runStart(deps: Deps, args: Args): number {
     depth,
     resultPath: runRecordPath,
   });
+}
+
+// A record written before `limitsSec` existed: resolve the limits from the
+// config as it is now.
+function resolveLimitsNow(deps: Deps, configPath: string): ReviewerLimitsSec {
+  let raw = "";
+  try {
+    raw = deps.readConfig(configPath);
+  } catch {
+    raw = "";
+  }
+  return resolveReviewerLimits(readerFromConfigText(raw));
 }
 
 /**
@@ -1182,6 +1179,7 @@ function runCheck(deps: Deps, args: Args): number {
   }
 
   const alive = deps.isAlive(record.pid, record.startEpoch);
+  const limits = record.limitsSec ?? resolveLimitsNow(deps, args.config);
   const elapsedSec = stateless
     ? 0
     : Math.max(
@@ -1198,7 +1196,7 @@ function runCheck(deps: Deps, args: Args): number {
     // worker is never reclaimed. Guarded on !stateless because stateless mode
     // has no durable anchor (elapsedSec is pinned at 0), so the cap must never
     // fire there — waiting longer is always safer than fabricating a timeout.
-    if (!stateless && elapsedSec > maxElapsedSec(record.depth)) {
+    if (!stateless && elapsedSec > maxElapsedSec(record.depth, limits)) {
       deps.killWorker(record.pid);
       const hungTail = deps.readWorkerStderrTail(record.stderrPath);
       return emit(deps, {
@@ -1235,7 +1233,7 @@ function runCheck(deps: Deps, args: Args): number {
     });
   }
 
-  if (elapsedSec > maxElapsedSec(record.depth)) {
+  if (elapsedSec > maxElapsedSec(record.depth, limits)) {
     deps.killWorker(record.pid);
     const tail = deps.readWorkerStderrTail(record.stderrPath);
     return emit(deps, {
@@ -1340,8 +1338,17 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
   // maintainer with `delegate.models.planReview*` set. Non-null: only the
   // "scout" and "claudeLenses" surfaces default to null; planReview /
   // planReviewSecond's defaults and every well-typed override are strings.
-  const MODEL = resolveDelegateModel("planReview") as string;
-  const SECOND_MODEL = resolveDelegateModel("planReviewSecond") as string;
+  const configReader = readerFromConfigText(rawConfig);
+  const MODEL = resolveDelegateModel("planReview", configReader) as string;
+  const SECOND_MODEL = resolveDelegateModel(
+    "planReviewSecond",
+    configReader,
+  ) as string;
+  const timeouts = resolveReviewerTimeouts(configReader);
+  const limits: ReviewerLimitsSec = {
+    r1: godurToSec(timeouts.r1),
+    r2: godurToSec(timeouts.r2),
+  };
 
   // Scratch: the raw agy artifact (standard tier) and the deep-tier
   // manifest + fanout aggregate are all scratch siblings of --out; --out is
@@ -1459,7 +1466,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
       "--task",
       parsed.task,
       "--timeout",
-      REVIEWER_1_TIMEOUT,
+      timeouts.r1,
     ]);
 
     // Branch on the `ran` field (NEVER the exit code): flow-delegate exits 0
@@ -1566,7 +1573,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
       promptFile: promptPath,
       addDirs,
       out: deepArtifactR1,
-      timeout: REVIEWER_1_TIMEOUT,
+      timeout: timeouts.r1,
     },
     {
       task: `${parsed.task}-r2`,
@@ -1574,7 +1581,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
       promptFile: promptPathR2,
       addDirs,
       out: deepArtifactR2,
-      timeout: REVIEWER_2_TIMEOUT,
+      timeout: timeouts.r2,
     },
   ];
 
@@ -1604,18 +1611,8 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
   const entries = aggregate.entries ?? [];
   const rawR1 = entries.find((e) => e.task === manifest[0]!.task);
   const rawR2 = entries.find((e) => e.task === manifest[1]!.task);
-  const r1 = resolveReviewer(
-    deps,
-    rawR1,
-    MODEL,
-    godurToSec(REVIEWER_1_TIMEOUT),
-  );
-  const r2Agy = resolveReviewer(
-    deps,
-    rawR2,
-    SECOND_MODEL,
-    godurToSec(REVIEWER_2_TIMEOUT),
-  );
+  const r1 = resolveReviewer(deps, rawR1, MODEL, limits.r1);
+  const r2Agy = resolveReviewer(deps, rawR2, SECOND_MODEL, limits.r2);
   const r2 = applyReviewer2Fallback(deps, {
     r1,
     r2: r2Agy,
@@ -1624,6 +1621,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
     fanoutSec: (fanoutEndMs - fanoutStartMs) / 1000,
     runStartedMs,
     rawConfig,
+    limits,
     out: parsed.out,
     worktree: parsed.worktree,
     task: parsed.task,

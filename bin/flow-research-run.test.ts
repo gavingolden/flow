@@ -9,6 +9,7 @@ import {
   interpretFanout,
   parseArgs,
   resolveModels,
+  resolveTimeout,
   run,
 } from "./flow-research-run";
 import { DELEGATE_MODEL_DEFAULTS } from "./lib/delegate-models";
@@ -233,12 +234,10 @@ describe("resolveModels (cross-model diversity guard)", () => {
     expect(r.refuteModel).not.toBe(r.gatherModel);
   });
 
-  it("does not collide when gather is GPT-OSS (defaultRefuteModel is Opus)", () => {
+  it("does not collide when gather is the refute fallback (defaultRefuteModel is Opus)", () => {
+    const fallback = DELEGATE_MODEL_DEFAULTS.researchRefuteFallback!;
     const r = resolveModels({
-      research: {
-        model: "GPT-OSS 120B (Medium)",
-        refuteModel: "GPT-OSS 120B (Medium)",
-      },
+      research: { model: fallback, refuteModel: fallback },
     });
     expect(r.refuteModel).toBe(DELEGATE_MODEL_DEFAULTS.researchRefute);
     expect(r.refuteModel).not.toBe(r.gatherModel);
@@ -470,7 +469,7 @@ describe("run — status file write", () => {
   it("writes the status file newline-terminated via a tmp file then rename", () => {
     const deps = makeDeps(() => ({ allSkipped: true, anyRan: false }));
     expect(run(ARGV, deps)).toBe(0);
-    expect(deps.renames).toEqual([{ from: `${STATUS}.tmp`, to: STATUS }]);
+    expect(deps.renames).toContainEqual({ from: `${STATUS}.tmp`, to: STATUS });
     expect(deps.files.has(`${STATUS}.tmp`)).toBe(false);
     const raw = deps.files.get(STATUS)!;
     expect(raw.endsWith("\n")).toBe(true);
@@ -479,6 +478,69 @@ describe("run — status file write", () => {
 
   it("lifts the research limit to at least the 10-minute floor", () => {
     expect(godurToSec(DEFAULT_TIMEOUT)).toBeGreaterThanOrEqual(600);
+  });
+});
+
+describe("resolveTimeout (validated research.timeout)", () => {
+  const lines: string[] = [];
+  const warn = (line: string) => lines.push(line);
+
+  it("returns the default silently when unset", () => {
+    lines.length = 0;
+    expect(resolveTimeout({}, warn)).toBe(DEFAULT_TIMEOUT);
+    expect(lines).toEqual([]);
+  });
+
+  it("passes a duration inside 1m-60m", () => {
+    lines.length = 0;
+    expect(resolveTimeout({ research: { timeout: "45m" } }, warn)).toBe("45m");
+    expect(lines).toEqual([]);
+  });
+
+  it("falls back to the default with one warning on a non-duration", () => {
+    lines.length = 0;
+    expect(resolveTimeout({ research: { timeout: "soon" } }, warn)).toBe(
+      DEFAULT_TIMEOUT,
+    );
+    expect(lines).toHaveLength(1);
+  });
+
+  it("clamps above 60m and below 1m with one warning each", () => {
+    lines.length = 0;
+    expect(resolveTimeout({ research: { timeout: "90m" } }, warn)).toBe("60m");
+    expect(resolveTimeout({ research: { timeout: "30s" } }, warn)).toBe("1m");
+    expect(lines).toHaveLength(2);
+  });
+});
+
+describe("run — limits file and --print-timeout", () => {
+  it("writes the limits the agy calls got, with a give-up 5 minutes past them", () => {
+    const deps = makeDeps(() => ({ allSkipped: true, anyRan: false }), {
+      readConfig: () => JSON.stringify({ research: { timeout: "90m" } }),
+    });
+    expect(run(ARGV, deps)).toBe(0);
+    expect(JSON.parse(deps.files.get(`${STATUS}.limits.json`)!)).toEqual({
+      limitsSec: { research: 3600 },
+      giveUpSec: 3900,
+    });
+  });
+
+  it("--print-timeout prints the validated limit and needs no task flags", () => {
+    const deps = makeDeps(() => ({ allSkipped: true, anyRan: false }), {
+      readConfig: () => JSON.stringify({ research: { timeout: "90m" } }),
+    });
+    expect(run(["--print-timeout", "--config", "/c.json"], deps)).toBe(0);
+    expect(deps.out).toEqual(["60m"]);
+  });
+
+  it("--print-timeout prints the default for a missing config", () => {
+    const deps = makeDeps(() => ({ allSkipped: true, anyRan: false }), {
+      readConfig: () => {
+        throw new Error("ENOENT");
+      },
+    });
+    expect(run(["--print-timeout"], deps)).toBe(0);
+    expect(deps.out).toEqual([DEFAULT_TIMEOUT]);
   });
 });
 
