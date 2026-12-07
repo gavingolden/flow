@@ -17,6 +17,7 @@
 
 import * as fs from "node:fs";
 import { readManagerLog } from "./lib/manager-log";
+import { managerApproveId } from "./lib/manager-stamp";
 import { addCorrection } from "./lib/exec-charter";
 import { runDecisionCommand } from "./lib/exec-review-commands";
 import { defaultExecDeps, type ExecReviewDeps } from "./lib/exec-review-shared";
@@ -193,16 +194,22 @@ export function run(
             (e.exec?.ownerReply === "redirect" ||
               e.exec?.ownerReply === "cancel"),
         );
-      if (
-        !latest ||
-        latest.kind !== "exec-decision" ||
-        latest.exec?.action !== "approve" ||
-        overruled
-      ) {
+      const legacyId =
+        latest?.kind === "exec-decision" &&
+        latest.exec?.action === "approve" &&
+        !overruled
+          ? latest.exec.decisionId
+          : null;
+      const id =
+        legacyId ??
+        managerApproveId(p.flags.slug, {
+          stateDir: deps.stateDir,
+          managerHome: deps.managerHome,
+        });
+      if (id === null) {
         out({ ok: true, decisionId: null });
         return 0;
       }
-      const id = latest.exec.decisionId;
       let body = "";
       try {
         body = fs.readFileSync(p.flags["body-file"], "utf8");

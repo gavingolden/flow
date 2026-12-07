@@ -95,6 +95,9 @@ missing), naming who approved, why, and how to stop it:
 - `by` is `manager`: `- **Plan approved by the repo's orchestrator (decision <decision id>):** <the Why line>. To stop it: reply redirect or cancel in this window.`
 - `by` is `owner`: `- **Plan approved by you through the orchestrator window (decision <decision id>).**`
 
+Keep the literal `decision <decision id>` in the bullet: `flow-exec-review
+stamp-check` fails the PR body without it.
+
 ## Conditions
 
 For an `approve` with numbered conditions, the helper has already appended them

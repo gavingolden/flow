@@ -12,6 +12,7 @@ import {
   planWith,
   type Env,
 } from "./lib/exec-review-test-deps";
+import { repoNameForPath } from "./lib/manager-scope";
 import { writeState } from "./lib/state";
 
 const CHARTER =
@@ -262,6 +263,46 @@ describe("stamp-check", () => {
     expect(check().json).toEqual({ ok: false, decisionId: "plan-9" });
     fs.writeFileSync(body, "- **Plan approved ... (decision plan-9):** why");
     expect(check().json).toEqual({ ok: true, decisionId: "plan-9" });
+  });
+
+  describe("a manager window's approve in the per-repo log", () => {
+    const decision = (kind: string, extra: Record<string, unknown> = {}) =>
+      appendManagerLog(
+        {
+          ts: "t",
+          kind,
+          repo: repoNameForPath(root),
+          slug: "feat",
+          decisionId: "d-1",
+          ...extra,
+        } as never,
+        { home: path.join(managerHome, repoNameForPath(root)) },
+      );
+    const approved = () => {
+      decision("decision", {
+        decisionId: undefined,
+        decision: { decisionId: "d-1", kind: "plan", action: "approve" },
+      });
+      decision("manager-send");
+    };
+
+    it("requires its id in the body once applied, and passes with it", () => {
+      approved();
+      decision("message-applied");
+      fs.writeFileSync(body, "- other");
+      expect(check().json).toEqual({ ok: false, decisionId: "d-1" });
+      fs.writeFileSync(body, "- approved (decision d-1)");
+      expect(check().json).toEqual({ ok: true, decisionId: "d-1" });
+    });
+
+    it("does not require it when reversed or never applied", () => {
+      fs.writeFileSync(body, "- other");
+      approved();
+      expect(check().json).toEqual({ ok: true, decisionId: null });
+      decision("message-applied");
+      decision("decision-reversed");
+      expect(check().json).toEqual({ ok: true, decisionId: null });
+    });
   });
 
   it("treats an unreadable body file as missing the stamp", () => {
