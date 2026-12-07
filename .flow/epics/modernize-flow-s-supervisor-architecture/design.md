@@ -1,5 +1,61 @@
 # Epic design — modernize flow's supervisor architecture
 
+**Closed 2026-12-06 with a no-go for f7 and f8.** Six of eight features
+merged; `f7-workflow-observability-floor` and `f8-write-path-inline` are not
+built. See the next section. Where it and older text disagree, it wins.
+
+## Closure (2026-12-06) — no-go for f7 and f8
+
+**What the owner decided** (driver window of epic
+`re-evaluate-supervisor-roles-sit`, 2026-12-06): "close f7 and f8 as
+suggestd". f8's own contract allowed this outcome: a recorded no-go that
+leaves the prose supervisor whole.
+
+**Why, in three measures.**
+
+- **System value: low, with a real chance of negative.** The same mechanism
+  was built and backed out. f6 (PR #789) was reverted in PR #807 after the
+  suite cost rose from $5.61 to $20.86 (`phase-write-fidelity`) and from $3.44
+  to $6.62 (`verify-loop-isolation`); the record is `docs/eval/f6/README.md`.
+  The review lenses already run in parallel as sub-agents, so a
+  `flow-review-stage` script would change who starts them, not what runs, and
+  would add a second way of orchestrating to maintain.
+- **Value to the owner: low.** Since 2026-10-01 the review-lens telemetry
+  holds 272 review records, and 8 of 75 `needs-human` stops were a review lens
+  being stopped. Nothing else the owner sees would change, and the manager
+  built in `re-evaluate-supervisor-roles-sit` is changing how escalations
+  reach the owner.
+- **AI quality: unproven.** The prose supervisor scored 0.875 to 1.0 on the f1
+  suites before the port (D6), so there is little to win. At least 4 of those
+  8 stops were named as safeguards stops, which a script does not prevent; in
+  the f6 live run three such stops crashed the script
+  (`docs/workflow-spike/subagent-design-research.md`, "Live run defect
+  class").
+
+**What else weighed against.** The evidence dates from September 2026 on
+Claude Code 2.1.263 and would have to be measured again with paid eval runs
+before f8's gate could be applied; issues #810 and #811, which f7 and f8
+pointed at, are closed; and six features of the manager epic were queued for
+the same attention.
+
+**What is carried forward.** One finding from the review stands on its own
+and does not need a workflow script: escalation reason names are free text.
+Since 2026-10-01, 75 `needs-human` stops carried 48 different reason strings,
+and 45 of the 72 that came from a real pipeline matched no recovery recipe in
+`bin/flow-gate-summary.ts`, so the owner got the generic "attach and read the
+scrollback" line. That is its own pipeline, `fixed-escalation-reason-names`
+(launched 2026-12-06, in no epic); f7's run index and Haiku triage are not
+part of it.
+
+**Numbers.** The telemetry figures are from `~/.flow/telemetry/` on the
+owner's machine, across every repo it runs flow in, read on 2026-12-06; the
+reproduce command and the full list are in
+`~/.flow/audits/2026-12-06-escalation-reason-names/evidence.md`.
+
+**Board.** `status.json` has no "not built" value, so the two rows stay out
+of it; on the owner's machine both features are bound as external with a
+"not built" reference, which is what makes `flow epic ls` count the epic done.
+
 ## 1. Problem & intent
 
 **Goal:** Replace hand-rolled supervisor scaffolding with harness-native
