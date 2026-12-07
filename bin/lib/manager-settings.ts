@@ -58,6 +58,19 @@ export const MANAGER_HELPER_DENY_RULES: readonly string[] = [
 ].map((h) => `Bash(*${h}*)`);
 
 /**
+ * A pipeline's state file holds its phase and `autoMerge`; `~/.flow/config.json`
+ * holds the `manager.*` limits. Neither is the window's to write by hand. Only
+ * edit tools and Bash are denied: a Read stays possible, and the helpers the
+ * window runs read both files in their own process.
+ */
+export const MANAGER_STATE_CONFIG_DENY_RULES: readonly string[] = [
+  "Edit(~/.flow/state/*.json)",
+  "Bash(*.flow/state/*.json*)",
+  "Edit(~/.flow/config.json)",
+  "Bash(*.flow/config.json*)",
+];
+
+/**
  * The deny rules a pipeline session carries that the window does not: it runs
  * `flow-manager-ctl` itself and may start a decision with `flow-exec-review
  * decide`. Listed by exact rule text, so a later rule that merely mentions
@@ -108,6 +121,7 @@ export function ensureManagerSettings(home: string): string {
         "Bash(*flow-exec-review ruling*)",
         ...MANAGER_MERGE_DENY_RULES,
         ...MANAGER_HELPER_DENY_RULES,
+        ...MANAGER_STATE_CONFIG_DENY_RULES,
       ],
       allow: [...MANAGER_ALLOW_RULES],
     },

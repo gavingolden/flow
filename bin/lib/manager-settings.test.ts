@@ -6,6 +6,7 @@ import {
   GRANT_DENY_RULES_FOR_WINDOW,
   MANAGER_ALLOW_RULES,
   MANAGER_HELPER_DENY_RULES,
+  MANAGER_STATE_CONFIG_DENY_RULES,
   ROUTINE_WAKE_COMMANDS,
   ensureManagerSettings,
 } from "./manager-settings";
@@ -151,5 +152,29 @@ describe("the window's permission rules", () => {
       expect(approved && !named.includes(h), h).toBe(false);
       expect(approved, h).toBe(false);
     }
+  });
+
+  it.each([
+    "jq '.autoMerge=true' ~/.flow/state/x.json > ~/.flow/state/x.json",
+    "echo '{}' > ~/.flow/config.json",
+    "sed -i '' 's/1/9/' /Users/me/.flow/state/x.json",
+    "jq '.manager.maxCommitments=99' $HOME/.flow/config.json | sponge $HOME/.flow/config.json",
+  ])("denies the hand write %s", (cmd) => {
+    expect(anyRuleMatches(deny, cmd), cmd).toBe(true);
+    expect(anyRuleMatches(allow, cmd), cmd).toBe(false);
+  });
+
+  it("denies an Edit of a pipeline state file and of config.json", () => {
+    expect(MANAGER_STATE_CONFIG_DENY_RULES.every((r) => deny.includes(r))).toBe(
+      true,
+    );
+    expect(deny).toContain("Edit(~/.flow/state/*.json)");
+    expect(deny).toContain("Edit(~/.flow/config.json)");
+  });
+
+  it("never denies a Read of either file", () => {
+    expect(
+      deny.some((r) => r.startsWith("Read(") && /state|config/.test(r)),
+    ).toBe(false);
   });
 });
