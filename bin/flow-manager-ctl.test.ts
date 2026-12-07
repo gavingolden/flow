@@ -50,11 +50,11 @@ const REC = {
   heartbeatSec: 900,
   stopWhenIdle: false,
 };
-const ownerTyped = (ts: string) => {
+const ownerTyped = (ts: string, text = "go") => {
   fs.mkdirSync(home, { recursive: true });
   fs.appendFileSync(
     path.join(home, "owner-words.jsonl"),
-    `${JSON.stringify({ id: `w-${ts}`, ts, text: "go" })}\n`,
+    `${JSON.stringify({ id: `w-${ts}`, ts, text })}\n`,
   );
 };
 async function ctl(...argv: string[]) {
@@ -100,9 +100,13 @@ describe("mode", () => {
     writeManagerRecord(REC, home);
     const refused = await ctl("mode", "drive");
     expect(refused.code).toBe(2);
-    expect(refused.err).toContain("owner must type");
+    expect(refused.err).toContain("a question does not count");
     expect(readManagerRecord(home)?.mode).toBe("watch");
-    ownerTyped("2026-11-12T09:30:00.000Z");
+    expect(refused.err).toContain("a question does not count");
+    ownerTyped("2026-11-12T09:30:00.000Z", "what is waiting?");
+    expect((await ctl("mode", "drive")).code).toBe(2);
+    ownerTyped("2026-11-12T09:31:00.000Z");
+    ownerTyped("2026-11-12T09:32:00.000Z", "is it running?");
     expect((await ctl("mode", "drive")).code).toBe(0);
     expect(readManagerRecord(home)?.mode).toBe("drive");
   });
@@ -162,8 +166,12 @@ describe("scope limits", () => {
     scopeTo("pipeline:mine");
     const refused = await ctl("scope", "add", "--scope", "pipeline:other-one");
     expect(refused.code).toBe(2);
-    expect(refused.err).toContain("owner must type");
+    expect(refused.err).toContain("a question does not count");
     expect(readScope(home)?.scopes).toEqual(["pipeline:mine"]);
+    ownerTyped("2026-11-12T09:29:00.000Z", "which pipelines are open?");
+    expect(
+      (await ctl("scope", "add", "--scope", "pipeline:other-one")).code,
+    ).toBe(2);
     ownerTyped("2026-11-12T09:30:00.000Z");
     expect(
       (await ctl("scope", "add", "--scope", "pipeline:other-one")).code,

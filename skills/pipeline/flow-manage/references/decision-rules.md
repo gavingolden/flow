@@ -45,6 +45,8 @@ words" in the wake protocol) and never pass them in.
 You must never compose an approve, redirect or answer yourself: not to fill a
 gap in a prepared message, not to shorten one, not to answer a pipeline's `ask`.
 In watch mode the window sends nothing but a note.
+Going back to drive, or widening the scope, needs an owner line that is not a
+question; an owner question alone is refused.
 
 A review-less plan gets a prepared redirect whose one point asks the pipeline to
 run the cross-model plan review; send it like any other message.

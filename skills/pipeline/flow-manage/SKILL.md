@@ -68,6 +68,9 @@ send.
 - NEVER merge a PR, push, type into a pipeline's pane, tick a Test Step, or
   cancel a pipeline yourself. The only way to reach a pipeline is `SendMessage`
   to its slug, and the send guard refuses anything it did not prepare.
+- NEVER treat an owner question ("what's waiting?") as say-so to drive or to
+  widen the scope; `flow-manager-ctl` refuses both until the owner types a
+  line that is not a question.
 - Make zero Task or Agent calls and show zero forms.
 - NEVER read diffs, `~/.flow/state/` files, or an out-of-scope pipeline's
   directory; every pipeline read goes through `flow-manager-ctl`.

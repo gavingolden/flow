@@ -38,7 +38,7 @@ import { appendManagerLog } from "./lib/manager-log";
 import { runOwnerVerb } from "./lib/manager-ctl-owner";
 import { statusText, type StatusDeps } from "./lib/manager-ctl-status";
 import { runRecordsVerb } from "./lib/manager-ctl-records";
-import { ownerTypedSinceWake } from "./lib/manager-owner-gate";
+import { ownerSaidSoSinceWake, SAY_SO_NEEDED } from "./lib/manager-owner-gate";
 import {
   addProposal,
   answerProposal,
@@ -232,10 +232,8 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
     case "mode": {
       if (sub !== "watch" && sub !== "drive")
         return bad("mode needs watch|drive");
-      if (sub === "drive" && !ownerTypedSinceWake(home)) {
-        return bad(
-          "the owner must type a prompt in this window before it can drive",
-        );
+      if (sub === "drive" && !ownerSaidSoSinceWake(home)) {
+        return bad(`this window cannot drive yet: ${SAY_SO_NEEDED}`);
       }
       const next = updateManagerRecord(home, (r) => ({ ...r, mode: sub }));
       if (!next) return bad("no orchestrator is running for this repo");

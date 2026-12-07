@@ -6,7 +6,7 @@
 
 import { randomBytes } from "node:crypto";
 import { scopeCandidates } from "./manager-brief";
-import { ownerTypedSinceWake } from "./manager-owner-gate";
+import { ownerSaidSoSinceWake, SAY_SO_NEEDED } from "./manager-owner-gate";
 import { updateManagerRecord } from "./manager-record";
 import {
   ALLOWED_SCOPE_KINDS,
@@ -97,10 +97,10 @@ export function scopeWrite(
         : have.filter((x) => !wanted.includes(x));
   const have = readScope(deps.home)?.scopes ?? [];
   const widens = scopeWidens(have, nextScopes(have), states);
-  if (widens && !ownerTypedSinceWake(deps.home)) {
+  if (widens && !ownerSaidSoSinceWake(deps.home)) {
     return {
       code: 2,
-      out: "this widens the scope: the owner must type a prompt in this window first",
+      out: `this widens the scope: ${SAY_SO_NEEDED}`,
     };
   }
   const next = updateScope((cur) => {
