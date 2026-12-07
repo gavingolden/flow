@@ -537,7 +537,7 @@ describe("decision-analysis hash helpers (pure)", () => {
       "## Recommendation",
       "proceed",
     ].join("\n");
-    const body = extractDecisionAnalysisBody(plan);
+    const body = extractDecisionAnalysisBody(stripReviewFootprint(plan));
     expect(body).toContain("body line one");
     expect(body).toContain("body line two");
     expect(body).not.toContain("excluded point");
@@ -959,6 +959,20 @@ describe("computeDepth", () => {
     ].join("\n");
     expect(computeDepth(one)).toBe("standard");
     expect(computeDepth(two)).toBe("deep");
+  });
+
+  it("counts a '### D' subsection placed after the review notes, like the hash does", () => {
+    const plan = [
+      "## Decision analysis",
+      "### D1 — X vs Y",
+      "body",
+      "### Cross-model review (AGY)",
+      "notes",
+      "### D2 — A vs B",
+      "body",
+      "## Recommendation",
+    ].join("\n");
+    expect(computeDepth(plan)).toBe("deep");
   });
 
   it("a '### Task breakdown'-style heading does not count as a task", () => {
@@ -1684,7 +1698,7 @@ describe("computeDecisionHash — widened content key", () => {
       "## Recommendation",
       "go",
     ].join("\n");
-    const body = extractDecisionAnalysisBody(plan);
+    const body = extractDecisionAnalysisBody(stripReviewFootprint(plan));
     expect(body).toContain("### D1 — format");
     expect(body).toContain("### D2 — pagination");
     expect(body).not.toContain("### Cross-model review (AGY)");

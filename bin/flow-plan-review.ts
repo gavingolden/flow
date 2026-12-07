@@ -391,7 +391,9 @@ const DECISION_SUBSECTION_RE = /^### D\d/gm;
 export function computeDepth(planText: string): "standard" | "deep" {
   const taskCount = (planText.match(TASK_HEADING_RE) ?? []).length;
   if (taskCount >= 4) return "deep";
-  const decisionBody = extractDecisionAnalysisBody(planText);
+  const decisionBody = extractDecisionAnalysisBody(
+    stripReviewFootprint(planText),
+  );
   const subsectionCount = (decisionBody.match(DECISION_SUBSECTION_RE) ?? [])
     .length;
   if (subsectionCount >= 2) return "deep";
@@ -403,11 +405,11 @@ export function computeDepth(planText: string): "standard" | "deep" {
 /**
  * Extracts the `## Decision analysis` section BODY — from the heading to the
  * next `## ` OR `# ` heading (Recommendation follows it on a lint-clean
- * plan) or EOF — EXCLUDING any `### Cross-model review (AGY)` subsection
- * this helper appends on a prior run. Excluding the subsection is
- * load-bearing: it is what lets a revision that only appends/edits the
- * review output hash equal, so the review does not re-fire on its own
- * footprint. Returns "" when the section is absent.
+ * plan) or EOF. Callers pass plan text already run through
+ * `stripReviewFootprint`, which removes the `### Cross-model review (AGY)`
+ * subsection and hash marker plan-wide; that is what keeps the hash and
+ * `computeDepth` on one exclusion rule. Returns "" when the section is
+ * absent.
  *
  * Terminator regex bounds, both load-bearing:
  * (a) LOWER bound (why `/^## /` alone isn't enough): flow-plan-lint.ts's
@@ -424,11 +426,7 @@ export function computeDepth(planText: string): "standard" | "deep" {
  *     INSIDE the Decision analysis body. An h3 terminator would truncate
  *     the body early AND silently downgrade `computeDepth` from `"deep"` to
  *     `"standard"` (`DECISION_SUBSECTION_RE = /^### D\d/gm` above counts
- *     those subsections for the depth tier). Excluding the one h3 that
- *     *must* be excluded (the AGY subsection) is the separate exclusion
- *     loop's job below, not the terminator's. Hashing no longer depends on
- *     that loop (`stripReviewFootprint` strips the footprint plan-wide
- *     first); it remains for `computeDepth`, which runs on raw text.
+ *     those subsections for the depth tier).
  */
 export function extractDecisionAnalysisBody(planText: string): string {
   const lines = planText.split("\n");
@@ -441,14 +439,7 @@ export function extractDecisionAnalysisBody(planText: string): string {
       break;
     }
   }
-  let bodyEnd = endIdx;
-  for (let i = startIdx + 1; i < endIdx; i++) {
-    if (/^### Cross-model review \(AGY\)/.test(lines[i])) {
-      bodyEnd = i;
-      break;
-    }
-  }
-  return lines.slice(startIdx + 1, bodyEnd).join("\n");
+  return lines.slice(startIdx + 1, endIdx).join("\n");
 }
 
 const REVIEW_NOTES_HEADING_RE = /^### Cross-model review \(AGY\)/;
