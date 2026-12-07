@@ -474,7 +474,7 @@ describe("decide, judge and finish", () => {
     });
   });
 
-  it("no longer takes --watch: the mode comes from the repo's orchestrator record", () => {
+  it("no longer takes --watch: the mode comes from the repo's manager record", () => {
     expect(decide("--watch").code).toBe(2);
     expect(errors.join("\n")).toContain("unknown flag: --watch");
   });

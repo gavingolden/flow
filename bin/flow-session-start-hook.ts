@@ -384,16 +384,16 @@ export type Deps = {
    * dispatch without spawning anything.
    */
   dispatchResume: (slug: string, kind: ResumeKind, mode: SeedMode) => void;
-  /** FLOW_MANAGER env value: `1` only in an orchestrator window's session. */
+  /** FLOW_MANAGER env value: `1` only in a manager window's session. */
   flowManagerEnv?: string | undefined;
-  /** FLOW_MANAGER_REPO env value: the repo whose orchestrator window this is. */
+  /** FLOW_MANAGER_REPO env value: the repo whose manager window this is. */
   flowManagerRepo?: string | undefined;
   /** The manager root the per-repo home sits under; defaults to `~/.flow/manager`. */
   managerRoot?: string;
 };
 
 /**
- * `/clear` in an orchestrator window: re-inject the owner's active standing
+ * `/clear` in a manager window: re-inject the owner's active standing
  * instructions, holds and open escalations word for word, then type the resume
  * line into the window. Without `FLOW_MANAGER_REPO`, or a record for it, or a
  * manager pane, nothing happens.
@@ -428,7 +428,7 @@ export async function run(deps: Deps): Promise<number> {
     // A stdin read hiccup must never break session start; fall through.
   }
 
-  // An orchestrator window has no slug and no state file: it is told apart by
+  // A manager window has no slug and no state file: it is told apart by
   // FLOW_MANAGER=1 AND a pane kind reading `manager`. Both are tmux-only
   // signals (the resume seed is delivered with send-keys into its pane), so a
   // plain-launcher session never takes this branch.

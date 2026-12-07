@@ -138,7 +138,7 @@ beforeAll(() => {
   originalFlowNotify = process.env.FLOW_NOTIFY;
   delete process.env.FLOW_NOTIFY;
 
-  // An orchestrator window exports FLOW_MANAGER=1 (and the repo it covers);
+  // A manager window exports FLOW_MANAGER=1 (and the repo it covers);
   // flow-merge-guard refuses merge mode when it sees it, so a suite started in
   // one would otherwise see those refusals.
   originalFlowManager = process.env.FLOW_MANAGER;

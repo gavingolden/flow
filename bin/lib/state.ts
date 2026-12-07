@@ -377,7 +377,7 @@ export type PipelineState = {
    */
   loops?: { ciFix: number; reviewFix: number };
   /**
-   * Decision ids of orchestrator messages this pipeline already applied, so a
+   * Decision ids of manager messages this pipeline already applied, so a
    * repeated message changes nothing. Written by `flow-manager-msg check`.
    */
   appliedDecisions?: string[];

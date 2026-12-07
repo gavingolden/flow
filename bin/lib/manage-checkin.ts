@@ -1,5 +1,5 @@
 /**
- * The orchestrator window's first check-in: `flow manage` waits for the
+ * The manager window's first check-in: `flow manage` waits for the
  * window's first `flow-manager-ctl scope show` (it stamps `lastSeenAt`) before
  * it says the window started. Pane text only picks the message, never the
  * outcome of a check-in.
@@ -63,7 +63,7 @@ export function reportTrustDialog(
       ? `whether you trust ${tildePath(repoPath)}`
       : `to add ${dialog.folder ? tildePath(dialog.folder) : "a folder"}`;
   console.error(
-    `flow manage: the orchestrator has not started — Claude Code is asking ${asking}`,
+    `flow manage: the manager has not started — Claude Code is asking ${asking}`,
   );
   trustDialogSteps(window, dialog, {
     addedFolders: managerAddDirs(),
@@ -75,7 +75,7 @@ export function makeCheckInProgress(): (elapsedMs: number) => void {
   let lastBucket = -1;
   return (elapsedMs) => {
     const secs = Math.round(elapsedMs / 1000);
-    const line = `flow manage: waiting for the orchestrator to check in (${secs}s)…`;
+    const line = `flow manage: waiting for the manager to check in (${secs}s)…`;
     if (tty) {
       process.stderr.write(`\r\x1b[2K${dimStderr(line)}`);
       return;

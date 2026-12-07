@@ -607,7 +607,7 @@ describe("run() — phase advance", () => {
   });
 });
 
-describe("orchestrator window (FLOW_MANAGER=1)", () => {
+describe("manager window (FLOW_MANAGER=1)", () => {
   const MANAGER = { FLOW_MANAGER: "1" } as NodeJS.ProcessEnv;
   const read = (slug: string) =>
     JSON.parse(

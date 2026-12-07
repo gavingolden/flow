@@ -101,7 +101,7 @@ describe("recordPipelineReply", () => {
     expect(thread()).toEqual([]);
   });
 
-  it("does nothing when the phase is not a pause, or the repo has no orchestrator home", () => {
+  it("does nothing when the phase is not a pause, or the repo has no manager home", () => {
     send("plan-approval");
     expect(reply("hello", state("implementing"))).toBe(false);
     fs.rmSync(home, { recursive: true });

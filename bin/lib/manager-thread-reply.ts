@@ -1,5 +1,5 @@
 /**
- * The pipeline's reply to an orchestrator message, recorded at the turn end it
+ * The pipeline's reply to a manager message, recorded at the turn end it
  * is given in so the thread never depends on the pipeline remembering a helper
  * call. An exchange is open while the newest `manager-send` for this pipeline
  * and pause has no pipeline entry after it in the thread; one reply closes it.

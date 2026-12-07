@@ -2057,7 +2057,7 @@ describe("flow-session-start-hook — passive brief on every flow-window clear (
   });
 });
 
-describe("an orchestrator window's /clear", () => {
+describe("a manager window's /clear", () => {
   const record = {
     version: 2 as const,
     repo: "flow",

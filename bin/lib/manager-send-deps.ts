@@ -1,5 +1,5 @@
 /**
- * The real inputs of the send check for one orchestrator window: the window's
+ * The real inputs of the send check for one manager window: the window's
  * per-repo home, its scope file and record, and the decision helper's own
  * Prepare for the queued-again judgment. Each field can be replaced by a test.
  */
@@ -20,7 +20,7 @@ import { readStandingRecords } from "./manager-standing";
 import type { ReadConfigFile } from "./modules-config";
 import { FINISHED_PHASE_SET, readState, type PipelineState } from "./state";
 
-/** Whether a pipeline is one this repo's orchestrator window may act on: unfinished, in its repo and in its scope (a pipeline with no state is in scope only when named). */
+/** Whether a pipeline is one this repo's manager window may act on: unfinished, in its repo and in its scope (a pipeline with no state is in scope only when named). */
 export function inScopeFor(
   home: string,
   repo: string,

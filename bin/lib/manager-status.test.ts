@@ -369,7 +369,7 @@ describe("status facts", () => {
     expect(reversedApprovals(readLog(), [state({ slug: "a" })])).toBe(1);
   });
 
-  it("counts an orchestrator approve followed by a return to planning once, and ignores an owner approve", () => {
+  it("counts a manager approve followed by a return to planning once, and ignores an owner approve", () => {
     approve("a", "d1");
     approve("b", "d2", "owner");
     const back = state({
@@ -393,13 +393,13 @@ describe("status facts", () => {
     expect(reversedApprovals(readLog(), [before])).toBe(0);
   });
 
-  it("reports who approved the plan: owner, orchestrator or nobody", () => {
+  it("reports who approved the plan: owner, manager or nobody", () => {
     approve("o", "d1", "owner");
     approve("m", "d2");
     approve("w", "d3", "manager");
     expect(approvedBy(readLog(), "o")).toBe("owner");
-    expect(approvedBy(readLog(), "m")).toBe("orchestrator");
-    expect(approvedBy(readLog(), "w")).toBe("orchestrator");
+    expect(approvedBy(readLog(), "m")).toBe("manager");
+    expect(approvedBy(readLog(), "w")).toBe("manager");
     expect(approvedBy(readLog(), "none")).toBe("-");
   });
 });
@@ -408,7 +408,7 @@ describe("run costs", () => {
   const costs = {
     a: { approvedBy: "owner" as const, usd: 10 },
     b: { approvedBy: "owner" as const, usd: 30 },
-    c: { approvedBy: "orchestrator" as const, usd: 5 },
+    c: { approvedBy: "manager" as const, usd: 5 },
     d: { approvedBy: "-" as const, usd: null },
   };
   const rows = ["a", "b", "c", "d"].map((slug) => state({ slug }));
@@ -419,7 +419,7 @@ describe("run costs", () => {
     expect(out).toMatch(/\| a \|.*\| owner \| \$10\.00 \|/);
     expect(out).toMatch(/\| d \|.*\| - \| - \|/);
     expect(out).toContain(
-      "Median run cost by who approved the plan: owner $20.00 (2 runs) · orchestrator $5.00 (1 run)",
+      "Median run cost by who approved the plan: owner $20.00 (2 runs) · manager $5.00 (1 run)",
     );
   });
 
@@ -433,7 +433,7 @@ describe("run costs", () => {
   it("states how many approvals were later redirected or cancelled", () => {
     expect(
       renderManagerStatus(rows, NOW, { ...extra, reversals: 2 }),
-    ).toContain("Orchestrator approvals later redirected or cancelled: 2");
+    ).toContain("Manager approvals later redirected or cancelled: 2");
   });
 });
 

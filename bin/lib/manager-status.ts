@@ -39,14 +39,14 @@ export type StatusView = {
 };
 
 export type RunCost = {
-  approvedBy: "owner" | "orchestrator" | "-";
+  approvedBy: "owner" | "manager" | "-";
   /** Null when the run has no recorded spend. */
   usd: number | null;
 };
 
 type StatusExtra = {
   limits: LimitsView;
-  /** Orchestrator approvals the owner or the pipeline later undid. */
+  /** Manager approvals the owner or the pipeline later undid. */
   reversals: number;
   /** Per-run cost by slug; only `flow-manager-ctl status` computes it, since it reads transcripts. */
   costs?: Record<string, RunCost>;
@@ -79,7 +79,7 @@ function median(xs: number[]): number {
 }
 
 function medianLine(costs: Record<string, RunCost>, slugs: string[]): string {
-  const part = (who: "owner" | "orchestrator") => {
+  const part = (who: "owner" | "manager") => {
     const xs = slugs
       .map((s) => costs[s])
       .filter(
@@ -89,7 +89,7 @@ function medianLine(costs: Record<string, RunCost>, slugs: string[]): string {
       .map((c) => c.usd);
     return `${who} ${xs.length ? `${money(median(xs))} (${xs.length} run${xs.length === 1 ? "" : "s"})` : "none"}`;
   };
-  return `Median run cost by who approved the plan: ${part("owner")} · ${part("orchestrator")}`;
+  return `Median run cost by who approved the plan: ${part("owner")} · ${part("manager")}`;
 }
 
 export function renderManagerStatus(
@@ -119,7 +119,7 @@ export function renderManagerStatus(
     `Generated ${now.toISOString()}${extra.aliveAt ? ` · watcher last alive at ${extra.aliveAt}` : ""}`,
     "",
     limitsLine(extra.limits),
-    `Orchestrator approvals later redirected or cancelled: ${extra.reversals}`,
+    `Manager approvals later redirected or cancelled: ${extra.reversals}`,
     ...(extra.costs
       ? [
           medianLine(

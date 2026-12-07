@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * An orchestrator window's background waiter, one per repo. The window's skill
+ * A manager window's background waiter, one per repo. The window's skill
  * starts it with `run_in_background`; it polls the pipeline state files and
  * the repo home with ZERO model calls, settles briefly to batch co-occurring
  * events, then prints one JSON line and exits, which wakes the window's
@@ -109,7 +109,7 @@ export type WaitDeps = {
   reap?: (home: string) => void;
 };
 
-// The orchestrator is tmux-only by hard gate (`flow manage` refuses without
+// The manager is tmux-only by hard gate (`flow manage` refuses without
 // tmux), so its window vanishing means it is gone. When tmux itself cannot be
 // run, absence is unknowable and the waiter keeps waiting.
 const defaultWindowGone = (name: string): boolean =>
@@ -147,7 +147,7 @@ export async function run(
   const home = deps.home ?? windowHome();
   if (home === null) {
     console.error(
-      "flow-manager-wait: FLOW_MANAGER_REPO is not set; run it from an orchestrator window",
+      "flow-manager-wait: FLOW_MANAGER_REPO is not set; run it from a manager window",
     );
     return 2;
   }
@@ -210,7 +210,7 @@ export async function run(
     );
   stamp(startedAt);
 
-  // The orchestrator's `claude` can crash while its pane survives; `ppid === 1`
+  // The manager's `claude` can crash while its pane survives; `ppid === 1`
   // never fires then because the `zsh` wrapper stays the waiter's parent, so
   // watch the recorded `claude` itself. With no `claude` ancestor found, fall
   // back to the reparent-to-PID-1 signal.

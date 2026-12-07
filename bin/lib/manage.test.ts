@@ -253,7 +253,7 @@ describe("a re-run with the window open", () => {
     expect(runManageCli([...REPO, "new words"], open())).toBe(0);
     expect(launches).toEqual([]);
     expect(readManagerRecord(home)?.words).toBe("new words");
-    expect(logs.join("\n")).toContain("orchestrator updated: words");
+    expect(logs.join("\n")).toContain("manager updated: words");
   });
 
   it("--watch switches a drive window to watch", () => {
@@ -398,7 +398,7 @@ describe("the launch outcome", () => {
       ),
     ).toBe(2);
     expect(errs.join("\n")).toContain(
-      "claude exited before the orchestrator checked in",
+      "claude exited before the manager checked in",
     );
     expect(readManagerRecord(home)).toBeNull();
     expect(kill).toHaveBeenCalledWith("manager-flow");

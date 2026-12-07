@@ -171,7 +171,7 @@ describe("HELP_TEXT", () => {
     expect(HELP_TEXT.epic).toContain("--external");
   });
 
-  it("HELP_TEXT.manage describes one orchestrator per repo, drive by default, and no notices flags", () => {
+  it("HELP_TEXT.manage describes one manager per repo, drive by default, and no notices flags", () => {
     expect(HELP_TEXT.manage).toContain("manager-<repo>");
     expect(HELP_TEXT.manage).toContain("--repo <name>");
     expect(HELP_TEXT.manage).toContain("--watch");

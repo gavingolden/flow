@@ -1,5 +1,5 @@
 /**
- * What an orchestrator window is told after a `/clear`: the owner's active
+ * What a manager window is told after a `/clear`: the owner's active
  * standing instructions, holds and open escalations, word for word, each once.
  * They are read from the standing records, never summarised, so the window
  * resumes from what the owner said and not from a model's note about it.
@@ -18,7 +18,7 @@ const HEADINGS: Array<[StandingRecord["kind"], string]> = [
 ];
 
 const INTRO =
-  "Your orchestrator state from before the clear (labels are yours, escalations the judge's):";
+  "Your manager state from before the clear (labels are yours, escalations the judge's):";
 
 function block(r: StandingRecord): string {
   const tag = r.kind === "escalation" && r.pr !== undefined ? ` #${r.pr}` : "";

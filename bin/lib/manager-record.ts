@@ -1,8 +1,8 @@
 /**
- * `<home>/manager.json`: an orchestrator's launch record. Distinct from the
+ * `<home>/manager.json`: a manager's launch record. Distinct from the
  * epic sequencer's `~/.flow/state/managers/<epic>/manager.json` (a different
  * schema in a different directory) — never read or prune that one. Its
- * presence is the "an orchestrator is live" signal; `flow manage --stop`
+ * presence is the "a manager is live" signal; `flow manage --stop`
  * removes it. The owner's `flow manage --watch` and the window's `ack` write
  * the same file, so every change goes through {@link updateManagerRecord}.
  */

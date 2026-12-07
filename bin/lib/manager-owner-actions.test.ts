@@ -338,7 +338,7 @@ describe("reverseDecision", () => {
     expect(log().filter((x) => x.kind === "decision-reversed")).toHaveLength(1);
   });
 
-  it("should refuse a decision the orchestrator never sent", () => {
+  it("should refuse a decision the manager never sent", () => {
     approved();
     fs.writeFileSync(path.join(home, "log.jsonl"), "");
     typed("w1", "redirect alpha: use the small plan");

@@ -244,7 +244,7 @@ export function reverseDecision(
   ) {
     return fail(
       "decision-not-sent",
-      `decision ${a.decisionId} was never sent by the orchestrator, so there is nothing to reverse`,
+      `decision ${a.decisionId} was never sent by the manager, so there is nothing to reverse`,
     );
   }
   const earlier = logged.find(

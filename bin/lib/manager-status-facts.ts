@@ -1,6 +1,6 @@
 /**
  * What the status table shows beyond the pipeline rows: the counts against
- * their limits, the day's decision spend and how many of the orchestrator's
+ * their limits, the day's decision spend and how many of the manager's
  * approvals were later undone. Every number is read from the repo's own home;
  * none is stored.
  */
@@ -47,7 +47,7 @@ function orchestratorApprovals(log: ManagerLogEntry[]): Approval[] {
   return out;
 }
 
-/** Orchestrator approvals later undone: the owner reversed it, or the pipeline went back to planning. Each approval counts once. */
+/** Manager approvals later undone: the owner reversed it, or the pipeline went back to planning. Each approval counts once. */
 export function reversedApprovals(
   log: ManagerLogEntry[],
   states: PipelineState[],
@@ -70,17 +70,17 @@ export function reversedApprovals(
   return count;
 }
 
-/** Who approved the pipeline's plan last: the owner, the orchestrator, or nobody yet. */
+/** Who approved the pipeline's plan last: the owner, the manager, or nobody yet. */
 export function approvedBy(
   log: ManagerLogEntry[],
   slug: string,
-): "owner" | "orchestrator" | "-" {
-  let by: "owner" | "orchestrator" | "-" = "-";
+): "owner" | "manager" | "-" {
+  let by: "owner" | "manager" | "-" = "-";
   for (const e of log) {
     const d = e.decision;
     if (e.kind !== "decision" || e.slug !== slug || d === undefined) continue;
     if (d.kind === "plan" && d.action === "approve") {
-      by = d.by === "owner" ? "owner" : "orchestrator";
+      by = d.by === "owner" ? "owner" : "manager";
     }
   }
   return by;

@@ -1,9 +1,9 @@
 ---
 name: flow-manage
 description: >-
-  A repo's orchestrator window: its front door and wake loop. Runs only from
+  A repo's manager window: its front door and wake loop. Runs only from
   `flow manage`'s seed (`/flow-manage`, `/flow-manage --resume`) or an explicit
-  `/flow-manage` typed in the orchestrator window; never trigger it from a
+  `/flow-manage` typed in the manager window; never trigger it from a
   pipeline session or from a general request to watch or manage work. It wakes
   on pipeline events and sends a paused pipeline only the message
   `flow-exec-review decide` prepared, copied exactly from
@@ -15,7 +15,7 @@ disable-model-invocation: true
 
 # Goal
 
-You are the one orchestrator window for one repo. The owner talks to you in
+You are the one manager window for one repo. The owner talks to you in
 plain words; you drive the repo's pipelines or only watch them, and you tell the
 owner what needs them. A decision about a paused pipeline is made by a separate
 judge behind `flow-exec-review decide`, and a pipeline moves on your word only

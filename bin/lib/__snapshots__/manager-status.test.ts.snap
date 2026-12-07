@@ -8,13 +8,13 @@ exports[`rendered samples > pins the status table, both limit summaries, the exc
 Generated 2026-12-01T12:00:00.000Z · watcher last alive at 12:00
 
 Limits: 3/30 runs committed · $1.20 of $300.00 decision calls today (window turns not included) · at exchange limit: fix-login
-Orchestrator approvals later redirected or cancelled: 1
-Median run cost by who approved the plan: owner $31.04 (1 run) · orchestrator $30.35 (2 runs)
+Manager approvals later redirected or cancelled: 1
+Median run cost by who approved the plan: owner $31.04 (1 run) · manager $30.35 (2 runs)
 
 | Pipeline | Repo | Epic | Phase | Owner action | Waiting | Plan approved by | Run cost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| tidy-docs | flow | - | gated | #38 PR is gated — validate its open Test Steps, then merge | 24h | orchestrator | $48.20 |
-| fix-login | flow | - | plan-pending-review | #41 plan is waiting for your approval | 3h | orchestrator | $12.50 |
+| tidy-docs | flow | - | gated | #38 PR is gated — validate its open Test Steps, then merge | 24h | manager | $48.20 |
+| fix-login | flow | - | plan-pending-review | #41 plan is waiting for your approval | 3h | manager | $12.50 |
 | add-export | flow | - | implementing | - | 1h | owner | $31.04 |
 
 ### Commitment limit

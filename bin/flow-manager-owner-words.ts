@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Claude Code UserPromptSubmit hook for an orchestrator window's settings:
+ * Claude Code UserPromptSubmit hook for a manager window's settings:
  * appends each prompt the owner typed to the per-repo
  * `~/.flow/manager/<repo>/owner-words.jsonl` (id, time, text hash, text). That ledger is what proves an approval came from the owner,
  * so a prompt that did not come from the keyboard is never recorded:

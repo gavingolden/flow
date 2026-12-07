@@ -335,7 +335,7 @@ describe("covered", () => {
     expect(cover()).toEqual({ covered: false, reason: "unavailable" });
   });
 
-  it("is covered for a driving orchestrator whose waiter was alive, and not once it is stale", () => {
+  it("is covered for a driving manager whose waiter was alive, and not once it is stale", () => {
     record();
     scope();
     writeWaiter(
@@ -375,11 +375,11 @@ describe("flow-manager-msg", () => {
     );
     expect(code).toBe(2);
     expect(out).toEqual([]);
-    expect(err.join("")).toContain("orchestrator window");
+    expect(err.join("")).toContain("manager window");
   });
 
   it.each([
-    ["FLOW_MANAGER_REPO", { FLOW_MANAGER_REPO: "flow" }, "orchestrator window"],
+    ["FLOW_MANAGER_REPO", { FLOW_MANAGER_REPO: "flow" }, "manager window"],
     ["another pipeline's slug", { FLOW_SLUG: "other" }, "is not this pipeline"],
   ])("check exits 2 and consumes nothing under %s", (_n, env, said) => {
     e.addPipeline("feat");
@@ -426,7 +426,7 @@ describe("flow-manager-msg", () => {
     });
   });
 
-  it("covered prints its JSON and may run in an orchestrator window", () => {
+  it("covered prints its JSON and may run in a manager window", () => {
     e.addPipeline("feat");
     const out: string[] = [];
     expect(

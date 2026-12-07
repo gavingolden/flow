@@ -19,7 +19,7 @@ describe("recoveryCommandFor", () => {
     expect(recoveryCommandFor("manager", "manager")).toBe("flow manage");
   });
 
-  it("names the repo of a per-repo orchestrator window", () => {
+  it("names the repo of a per-repo manager window", () => {
     expect(recoveryCommandFor("manager-flow", "manager")).toBe(
       "flow manage --repo flow",
     );

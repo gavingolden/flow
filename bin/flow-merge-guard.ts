@@ -874,13 +874,13 @@ function installNamesFor(
     : null;
 }
 
-/** An orchestrator window (`FLOW_MANAGER=1`) never merges and never records an override; check mode is read-only for it. */
+/** A manager window (`FLOW_MANAGER=1`) never merges and never records an override; check mode is read-only for it. */
 export function managerRefusal(
   env: NodeJS.ProcessEnv,
   mode: "check" | "merge" | "record",
 ): string | null {
   if (env.FLOW_MANAGER !== "1" || mode === "check") return null;
-  return `flow-merge-guard: ${mode} mode is refused in an orchestrator window; the pipeline owns its own merge.`;
+  return `flow-merge-guard: ${mode} mode is refused in a manager window; the pipeline owns its own merge.`;
 }
 
 function checkGuard(

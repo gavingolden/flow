@@ -21,7 +21,7 @@ typed something into the tmux chat. Classify the input using
   The trigger is deterministic: approval words PLUS one of `clear`,
   `/clear`, `checkpoint`, `fresh context`. A bare `checkpoint` with no
   approval stays in the redirect-handling Checkpoint category.
-- **Message from the orchestrator** (a `<cross-session-message from="manager-<repo>">`
+- **Message from the manager** (a `<cross-session-message from="manager-<repo>">`
   whose first line starts `flow-manager `) → check it with
   `flow-manager-msg check` and apply it per `references/manager-messages.md`.
   Once `flow-plan-lint` passes, an `approve` runs the continue sub-step below
@@ -90,20 +90,20 @@ typed something into the tmux chat. Classify the input using
 
 ### Continue sub-step
 
-Runs on a plain **Affirmative** reply, or on an orchestrator `approve` once
+Runs on a plain **Affirmative** reply, or on a manager `approve` once
 `flow-plan-lint` passes, as the last thing step 4 does before step 5. Nobody
 asked for a fresh context, so the turn does not end here.
 
 1. **Journal the approval.** Record the approval's rationale with
    `flow-checkpoint --journal`, per the
    [Phase journal](shared-gate-contracts.md#phase-journal) subsection. For an
-   orchestrator `approve`, name who approved (the orchestrator, or the owner
+   manager `approve`, name who approved (the manager, or the owner
    when the message is `by=owner`), the decision id and the Why line.
 2. **Write the approval note (non-clobbering).** Write it at the path
    `flow-checkpoint --path` prints. Probe with
    `flow-checkpoint --probe --site plan-approval`; on a `write` verdict write
    the approval verdict plus any addenda or conditions the user attached (for
-   an orchestrator `approve`: who approved, the decision id, the Why line and
+   a manager `approve`: who approved, the decision id, the Why line and
    the condition ids the helper appended)
    (e.g. an "approved with A1" note, a folded-in scope change, an "ignore
    flake X" decision). Tag each item: conditions that constrain the whole

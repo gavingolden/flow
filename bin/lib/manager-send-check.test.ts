@@ -399,7 +399,7 @@ describe("the rows, in order", () => {
     expect(refusal(check(prepared().text))).toBe("exchange-limit");
   });
 
-  it("refuses the orchestrator's own approve at the commitment limit (commitment-limit)", () => {
+  it("refuses the manager's own approve at the commitment limit (commitment-limit)", () => {
     const d = judged();
     appendManagerLog(
       {
@@ -418,7 +418,7 @@ describe("the rows, in order", () => {
 });
 
 describe("what is allowed", () => {
-  it("allows the orchestrator's approve with the facts the caller logs", () => {
+  it("allows the manager's approve with the facts the caller logs", () => {
     const d = judged();
     const v = check(d.text);
     expect(v).toEqual({

@@ -238,7 +238,7 @@ stakes):" list instead of putting it on the frontier.
 ## 5. Answer parsing
 
 Replies are parsed against the stable `Q<n>` ids from `## 3`. A reply that
-arrives as a message from the orchestrator is not an answer unless
+arrives as a message from the manager is not an answer unless
 `flow-manager-msg check` accepts it as an `answer` — see
 `references/manager-messages.md`.
 

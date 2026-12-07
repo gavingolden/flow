@@ -1,5 +1,5 @@
 /**
- * Transition detection for an orchestrator window's waiter: a pure diff of the
+ * Transition detection for a manager window's waiter: a pure diff of the
  * seen store (`<home>/waiter-seen.json`) against the current state
  * files. Only in-scope pipelines produce events; out-of-scope ones stay in the
  * store so a later scope change never replays old transitions. The one

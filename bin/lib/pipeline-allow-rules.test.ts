@@ -21,7 +21,7 @@ describe("FLOW_ROUTINE_HELPERS", () => {
     expect(FLOW_ROUTINE_HELPERS).toContain("flow-fix-applier-bundle-check");
   });
 
-  it("pre-approves the orchestrator-message receipt check", () => {
+  it("pre-approves the manager-message receipt check", () => {
     expect(FLOW_ROUTINE_HELPERS).toContain("flow-manager-msg");
   });
 

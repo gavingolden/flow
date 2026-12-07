@@ -1,5 +1,5 @@
 /**
- * `flow manage`: the front door to one repo's orchestrator. One tmux window
+ * `flow manage`: the front door to one repo's manager. One tmux window
  * named `manager-<repo>` runs a long-lived Claude session in the repo's main
  * checkout (`FLOW_MANAGER=1 FLOW_MANAGER_REPO=<repo>`) that is woken only by
  * `flow-manager-wait`; its state lives under `~/.flow/manager/<repo>/`. It
@@ -77,7 +77,7 @@ const LEGACY_WINDOW = "manager";
 const SEED = "/flow-manage";
 const LAUNCH_ATTEMPTS = 3;
 
-/** The tmux window of one repo's orchestrator; distinct from the epic sequencer's `manage-<epic>`. */
+/** The tmux window of one repo's manager; distinct from the epic sequencer's `manage-<epic>`. */
 export function orchestratorWindowName(repo: string): string {
   return `manager-${repo}`;
 }
@@ -92,7 +92,7 @@ export type ManageOptions = {
   tmuxOnPath?: () => boolean;
   windowExists?: (name: string) => boolean;
   killWindow?: (name: string) => boolean;
-  /** Re-arm seam for an orchestrator whose waiter died (default: type the resume line into its window). */
+  /** Re-arm seam for a manager whose waiter died (default: type the resume line into its window). */
   rearm?: (home: string, record: ManagerRecord) => unknown;
   setPaneKind?: (name: string, kind: "manager") => unknown;
   launch?: (command: string[], cwd: string) => VerifiedLaunchResult;
@@ -156,7 +156,7 @@ export function runManageCli(
     const name = readManagerRecord(home)?.window ?? window;
     fs.rmSync(managerRecordPath(home), { force: true });
     kill(name);
-    console.log(`orchestrator for ${repo} stopped`);
+    console.log(`manager for ${repo} stopped`);
     return 0;
   }
 
@@ -166,7 +166,7 @@ export function runManageCli(
   });
   if (backend.id !== "tmux") {
     return fail(
-      "the orchestrator needs tmux — tmux is not installed or not on PATH",
+      "the manager needs tmux — tmux is not installed or not on PATH",
     );
   }
   if (leftover) {
@@ -182,7 +182,7 @@ export function runManageCli(
     .find((s) => leavesRepo(s, states, repo));
   if (outside) {
     return fail(
-      `${formatScope(outside)} is outside ${repo}; an orchestrator covers one repo only`,
+      `${formatScope(outside)} is outside ${repo}; a manager covers one repo only`,
     );
   }
 
@@ -294,7 +294,7 @@ export function runManageCli(
   if (process.stderr.isTTY === true) process.stderr.write("\r\x1b[2K");
   if (checkIn.status === "checked-in") {
     console.log(
-      `orchestrator for ${repo} started (${mode}) — attach with: flow attach ${window}`,
+      `manager for ${repo} started (${mode}) — attach with: flow attach ${window}`,
     );
     return 0;
   }
@@ -304,7 +304,7 @@ export function runManageCli(
   }
   if (checkIn.status === "timeout") {
     console.error(
-      `flow manage: the orchestrator window opened but has not checked in after ${Math.round(checkInMs / 1000)}s — it may still be starting`,
+      `flow manage: the manager window opened but has not checked in after ${Math.round(checkInMs / 1000)}s — it may still be starting`,
     );
     console.error("  1. run flow manage again to check");
     console.error(
@@ -316,6 +316,6 @@ export function runManageCli(
   fs.rmSync(managerRecordPath(home), { force: true });
   kill(window);
   return fail(
-    "claude exited before the orchestrator checked in — nothing is lost, your scope is saved; run flow manage again to retry",
+    "claude exited before the manager checked in — nothing is lost, your scope is saved; run flow manage again to retry",
   );
 }

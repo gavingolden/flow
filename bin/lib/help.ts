@@ -70,12 +70,12 @@ Usage:
   flow feature resume <name> [<name> ...]  resume one or more crashed pipelines (>=2 prompts to confirm; -y/--yes bypasses)
   flow epic <create|run|status|bind|launch|ls|done|manage|grant> design and run an epic
   flow manage ["<what to cover>"] [--repo <name>] [--watch] [--scope <scope>]... [--stop]
-                                        open one repo's orchestrator window; it drives by default,
+                                        open one repo's manager window; it drives by default,
                                         --watch only watches
   flow grant <scope> --autonomy high|off [--delegate-ui] [--expires <n>h|d|w]
   flow grant <scope> --relay [--expires <n>h|d|w]
                                         record a grant; it forces no review and relays no answers
-                                        now (the repo's orchestrator does both; removed later)
+                                        now (the repo's manager does both; removed later)
                                         (scope: pipeline:<slug>, epic:<slug> or repo:<name>);
                                         'flow grant --list' shows live and expired grants
   flow config all [--slug <name>] [--json]
@@ -524,14 +524,14 @@ host-wide sweep touches OTHER pipelines' slugs, and recording into a
 sibling's state file would corrupt that pipeline's own
 'flow-gate-summary --cleanup' CLEANUP row.`,
 
-  manage: `flow manage — one orchestrator window per repo
+  manage: `flow manage — one manager window per repo
 
 Usage:
   flow manage ["<what to cover>"] [--repo <name>] [--watch] [--scope <scope>]...
               [--model <alias>] [--effort <level>] [--heartbeat <dur>] [--stop-when-idle]
   flow manage [--repo <name>] --stop
 
-The orchestrator is a long-lived Claude session in the tmux window
+The manager is a long-lived Claude session in the tmux window
 'manager-<repo>', started in that repo's main checkout. A background watcher
 wakes it only when a pipeline in scope reaches a point that needs a decision (a
 plan to review, a question, a checkpoint, a held PR), goes quiet for a week,
@@ -546,25 +546,25 @@ on the first start. --watch starts it without sending anything, or switches a
 running one to watching only. Run flow manage again to change the words or the
 mode; that never opens a second window. Only you can switch a watching window
 back to drive or widen its scope: from a plain terminal with flow manage, or by typing it in
-the orchestrator's window.
+the manager's window.
 
 Scope (default: repo:<name>; there is no "all"):
   pipeline:<slug>   one pipeline
   epic:<slug>       every feature of one epic
   repo:<name>       every pipeline of this repo, as 'flow ls' names it
 
-flow manage waits up to 90s for the orchestrator to check in before it says it
+flow manage waits up to 90s for the manager to check in before it says it
 started; if the open window never checked in, any re-run exits 2 with a 'has not
 started yet' message.
 
 Options:
-  --repo <name>       the repo to orchestrate (default: the repo you are in)
+  --repo <name>       the repo to cover (default: the repo you are in)
   --watch             start in watch mode, or switch a running window to it
   --scope <scope>     cover only this scope (repeatable; this repo's pipelines only)
-  --model <alias>     orchestrator model (default: config models.manager, then opus)
-  --effort <level>    orchestrator effort (default: config efforts.manager, then high)
+  --model <alias>     manager model (default: config models.manager, then opus)
+  --effort <level>    manager effort (default: config efforts.manager, then high)
   --heartbeat <dur>   how often the watcher checks GitHub, e.g. 900, 15m, 1h (min 60s)
-  --stop-when-idle    wake the orchestrator to wind down once only you can move any pipeline
+  --stop-when-idle    wake the manager to wind down once only you can move any pipeline
   --stop              remove this repo's record and close its window (and an old global 'manager' window)`,
 
   grant: `flow grant — record an autonomy grant (it forces no review and relays no answers now)
@@ -582,7 +582,7 @@ Scope (the widest is one repo; there is no "all"):
 Options:
   --autonomy high   write the grant (plain terminal only, never inside a Claude session)
   --autonomy off    withdraw the grant (allowed from anywhere)
-  --relay           record a relay grant; the repo's orchestrator carries your typed
+  --relay           record a relay grant; the repo's manager carries your typed
                     answers without it (plain terminal only)
   --delegate-ui     recorded for a parked delegated UI sign-off; inactive today (high only)
   --expires <n>h|d|w

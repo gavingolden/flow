@@ -1407,7 +1407,7 @@ describe("run() — history log, --history and --journal", () => {
   });
 });
 
-describe("run() — an orchestrator window", () => {
+describe("run() — a manager window", () => {
   it("is no special case: with no slug the helper asks for one and writes nothing", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const before = fs.readdirSync(stateDir).sort();

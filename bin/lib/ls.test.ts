@@ -211,7 +211,7 @@ describe(buildRows, () => {
     expect(rows[0].kind).toBe("");
   });
 
-  it("shows one row per orchestrator window, with its repo, mode and waiter state, instead of (no state)", async () => {
+  it("shows one row per manager window, with its repo, mode and waiter state, instead of (no state)", async () => {
     const root = managerRoot(["flow", "site"]);
     try {
       const rows = await buildRows(
@@ -234,7 +234,7 @@ describe(buildRows, () => {
     }
   });
 
-  it("renders no manager row when there is no orchestrator record or its window is closed", async () => {
+  it("renders no manager row when there is no manager record or its window is closed", async () => {
     const rows = await buildRows([state({ slug: "csv-export" })], [], NOW);
     expect(rows.filter((r) => r.kind === "manager")).toHaveLength(0);
     const root = managerRoot(["flow"]);
@@ -1249,7 +1249,7 @@ describe("runLs — attention lists", () => {
     expect(await run(true)).not.toContain("desktop notices are off");
   });
 
-  it("lists an orchestrator whose waiter is gone as a stopped watcher, even with no pipelines", async () => {
+  it("lists a manager whose waiter is gone as a stopped watcher, even with no pipelines", async () => {
     vi.spyOn(stateModule, "listStates").mockReturnValue([]);
     vi.spyOn(tmuxModule, "listWindows").mockReturnValue([]);
     writeManagerRecord(
@@ -1261,7 +1261,7 @@ describe("runLs — attention lists", () => {
     expect(out).toContain("manager-flow waiter — stopped");
   });
 
-  it("re-arms each orchestrator record once per ls", async () => {
+  it("re-arms each manager record once per ls", async () => {
     vi.spyOn(stateModule, "listStates").mockReturnValue([]);
     vi.spyOn(tmuxModule, "listWindows").mockReturnValue([]);
     for (const repo of ["flow", "site"]) {

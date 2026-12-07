@@ -13237,7 +13237,7 @@ describe("executive review anchors", () => {
     expect(prompt).not.toContain("challenge round");
   });
 
-  it("the plan step reads coverage from the orchestrator and forces the review for a covered pipeline", () => {
+  it("the plan step reads coverage from the manager and forces the review for a covered pipeline", () => {
     expect(step03).toContain("--require-review");
     expect(step03).toContain("flow-manager-msg covered");
     expect(step03).not.toContain("flow-exec-review status");
@@ -13259,7 +13259,7 @@ describe("executive review anchors", () => {
     expect(step04).not.toContain("- **`accept`**");
   });
 
-  it("the orchestrator's decision rules send only what the decision helper prepared and never merge", () => {
+  it("the manager's decision rules send only what the decision helper prepared and never merge", () => {
     expect(decisionRules).toContain("## Send what is prepared");
     expect(decisionRules).toContain("## Escalations");
     expect(decisionRules).toContain(

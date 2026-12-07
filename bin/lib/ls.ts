@@ -92,9 +92,9 @@ export type LsOptions = {
   checkDrift: () => InstallDriftResult;
   /** Process-liveness seam for sequencer rows (test only). */
   liveness?: LivenessDeps;
-  /** Manager root holding one `<repo>/manager.json` per orchestrator (test only). Defaults to the real one. */
+  /** Manager root holding one `<repo>/manager.json` per manager (test only). Defaults to the real one. */
   managerHome?: string;
-  /** Re-arm seam for an orchestrator whose waiter died (test only). Defaults to typing into its window. */
+  /** Re-arm seam for a manager whose waiter died (test only). Defaults to typing into its window. */
   rearm?: (home: string, record: ManagerRecord) => unknown;
   /** Whether desktop notices are on in this shell (test only). Defaults to `FLOW_NOTIFY=1`. */
   notifyOn?: boolean;
@@ -548,7 +548,7 @@ export async function buildRows(
   rows.push(...sequencers.rows);
   for (const id of sequencers.claimed) matchedWindowIds.add(id);
 
-  // An orchestrator window has no state file; claim it so it doesn't render
+  // A manager window has no state file; claim it so it doesn't render
   // as "(no state)". Its `manager-<repo>` name is not a valid slug, so no
   // pipeline window can be mistaken for it.
   for (const { home, record } of listManagerRecords(
@@ -586,7 +586,7 @@ export async function buildRows(
   return rows;
 }
 
-/** One row per orchestrator whose window is open: its repo, its mode and whether its waiter is running. */
+/** One row per manager whose window is open: its repo, its mode and whether its waiter is running. */
 function orchestratorRow(
   home: string,
   record: ManagerRecord,

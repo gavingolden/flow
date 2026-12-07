@@ -206,7 +206,7 @@ origin HEAD`, never forced. Contract:
     sequencer process, not a Claude session: zero Task/Agent sub-agents,
     zero `AskUserQuestion` forms, zero model calls, never merges a feature
     PR, never repairs drift (it names `/flow-epic-run reconcile-drift`).
-  - **`/flow-manage` is a separate sanctioned orchestrator session**
+  - **`/flow-manage` is a separate sanctioned manager session**
     (`flow manage`): one window per repo. It uses none of the eight Task
     exemptions: zero Task/Agent sub-agents, zero `AskUserQuestion` forms, never
     merges; it reaches a pipeline only by `SendMessage`, which a PreToolUse

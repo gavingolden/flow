@@ -208,7 +208,7 @@ export function reservedSpendUsd(running: number): number {
   return running * EXEC_MAX_BUDGET_USD;
 }
 
-/** A send commits the orchestrator only when its own decision was an approve it made itself. */
+/** A send commits the manager only when its own decision was an approve it made itself. */
 function sentApprove(log: ManagerLogEntry[], send: ManagerLogEntry): boolean {
   if (send.decisionId === undefined) return false;
   const d = log.find(

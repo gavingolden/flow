@@ -1,5 +1,5 @@
 /**
- * The orchestrator window's own `claude --settings` file. It is built from an
+ * The manager window's own `claude --settings` file. It is built from an
  * explicit list of what the window runs, never from the pipeline helper list:
  * the window pre-approves only its own commands and denies every route to a
  * merge and every helper that changes a pipeline's state.

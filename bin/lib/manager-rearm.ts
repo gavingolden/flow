@@ -1,5 +1,5 @@
 /**
- * Re-arming an orchestrator window whose waiter has died. A waiter wakes its
+ * Re-arming a manager window whose waiter has died. A waiter wakes its
  * window only as that session's own background task, so nothing here starts
  * one: the only way back is to type the resume line into the window, where its
  * own session starts the waiter again. It types once, never over an owner who

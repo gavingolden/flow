@@ -33,7 +33,7 @@ export const FLOW_OVERRIDE_ALLOW_RULES = [
 ] as const;
 
 /**
- * Denies that keep an orchestrator window (`FLOW_MANAGER=1`) from every route to
+ * Denies that keep a manager window (`FLOW_MANAGER=1`) from every route to
  * a merge. The leading wildcards are deliberate: they also match an
  * `env -u FLOW_MANAGER` prefix and a `cd x &&` prefix.
  */

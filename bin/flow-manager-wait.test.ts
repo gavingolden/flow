@@ -227,7 +227,7 @@ describe("flow-manager-wait", () => {
     expect(result(h).outcome).toBe("start-needed");
   });
 
-  it("exits 2 with one line when it runs outside an orchestrator window", async () => {
+  it("exits 2 with one line when it runs outside a manager window", async () => {
     const saved = process.env.FLOW_MANAGER_REPO;
     delete process.env.FLOW_MANAGER_REPO;
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -564,7 +564,7 @@ describe("flow-manager-wait decisions, replies and the queue pass", () => {
     ]);
   });
 
-  it("a spent day notifies the repo's orchestrator window once, with the per-repo summary", async () => {
+  it("a spent day notifies the repo's manager window once, with the per-repo summary", async () => {
     put("a", "implementing");
     appendManagerLog(
       {

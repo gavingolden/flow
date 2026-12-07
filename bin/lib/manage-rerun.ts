@@ -52,12 +52,12 @@ export function rerun(c: RerunCtx): number {
       return 2;
     }
     return fail(
-      `the orchestrator window is open but has not started yet — attach (flow attach ${window}) and answer what is on screen, or close it with flow manage --stop`,
+      `the manager window is open but has not started yet — attach (flow attach ${window}) and answer what is on screen, or close it with flow manage --stop`,
     );
   }
   if (open.repoPath !== c.repoPath) {
     return fail(
-      `the running orchestrator covers ${open.repoPath}, not ${c.repoPath} — flow manage --stop first`,
+      `the running manager covers ${open.repoPath}, not ${c.repoPath} — flow manage --stop first`,
     );
   }
   const agent =
@@ -101,8 +101,8 @@ export function rerun(c: RerunCtx): number {
   }
   console.log(
     changes.length > 0
-      ? `orchestrator updated: ${changes.join(", ")}`
-      : `orchestrator already running (${mode}) — attach with: flow attach ${window}`,
+      ? `manager updated: ${changes.join(", ")}`
+      : `manager already running (${mode}) — attach with: flow attach ${window}`,
   );
   return 0;
 }

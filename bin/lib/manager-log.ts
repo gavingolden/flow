@@ -116,7 +116,7 @@ export type DecisionLogPayload = {
   newestOwnerPromptId: string | null;
   messageKind?: string;
   messageSha256?: string;
-  /** Who decided: absent means the orchestrator; `owner` for an owner-carried message. */
+  /** Who decided: absent means the manager; `owner` for an owner-carried message. */
   by?: "manager" | "owner";
   /** Set on an owner-driven action's decision: how the message came about. */
   origin?: DecisionOrigin;

@@ -1,6 +1,6 @@
 /**
  * The two lists `flow ls` prints after its table: the pipelines waiting on
- * the owner, and the watchers (orchestrator waiters, epic sequencers) that would
+ * the owner, and the watchers (manager waiters, epic sequencers) that would
  * notice a pause. Pure — callers pass the records already read, so the table
  * rows, recovery footer and sort order are untouched.
  */

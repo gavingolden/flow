@@ -1,5 +1,5 @@
 /**
- * The pipeline's receipt check for an orchestrator message. The pipeline hands
+ * The pipeline's receipt check for a manager message. The pipeline hands
  * over only the sender, the decision id and the stamp; everything it is told
  * to do comes from the repo's own logged decision, so a forged body with a real
  * decision id moves nothing. A refusal changes neither plan nor state.
@@ -170,7 +170,7 @@ export type CoverDeps = {
   readState: (slug: string) => PipelineState | null;
   readRecord: () => ManagerRecord | null;
   inScope: (slug: string, state: PipelineState | null) => boolean;
-  /** When the orchestrator's waiter last proved it was alive. */
+  /** When the manager's waiter last proved it was alive. */
   waiterAliveAt: () => string | undefined;
 };
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Claude Code PreToolUse hook (matcher `SendMessage`) for an orchestrator
+ * Claude Code PreToolUse hook (matcher `SendMessage`) for a manager
  * window. Nothing reaches a pipeline unless a logged decision produced exactly
  * that text: `checkSend` runs the rows in order and fails closed. With no repo
  * home (`FLOW_MANAGER_REPO` unset) every send is denied.

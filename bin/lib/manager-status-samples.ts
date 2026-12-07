@@ -120,9 +120,9 @@ export function renderSamples(): string {
       },
       reversals: 1,
       costs: {
-        "fix-login": { approvedBy: "orchestrator", usd: 12.5 },
+        "fix-login": { approvedBy: "manager", usd: 12.5 },
         "add-export": { approvedBy: "owner", usd: 31.04 },
-        "tidy-docs": { approvedBy: "orchestrator", usd: 48.2 },
+        "tidy-docs": { approvedBy: "manager", usd: 48.2 },
       },
       aliveAt: "12:00",
     },

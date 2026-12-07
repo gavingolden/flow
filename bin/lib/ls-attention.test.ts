@@ -90,7 +90,7 @@ describe("watcherLines", () => {
     ]);
   });
 
-  it("should list one waiter line per orchestrator, each with its own state", () => {
+  it("should list one waiter line per manager, each with its own state", () => {
     const other = { version: 2, window: "manager-site" } as ManagerRecord;
     const lines = watcherLines(
       {
@@ -133,7 +133,7 @@ describe("watcherLines", () => {
     ]);
   });
 
-  it("should list no waiter when no orchestrator record exists", () => {
+  it("should list no waiter when no manager record exists", () => {
     expect(watcherLines({ orchestrators: [], sequencers: [] }, NOW)).toEqual(
       [],
     );

@@ -204,7 +204,7 @@ feature/non-feature end-condition split. Bash `flow-delegate` (AGY) fan-out, sam
 fan-out, not an eighth exemption"). Three-part gate: `review.gemini == true`
 in `~/.flow/config.json` (same key the Gemini lens uses), AND a non-empty
 `## Decision analysis` section in plan.md **or** a pipeline its repo's driving
-orchestrator covers (`flow-manager-msg covered --slug "$FLOW_SLUG"` prints
+manager covers (`flow-manager-msg covered --slug "$FLOW_SLUG"` prints
 `{"covered":true}`; run it in the Bash call that needs it, because shell
 variables do not persist across Bash calls; any other output, an error or an
 empty result counts as not covered; then pass `--require-review` on every
@@ -281,7 +281,7 @@ pre-revision envelope hash, which would falsely re-fire the next pass) and
 embed its stdout as `<!-- flow-plan-review-hash: <sha> -->` inside the
 appended subsection.
 
-On a prepared orchestrator `redirect` whose single point is the review request
+On a prepared manager `redirect` whose single point is the review request
 (`Run the cross-model plan review on this plan, fold in what it finds, and
 pause for approval again.`; see `references/manager-messages.md`), run the
 review ladder above only, with `--require-review`: no re-plan and no new

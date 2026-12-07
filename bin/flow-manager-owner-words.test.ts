@@ -111,7 +111,7 @@ describe("main", () => {
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-  it("records a typed prompt under the per-repo home, only for an orchestrator window", async () => {
+  it("records a typed prompt under the per-repo home, only for a manager window", async () => {
     await main(async () => payload("merge it"), env, root);
     await main(async () => payload("not me"), { FLOW_MANAGER: "1" }, root);
     await main(async () => payload("nor me"), {}, root);

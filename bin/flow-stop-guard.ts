@@ -161,7 +161,7 @@ export type Deps = {
     message: string | undefined,
   ) => void;
   /**
-   * Appends the turn's message to the orchestrator thread when an exchange is
+   * Appends the turn's message to the manager thread when an exchange is
    * open (production: `recordPipelineReply`). Optional so tests never touch the
    * real manager home. A throw is swallowed: the stop decision is independent
    * of it.

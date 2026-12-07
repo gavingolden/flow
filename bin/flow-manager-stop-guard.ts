@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Claude Code Stop hook for an orchestrator window's settings. The window hears
+ * Claude Code Stop hook for a manager window's settings. The window hears
  * about pipelines only through its background `flow-manager-wait`; a turn that
  * ends with no live waiter leaves it deaf until the owner types. So when
  * `FLOW_MANAGER=1` and the per-repo `waiter.json` does not name a live waiter that started

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * One PATH helper for a repo's orchestrator window: every read and write is a
+ * One PATH helper for a repo's manager window: every read and write is a
  * bare call to this, against the per-repo home `FLOW_MANAGER_REPO` names (no
  * repo, no work, exit 2). Scope bounds every read — an out-of-scope slug
  * prints `{"ok":false,"reason":"out-of-scope"}` and exits 3 without reading
@@ -114,7 +114,7 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
   const home = deps.home ?? windowHome(env, deps.root);
   if (!home) {
     return bad(
-      "this runs only inside an orchestrator window (FLOW_MANAGER_REPO is not set)",
+      "this runs only inside a manager window (FLOW_MANAGER_REPO is not set)",
     );
   }
   const repo = env.FLOW_MANAGER_REPO ?? path.basename(home);
@@ -236,7 +236,7 @@ export async function run(argv: string[], deps: CtlDeps = {}): Promise<number> {
         return bad(`this window cannot drive yet: ${SAY_SO_NEEDED}`);
       }
       const next = updateManagerRecord(home, (r) => ({ ...r, mode: sub }));
-      if (!next) return bad("no orchestrator is running for this repo");
+      if (!next) return bad("no manager is running for this repo");
       out(`mode ${next.mode}`);
       return 0;
     }

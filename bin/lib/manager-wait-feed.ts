@@ -1,5 +1,5 @@
 /**
- * What an orchestrator waiter learns from its repo home without scanning
+ * What a manager waiter learns from its repo home without scanning
  * history: new lines of the decision log (a finished decision, a limit alert),
  * new pipeline replies in the thread files, and a change of the record's mode.
  * A cursor file keeps byte offsets, so the cost follows what is new and a

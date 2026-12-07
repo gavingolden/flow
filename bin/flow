@@ -8,7 +8,7 @@
  *   flow feature resume <name> [...]   re-launch crashed pipeline(s)
  *   flow grant <scope> --autonomy high|off | --list
  *                                      record a grant (forces no review, relays no answers; removed later)
- *   flow manage ["<what to cover>"]    open one repo's orchestrator window (manager-<repo>)
+ *   flow manage ["<what to cover>"]    open one repo's manager window (manager-<repo>)
  *                                      that answers paused pipelines; --watch only watches
  *   flow ls [--cost [--detail]]        list active pipelines
  *   flow attach <name>                 tmux attach -t flow:<name>  (alias: a)

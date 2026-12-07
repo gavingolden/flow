@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 /**
- * flow-manager-msg — a pipeline's receipt check for an orchestrator message.
+ * flow-manager-msg — a pipeline's receipt check for a manager message.
  *
  *   check   --from <name> --id <decision id> --stamp <stamp> [--slug <s>]
  *   covered [--slug <s>]
  *
  * Both print one JSON line and exit 0, a refusal included; a usage error
  * writes one plain line to stderr and exits 2. `check` never runs in an
- * orchestrator window (`FLOW_MANAGER=1`) or without a pipeline slug: that
+ * manager window (`FLOW_MANAGER=1`) or without a pipeline slug: that
  * window must not mark a decision applied or add conditions to a plan the
  * pipeline never received. All logic is in lib/manager-msg-check.ts.
  */
@@ -70,7 +70,7 @@ export function run(argv: string[], deps: MsgCliDeps = {}): number {
     return 0;
   }
   if (env.FLOW_MANAGER === "1" || env.FLOW_MANAGER_REPO) {
-    return usage("check does not run in an orchestrator window");
+    return usage("check does not run in a manager window");
   }
   const ambient = resolveSlugFromEnv(env);
   if (f.slug && ambient && f.slug !== ambient) {

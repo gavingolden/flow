@@ -377,7 +377,7 @@ describe("limits", () => {
 });
 
 describe("watch", () => {
-  it("starts the judge in drive mode and with no orchestrator record", () => {
+  it("starts the judge in drive mode and with no manager record", () => {
     expect(plan()).toMatchObject({ state: "started" });
     e.cleanup();
     e = makeEnv();
