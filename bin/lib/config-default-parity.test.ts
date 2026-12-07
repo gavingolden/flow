@@ -170,8 +170,11 @@ describe("config-default-parity: Google-plan limits", () => {
       for (const surface of surfaces) {
         const cfg = { delegate: { timeouts: { [surface]: override } } };
         const row = limitOf(cfg, PHASE_OF[surface]);
+        // The one deliberate divergence: the view shows a delegated-lens limit
+        // above the 58-minute wave budget as the cut value the helper applies.
+        const cutByWave = surface === "claudeLenses" && override !== "15m";
         expect(row?.limit, surface).toBe(
-          resolveDelegateTimeout(surface, () => cfg),
+          cutByWave ? "3430s" : resolveDelegateTimeout(surface, () => cfg),
         );
         expect(row?.limitSource.includes("clamped from 90m"), surface).toBe(
           override === "90m",

@@ -48,6 +48,8 @@ export const DELEGATE_TIMEOUT_DEFAULTS: Record<DelegateTimeoutSurface, string> =
     lensReroute: "20m",
   };
 
+// The Gemini lens's diff-only retry has no read phase, so it gets a fixed 2 minutes.
+export const GEMINI_LENS_RETRY_TIMEOUT = "2m";
 export const DELEGATE_TIMEOUT_CEILING = "60m";
 export const DELEGATE_TIMEOUT_FLOOR = "1m";
 

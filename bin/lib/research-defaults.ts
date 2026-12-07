@@ -19,6 +19,11 @@ import { applyBounds, isGoDuration } from "./delegate-timeouts";
 // limit is not bounded by a tool call.
 export const DEFAULT_TIMEOUT = "20m";
 
+// Seconds the supervisor waits past the research limit before giving up.
+export const RESEARCH_GIVE_UP_SLACK_SEC = 300;
+export const researchGiveUpSec = (limitSec: number): number =>
+  limitSec + RESEARCH_GIVE_UP_SLACK_SEC;
+
 // Model and limit resolution for research lives here, not in
 // bin/flow-research-run.ts, so `flow config models` (a bin/lib view) shows the
 // runtime's own answer instead of a hand-mirrored copy.

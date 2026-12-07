@@ -71,6 +71,7 @@ import { resolveDelegateModel } from "./lib/delegate-models";
 import { readerFromConfigText } from "./lib/models-config";
 import {
   clampDelegateTimeout,
+  GEMINI_LENS_RETRY_TIMEOUT,
   resolveDelegateTimeout,
 } from "./lib/delegate-timeouts";
 import {
@@ -378,7 +379,7 @@ export function run(argv: string[], deps: Deps): number {
 
   // The diff-only retry (addDir === null) has no read phase, so it does not
   // need the primary's full read+review budget: a fixed 2 minutes.
-  const retryTimeoutArg = "2m";
+  const retryTimeoutArg = GEMINI_LENS_RETRY_TIMEOUT;
 
   const dispatchArgv = (
     addDir: string | null,

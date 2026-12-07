@@ -225,9 +225,10 @@ status file exactly as below (`ran` / `reason`). On
 skip and proceed to planning appending nothing. On `timeout`, re-run the wait
 until the **give-up time**: the runner's own `giveUpSec` (the validated research
 limit + 5 minutes), read after the first wait chunk returns with
-`jq -r '.giveUpSec // 1500' "$WORKTREE/.flow-tmp/research-status.json.limits.json"`
-(an absent file reads as 25 minutes, the default limit's give-up), measured
-since the start time. Past it, kill the runner's
+`jq -r '(.giveUpSec | numbers | select(. > 0)) // 3900' "$WORKTREE/.flow-tmp/research-status.json.limits.json" 2>/dev/null || echo 3900`
+(an absent or unreadable file reads as 65 minutes, the largest give-up the
+60-minute bound allows, so a missing write never gives up on a healthy run),
+measured since the start time. Past it, kill the runner's
 process group (`kill -- -"$(cat "$WORKTREE/.flow-tmp/research-run.pid")"`;
 `$PID` is unset in a later Bash call), print the skip line
 `research skipped — research-timeout`, and proceed to planning appending

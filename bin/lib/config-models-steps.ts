@@ -21,23 +21,24 @@ import {
 import {
   collectDelegateTimeoutWarnings,
   describeDelegateTimeout,
+  GEMINI_LENS_RETRY_TIMEOUT,
   godurToSec,
   type DelegateTimeoutSurface,
 } from "./delegate-timeouts";
 import {
   describeResearchModels,
   describeResearchTimeout,
+  researchGiveUpSec,
 } from "./research-defaults";
-import {
-  judgeGiveUpSec,
-  maxElapsedSec,
-  resolveJudgeLimits,
-  resolveReviewerLimits,
-} from "./delegate-step-limits";
+import { judgeGiveUpSec, maxElapsedSec } from "./delegate-step-limits";
 import { giveUpSec } from "./review-bg-state";
-import { HELPER_BUDGET_CAP_MS, lensWaveBudget } from "./delegated-lens-plan";
 import {
-  extractTableKey,
+  HELPER_BUDGET_CAP_MS,
+  lensWaveBudget,
+  REROUTE_SLACK_MS,
+} from "./delegated-lens-plan";
+import { readEffortsConfig } from "./efforts-config";
+import {
   readDefaultModel,
   readPhaseModel,
   type ReadConfigFile,
@@ -58,8 +59,15 @@ export type GoogleStepRow = {
   /** `off (Claude sub-agent)` when the step is not delegated. */
   model: string;
   modelSource: string;
+  /** Google-plan models carry their tier in the model name. */
+  effort: string;
+  effortSource: string;
+  /** The config key that sets the model, or null when none is per-step. */
+  modelKey: string | null;
   limit: string;
   limitSource: string;
+  /** The config key that sets the limit, or null when it is fixed. */
+  limitKey: string | null;
   /** Seconds the waiter allows before giving up, when the step has one. */
   giveUpSec: number | null;
 };
@@ -77,6 +85,8 @@ export type FixedStepRow = {
 };
 
 const OFF = "off (Claude sub-agent)";
+const TIER_IN_NAME = "tier in the model name";
+const TIER_SOURCE = "model name";
 const fmtSec = (s: number): string => (s % 60 === 0 ? `${s / 60}m` : `${s}s`);
 
 function model(
@@ -101,8 +111,12 @@ function step(
     kind: "google",
     phase,
     ...model(surface, read),
+    effort: TIER_IN_NAME,
+    effortSource: TIER_SOURCE,
+    modelKey: `delegate.models.${surface}`,
     limit: t.value,
     limitSource: t.source,
+    limitKey: `delegate.timeouts.${timeout}`,
     giveUpSec: giveUp ? giveUp(godurToSec(t.value)) : null,
   };
 }
@@ -121,18 +135,28 @@ export function buildGoogleStepRows(
     phase,
     model: m.model,
     modelSource: m.source,
+    effort: TIER_IN_NAME,
+    effortSource: TIER_SOURCE,
+    modelKey: null,
     limit: researchLimit.value,
     limitSource: researchLimit.source,
-    giveUpSec: godurToSec(researchLimit.value) + 300,
+    limitKey: "research.timeout",
+    giveUpSec: researchGiveUpSec(godurToSec(researchLimit.value)),
   });
 
-  const reviewers = resolveReviewerLimits(read);
-  const judges = resolveJudgeLimits(read);
-  const wave = lensWaveBudget({
-    lensSec: godurToSec(describeDelegateTimeout("claudeLenses", read).value),
-    rerouteSec: godurToSec(describeDelegateTimeout("lensReroute", read).value),
-  });
+  // Read-only: describe, never resolve (resolve writes stderr notices and
+  // fills process-global warn-once sets).
+  const sec = (surface: DelegateTimeoutSurface): number =>
+    godurToSec(describeDelegateTimeout(surface, read).value);
+  const reviewers = { r1: sec("planReview"), r2: sec("planReviewSecond") };
+  const judgeA = sec("blindSurvey");
+  const judgeB = sec("blindSurveySecond");
+  const lensSec = sec("claudeLenses");
+  const wave = lensWaveBudget({ lensSec, rerouteSec: sec("lensReroute") });
   const waveSec = Math.min(wave.budgetMs, HELPER_BUDGET_CAP_MS) / 1000;
+  const capMin = HELPER_BUDGET_CAP_MS / 60000;
+  const lensCut = wave.primaryMs < lensSec * 1000;
+  const rerouteCut = wave.rerouteCapMs > wave.budgetMs - REROUTE_SLACK_MS;
 
   return [
     step("review-lens (Gemini)", "reviewLens", "reviewLens", read, (s) =>
@@ -141,10 +165,16 @@ export function buildGoogleStepRows(
     step("intent-guess (Gemini)", "intentGuess", "intentGuess", read, (s) =>
       giveUpSec("gemini-intent-guess", s),
     ),
-    {
-      ...step("lens-reroute", "lensReroute", "lensReroute", read, null),
-      giveUpSec: waveSec,
-    },
+    (() => {
+      const r = step("lens-reroute", "lensReroute", "lensReroute", read, null);
+      return {
+        ...r,
+        limitSource: rerouteCut
+          ? `${r.limitSource}; the ${capMin}-minute wave budget leaves the re-run less once the first call has run`
+          : r.limitSource,
+        giveUpSec: waveSec,
+      };
+    })(),
     researchRow("research-gather", research.gather),
     researchRow("research-refute", research.refute),
     researchRow("research-refute-fallback", research.refuteFallback),
@@ -164,7 +194,7 @@ export function buildGoogleStepRows(
     },
     {
       ...step("blind-survey-1", "blindSurvey", "blindSurvey", read, null),
-      giveUpSec: judges.giveUpSec,
+      giveUpSec: judgeGiveUpSec(judgeA, judgeB),
     },
     {
       ...step(
@@ -174,27 +204,35 @@ export function buildGoogleStepRows(
         read,
         null,
       ),
-      giveUpSec: judgeGiveUpSec(
-        godurToSec(judges.judgeA),
-        godurToSec(judges.judgeB),
-      ),
+      giveUpSec: judgeGiveUpSec(judgeA, judgeB),
     },
-    {
-      ...step(
+    (() => {
+      const r = step(
         "claude-lenses (delegated)",
         "claudeLenses",
         "claudeLenses",
         read,
         null,
-      ),
-      giveUpSec: waveSec,
-    },
+      );
+      return {
+        ...r,
+        limit: lensCut ? fmtSec(Math.floor(wave.primaryMs / 1000)) : r.limit,
+        limitSource: lensCut
+          ? `${r.limitSource}; cut to fit the ${capMin}-minute wave budget`
+          : r.limitSource,
+        giveUpSec: waveSec,
+      };
+    })(),
     {
       kind: "google",
       phase: "scout (delegated)",
       ...model("scout", read),
+      effort: TIER_IN_NAME,
+      effortSource: TIER_SOURCE,
+      modelKey: "delegate.models.scout",
       limit: DELEGATED_SCOUT_TIMEOUT,
       limitSource: "fixed: inside one foreground 10-minute tool call",
+      limitKey: null,
       giveUpSec: null,
     },
   ];
@@ -204,10 +242,7 @@ export function buildFixedStepRows(read: ReadConfigFile): FixedStepRow[] {
   const manager = resolveManagerModelEffort({ read });
   const judgeModel = readDefaultModel(read);
   const managerModelSet = readPhaseModel("manager", read) !== undefined;
-  const managerEffortSet =
-    extractTableKey(read(), "efforts", "manager", (v) =>
-      typeof v === "string" ? v : undefined,
-    ) !== undefined;
+  const managerEffortSet = readEffortsConfig(read).manager !== undefined;
   return [
     {
       kind: "fixed",
@@ -278,7 +313,7 @@ export function buildFixedStepRows(read: ReadConfigFile): FixedStepRow[] {
       modelSource: "delegate.models.reviewLens",
       effort: "tier in the model name",
       effortSource: "model name",
-      limit: "2m",
+      limit: GEMINI_LENS_RETRY_TIMEOUT,
       limitSource: "fixed",
       reason: "the diff-only retry after a timeout; not configurable",
     },

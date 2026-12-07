@@ -224,6 +224,10 @@ export function collectDelegateModelWarnings(
       warnings.push(
         `delegate.models.${key}: '${String(value)}' is not a valid model string; ignoring and using the default.`,
       );
+    } else if (isIgnoredOverride(key as DelegateSurface, value)) {
+      warnings.push(
+        `delegate.models.${key}: '${value}' is a Claude model, but the re-run exists because Claude refused the lens; ignoring and using the default.`,
+      );
     }
   }
   return warnings;

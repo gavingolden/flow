@@ -369,6 +369,17 @@ describe("collectDelegateModelWarnings", () => {
     expect(warnings.join("\n")).toContain("delegate.models.blindSurvey");
     expect(stderrSpy).not.toHaveBeenCalled();
   });
+
+  it("warns that a Claude lensReroute override is ignored, as the runtime does", () => {
+    const warnings = collectDelegateModelWarnings(
+      reader({
+        delegate: { models: { lensReroute: "Claude Opus 5.5 (High)" } },
+      }),
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("delegate.models.lensReroute");
+    expect(warnings[0]).toContain("ignoring");
+  });
 });
 
 describe("lensReroute surface", () => {

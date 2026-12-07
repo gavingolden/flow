@@ -135,7 +135,60 @@ describe("buildGoogleStepRows", () => {
   });
 });
 
+describe("buildGoogleStepRows read-only and wave cap", () => {
+  it("a configured plan-review or survey limit writes nothing to stderr", () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    google({
+      delegate: {
+        timeouts: {
+          planReview: "25m",
+          planReviewSecond: "90m",
+          blindSurvey: "soon",
+          blindSurveySecond: "12m",
+        },
+      },
+    });
+    const wrote = errSpy.mock.calls.length;
+    errSpy.mockRestore();
+    expect(wrote).toBe(0);
+  });
+
+  it("a 60m delegated-lens limit is shown cut to the wave budget", () => {
+    const r = row(
+      { delegate: { timeouts: { claudeLenses: "60m" } } },
+      "claude-lenses (delegated)",
+    );
+    expect(r.limit).toBe("3430s");
+    expect(r.limitSource).toContain("cut to fit the 58-minute wave budget");
+  });
+
+  it("a 60m re-run limit is flagged as shrinking under the wave budget", () => {
+    const r = row(
+      { delegate: { timeouts: { lensReroute: "60m" } } },
+      "lens-reroute",
+    );
+    expect(r.limit).toBe("60m");
+    expect(r.limitSource).toContain("58-minute wave budget");
+    expect(row({}, "lens-reroute").limitSource).not.toContain("wave budget");
+  });
+
+  it("every keyed row names its config key", () => {
+    expect(row({}, "plan-review-1").limitKey).toBe(
+      "delegate.timeouts.planReview",
+    );
+    expect(row({}, "research-gather").limitKey).toBe("research.timeout");
+    expect(row({}, "scout (delegated)").limitKey).toBeNull();
+  });
+});
+
 describe("buildFixedStepRows", () => {
+  it("an invalid efforts.manager string is attributed to the built-in, not config", () => {
+    const r = buildFixedStepRows(() => ({
+      efforts: { manager: "bogus" },
+    })).find((x) => x.phase === "epic-manager");
+    expect(r?.effortSource).toMatch(/^built-in/);
+  });
+
   it("reads the epic manager's model and effort from config", () => {
     const cfg = { models: { manager: "sonnet" }, efforts: { manager: "low" } };
     const r = buildFixedStepRows(() => cfg).find(

@@ -66,6 +66,7 @@ import { redactSecrets } from "./lib/redact-secrets";
 import {
   DEFAULT_TIMEOUT,
   readResearchObject,
+  researchGiveUpSec,
   resolveModels,
   resolveTimeout,
 } from "./lib/research-defaults";
@@ -77,9 +78,6 @@ import { writeRunLimits } from "./lib/run-limits";
 // `read_budget` block). Keep these byte-identical to that source of truth.
 const DEFAULT_MAX_CALLS = 12;
 export { DEFAULT_TIMEOUT, resolveModels, resolveTimeout };
-
-// Seconds the supervisor waits past the research limit before giving up.
-const GIVE_UP_SLACK_SEC = 300;
 
 const GATHER_TASK = "research-gather";
 const REFUTE_TASK = "research-refute";
@@ -558,7 +556,7 @@ function execute(parsed: Args, deps: Deps): number {
         `${parsed.statusFile}.limits.json`,
         {
           limitsSec: { research: limitSec },
-          giveUpSec: limitSec + GIVE_UP_SLACK_SEC,
+          giveUpSec: researchGiveUpSec(limitSec),
         },
         deps,
       );

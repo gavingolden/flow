@@ -353,6 +353,39 @@ describe("runConfigModelsCli", () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
+  it("--json: every row, of every kind, carries the shared core fields", () => {
+    runConfigModelsCli(["--json"], { read: reader(undefined) });
+    const parsed = JSON.parse(out[0]) as Record<string, unknown>[];
+    for (const r of parsed) {
+      for (const f of [
+        "kind",
+        "phase",
+        "model",
+        "source",
+        "effort",
+        "limit",
+        "giveUp",
+      ]) {
+        expect(r, `${r.kind}:${r.phase} lacks ${f}`).toHaveProperty(f);
+      }
+    }
+    const googleKeyed = parsed.filter(
+      (r) => r.kind === "google" && r.limitKey !== null,
+    );
+    expect(googleKeyed.length).toBeGreaterThan(0);
+    for (const r of googleKeyed) {
+      expect(r.limitKey, String(r.phase)).toMatch(
+        /^(delegate\.timeouts\.\w+|research\.timeout)$/,
+      );
+    }
+    const get = (p: string) => parsed.find((r) => r.phase === p);
+    expect(get("plan-review-1")).toMatchObject({
+      limitKey: "delegate.timeouts.planReview",
+      giveUp: "20m",
+    });
+    expect(get("planning")).toMatchObject({ limit: "none", giveUp: "none" });
+  });
+
   it("a configured limit shows its value and config source in the Google row", () => {
     runConfigModelsCli(["--json"], {
       read: reader({ delegate: { timeouts: { planReview: "25m" } } }),

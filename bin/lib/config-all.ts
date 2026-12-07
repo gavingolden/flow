@@ -21,6 +21,7 @@ import {
   isSessionEffortKnown,
   MODEL_FOOTERS,
   buildStepRows,
+  jsonRows,
   printStepTables,
   type ModelRows,
 } from "./config-models";
@@ -105,11 +106,7 @@ export function runConfigAllCli(
     {
       group: "models",
       timing: MODELS_TIMING,
-      rows: [
-        ...models.rows.map((r) => ({ kind: "claude" as const, ...r })),
-        ...steps.google,
-        ...steps.fixed,
-      ],
+      rows: jsonRows(models.rows, steps),
     },
     { group: "launch", timing: LAUNCH_TIMING, rows: launchRows },
     { group: "settings", timing: SETTINGS_TIMING, rows: settingsRows },

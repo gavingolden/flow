@@ -73,13 +73,11 @@ user's proposed HOW.
 ## Run the survey
 
 The survey runs two serial agy judges at up to `delegate.timeouts.blindSurvey`
-
-- `delegate.timeouts.blindSurveySecond` (`flow config models` shows both),
-  longer than one tool call lasts. So
-  launch it detached and wait in re-armed steps — never as one blocking Bash
-  call. Shell variables do not survive between Bash calls, so the recipe
-  persists the pid, the start time and the description-file path under
-  `.flow-tmp/`.
+plus `delegate.timeouts.blindSurveySecond` (`flow config models` shows both),
+longer than one tool call lasts. So launch it detached and wait in re-armed
+steps — never as one blocking Bash call. Shell variables do not survive between
+Bash calls, so the recipe persists the pid, the start time and the
+description-file path under `.flow-tmp/`.
 
 **1. Launch (one Bash call).** The `rm -f` of the envelope is load-bearing:
 a stale file from an earlier pass would satisfy the waiter instantly. The
@@ -130,9 +128,10 @@ The waiter prints one `{"outcome": …}` line:
 - **`timeout`** (the 540 s step ran out) — re-run the wait, until the
   **give-up time**: the helper's own `giveUpSec` (judge A + judge B + 5
   minutes), read after the first wait chunk returns with
-  `jq -r '.giveUpSec // 2700' "$WORKTREE/.flow-tmp/blind-survey.md.limits.json"`
-  (an absent file reads as 45 minutes, so a missing write never gives up on a
-  healthy run), measured since the start time. Past it, kill the helper's process group
+  `jq -r '(.giveUpSec | numbers | select(. > 0)) // 7500' "$WORKTREE/.flow-tmp/blind-survey.md.limits.json" 2>/dev/null || echo 7500`
+  (an absent or unreadable file reads as 125 minutes, the largest give-up the
+  60-minute bounds allow, so a missing write never gives up on a healthy
+  run), measured since the start time. Past it, kill the helper's process group
   (`kill -- -"$(cat "$WORKTREE/.flow-tmp/blind-survey.pid")"`; `$PID`
   is unset in a later Bash call), remove the description temp file
   (`rm -f "$(cat "$WORKTREE/.flow-tmp/blind-survey.desc-path")"`), print the

@@ -1337,6 +1337,22 @@ describe("prompt inputs", () => {
     expect(envelope().budgetSec).toBe(3480);
   });
 
+  it("a short lens limit with a 60m re-run warns about the re-run, not a cut lens", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await run(
+      argv("bug-detection"),
+      deps({ readConfig: cfg({ timeouts: { lensReroute: "60m" } }) }),
+    );
+    const warned = err.mock.calls
+      .map((c) => String(c[0]))
+      .filter((m) => m.includes("wave budget"));
+    err.mockRestore();
+    expect(warned).toHaveLength(1);
+    expect(warned[0]).toContain("the lens limit stays 8m");
+    expect(warned[0]).not.toContain("is cut to");
+    expect(fanoutCalls[0]![0]!.timeout).toBe("8m");
+  });
+
   it("removes its scratch files, including the re-run rung's", async () => {
     const leftovers = () =>
       fs

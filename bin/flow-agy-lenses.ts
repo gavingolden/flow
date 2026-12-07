@@ -725,8 +725,13 @@ function resolveLensLimits(
     lensSec * 1000 + rerouteSec * 1000 + 2 * REROUTE_SLACK_MS >
     HELPER_BUDGET_CAP_MS
   ) {
+    const capMin = HELPER_BUDGET_CAP_MS / 60000;
+    const outcome =
+      budget.primaryMs < lensSec * 1000
+        ? `the lens limit is cut to ${Math.floor(budget.primaryMs / 1000)}s and the re-run gets what is left.`
+        : `the lens limit stays ${lensStr}, but the re-run gets only what is left of the budget after the first call.`;
     console.error(
-      `flow-agy-lenses: delegate.timeouts.claudeLenses (${lensStr}) + lensReroute (${rerouteStr}) exceed the ${HELPER_BUDGET_CAP_MS / 60000}-minute wave budget; the lens limit is cut to ${Math.floor(budget.primaryMs / 1000)}s and the re-run gets what is left.`,
+      `flow-agy-lenses: delegate.timeouts.claudeLenses (${lensStr}) + lensReroute (${rerouteStr}) exceed the ${capMin}-minute wave budget; ${outcome}`,
     );
   }
   return {
@@ -758,7 +763,6 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
       ? (resolveDelegateModel("lensReroute", deps.readConfig) as string)
       : null
     : resolveDelegateModel("claudeLenses", deps.readConfig);
-  const limits = resolveLensLimits(deps, forced);
   const slug = parsed.slug ?? deps.resolveSlug();
   const state = slug ? deps.loadState(slug) : null;
   const routes: LensRoute[] = geminiOptIn
@@ -794,6 +798,9 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     return 0;
   }
 
+  // Resolved after the --plan-only return: a plan-only call makes no wave, so it
+  // must not print wave-budget notices.
+  const limits = resolveLensLimits(deps, forced);
   const agyLenses = routes.filter((r) => r.route === "agy").map((r) => r.lens);
   // A requested lens that no longer routes to agy must reach the supervisor as
   // a fallback lens: it Task-spawns only `fallback`, so omitting it here would

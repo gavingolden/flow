@@ -110,8 +110,8 @@ audit table renders). The chain, highest wins:
    over every per-spawn value and the agent-file fallback; flow only reports it
    (`flow config models` banner) and never sets it.
 2. `config.efforts.<key>` — per-role keys named like `models.*`
-   (`planning`, `scout`, `coder`, `fixApplier`, `uiDriver`, `consolidator`,
-   `mergeResolver`, and `reviewLenses.<lens>`). There are no group keys:
+   (`planning`, `productCritic`, `scout`, `coder`, `fixApplier`, `uiDriver`,
+   `consolidator`, `mergeResolver`, and `reviewLenses.<lens>`). There are no group keys:
    `efforts.review` and `efforts.implement` are not read. Not capped by the
    session.
 3. The built-in default (the table's `effort default` column): fix-applier and
@@ -134,7 +134,7 @@ call, empty ⇒ omit it, no further condition at the site:
 X_EFFORT=$(command -v flow-spawn-effort >/dev/null 2>&1 && flow-spawn-effort <phase>)
 ```
 
-`<phase>` is the table's spawn-site slug (`planning`, `scout`, `coder`,
+`<phase>` is the table's spawn-site slug (`planning`, `product-critic`, `scout`, `coder`,
 `fix-applier`, `ui-driver`, `consolidator`, `merge-resolver`,
 `review-lens:<lens>`). The model-default axis and the effort axis are
 independent. `bin/lib/model-routing-table.test.ts` pins the table's

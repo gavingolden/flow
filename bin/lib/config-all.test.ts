@@ -50,6 +50,33 @@ describe("runConfigAllCli", () => {
     }
   });
 
+  it("--json models group carries the Google-plan and fixed rows, with configured limits and warnings", () => {
+    const cfg = {
+      delegate: { timeouts: { planReview: "25m", reviewLens: "90m" } },
+    };
+    const code = runConfigAllCli(["--json"], { read: () => cfg });
+    expect(code).toBe(0);
+    const models = JSON.parse(out.join("")).groups[0].rows as Record<
+      string,
+      unknown
+    >[];
+    expect(models.find((r) => r.phase === "plan-review-1")).toMatchObject({
+      kind: "google",
+      limit: "25m",
+      limitKey: "delegate.timeouts.planReview",
+      source: expect.any(String),
+    });
+    expect(models.some((r) => r.kind === "fixed")).toBe(true);
+    expect(err.join("\n")).toContain("delegate.timeouts.reviewLens");
+  });
+
+  it("the text render lists the Google-plan and fixed step tables", () => {
+    runConfigAllCli([], { read: () => undefined });
+    const table = out.join("\n");
+    expect(table).toContain("Google plan (agy) steps");
+    expect(table).toContain("Fixed steps");
+  });
+
   it("the text render carries the three verbatim section captions", () => {
     const code = runConfigAllCli([], { read: () => undefined });
     expect(code).toBe(0);

@@ -161,13 +161,7 @@ export function runConfigModelsCli(
   const steps = buildStepRows(read);
 
   if (json) {
-    console.log(
-      JSON.stringify([
-        ...rows.map((r) => ({ kind: "claude" as const, ...r })),
-        ...steps.google,
-        ...steps.fixed,
-      ]),
-    );
+    console.log(JSON.stringify(jsonRows(rows, steps)));
     for (const w of steps.warnings) console.error(`flow config models: ${w}`);
     return 0;
   }
@@ -197,6 +191,34 @@ export function buildStepRows(read: ReadConfigFile): StepRows {
     fixed: buildFixedStepRows(read),
     warnings: collectStepWarnings(read, config),
   };
+}
+
+/**
+ * One uniform `--json` row shape for every kind: `kind`, `phase`, `model`,
+ * `source`, `effort`, `limit`, `giveUp` always present (`"none"` where a step
+ * has no limit or give-up), so a `jq` filter written for the Claude rows works
+ * on every row. Kind-specific extras (`limitKey`, `modelSource`, `reason`, ...)
+ * ride along.
+ */
+export function jsonRows(rows: ResolvedRow[], steps: StepRows) {
+  return [
+    ...rows.map((r) => ({
+      kind: "claude" as const,
+      ...r,
+      limit: "none",
+      giveUp: "none",
+    })),
+    ...steps.google.map((r) => ({
+      ...r,
+      source: r.modelSource,
+      giveUp: r.giveUpSec === null ? "none" : fmtGiveUp(r.giveUpSec),
+    })),
+    ...steps.fixed.map((r) => ({
+      ...r,
+      source: r.modelSource,
+      giveUp: "none",
+    })),
+  ];
 }
 
 const fmtGiveUp = (s: number | null): string =>
