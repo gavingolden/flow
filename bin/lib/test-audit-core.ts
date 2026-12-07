@@ -97,6 +97,7 @@ export const REQUIRED_LINTERS: readonly string[] = [
   "bin/lib/model-routing-table.test.ts",
   "bin/flow-pipeline-step10.test.ts",
   "bin/flow-pipeline-step11.test.ts",
+  "bin/decision-brief-lint.test.ts",
 ];
 
 /**

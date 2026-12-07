@@ -1,6 +1,7 @@
 {
   "version": 1,
   "alwaysRun": [
+    "bin/decision-brief-lint.test.ts",
     "bin/epic-designer-example.test.ts",
     "bin/failure-docs-lint.test.ts",
     "bin/flow-backlog-triage-skill-lint.test.ts",

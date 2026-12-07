@@ -349,7 +349,9 @@ recommend would be a guess dressed as a decision.
   it's a transcription of the ambiguity back at the user, so stop and
   ask rather than ship it.
 
-**On fire:** write `.flow-tmp/interview-questions.md` in the
+**On fire:** first check every repo fact a `Recommended:` line leans on, per
+the playbook's `## 4` **Check before you lean.**, then write
+`.flow-tmp/interview-questions.md` in the
 `../../flow-pipeline/references/interview-playbook.md` `## 3. Question format` shape —
 stable `Q<n>` ids, category headings, lettered options where sensible,
 covering exactly the fork(s) that invalidated every plan branch (and, on
@@ -816,14 +818,19 @@ factor(s)>` (per the Resolution rubric in discovery-playbook.md), OR
   list: a user-held preference or subjective taste; an external fact the agent
   cannot verify; credentials or production access.
 
+Every unchecked entry whose `**Recommended:**` picks between two or more real
+options also adds a `**Flips if:**` sub-bullet naming the one piece of evidence
+that would change the pick (not merely raise its confidence); omit it on
+single-answer entries and `**Needs user input:**` escapes.
+
 <!-- flow-confidence-rubric:begin -->
 
 **Confidence + stakes rubric.** Every unchecked `- [ ]` Open Questions entry carries a `**Stakes:**` sub-bullet, and every `**Recommended:**` line ends with `[confidence: <level>] [anchor: <ref>]`. The label is DERIVED from the anchor class — never asserted first and justified after.
 
 - **`**Stakes:** <system|user|both> — <what degrades, for whom, if the default is wrong>`** — the lens is the only closed enum. Judge through one of two lenses: does the answer change value for the **system** (a bug fix, stability, performance, reliability) or for the **user** (a bug fix, visual appeal / UX, content)? A question that moves NEITHER is never asked: resolve it with the recommended answer, write it as a checked `- [x]` entry with `**Stakes:** none — resolved without asking` at the END of `## Open Questions`, and never put it on the answer sheet.
 - **`high`** — a direct precedent the agent actually read and can cite: `[anchor: path[:line]]` (the same pattern, convention, or contract already in the repo), or a user statement `[anchor: user: "<quote>"]`. Checkable by opening the file.
-- **`medium`** — a DIFFERENT anchor form from `high`, so form is the discriminant: `[anchor: adjacent: path[:line]]` (a related precedent, not the same pattern), or `[anchor: weighing: <factor> — <one line>]` with the factor from the closed list `convention | footprint | risk | reversibility | effort | symmetry`. A bare `path[:line]` on `medium` is a miss.
-- **`low`** — `[anchor: inference — rises to <level> if <named evidence>]`: no in-repo anchor. When the decisive input is an unverifiable external fact, credentials/production access, or user taste, take the `**Needs user input:**` escape instead of tagging `low`.
+- **`medium`** — a DIFFERENT anchor form from `high`, so form is the discriminant: `[anchor: adjacent: path[:line]]` (a related precedent, not the same pattern), or `[anchor: weighing: <factor> — <one line>]` with the factor from the closed list `convention | footprint | risk | reversibility | effort | symmetry`. A bare `path[:line]` on `medium` is a miss. A `weighing:` anchor weighs options; it never stands in for a claim about what exists in the repo (what is already built, used, or covered) — such a claim needs a read and a path anchor.
+- **`low`** — `[anchor: inference — rises to <level> if <named evidence>]`: no in-repo anchor. When the decisive input is an unverifiable external fact, credentials/production access, or user taste, take the `**Needs user input:**` escape instead of tagging `low`. When the named evidence is a repo fact a bounded read (a `grep`, a targeted `Read`, a `--help`) can settle, do that read first and re-derive the label from what it shows — `low` is only for inputs no bounded read can settle. In an interview round, where every question needs a `Recommended:` default, a taste-decided question titles itself `SUBJECTIVE —` and tags its lean `[anchor: taste — <why this lean>]` with `[confidence: low]` instead of taking the escape; plan Open Questions keep the `**Needs user input:**` escape.
 
 The label is derived from the anchor class, never asserted; a rationale whose only support is `likely`, `should be fine`, `standard practice`, `best practice`, or `probably` is a `low`. Chat renders show only `(high)` / `(medium)` / `(low)` — anchors stay in the on-disk artifact.
 

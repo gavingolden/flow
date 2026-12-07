@@ -142,11 +142,12 @@ Every question in a round renders as:
 ```
 Q<n>. <Title>
 <one or two lines of body — what the answer decides and why it matters>
-  a) <option A>
-  b) <option B>
+  a) <option A> — + <upside> − <downside>
+  b) <option B> — + <upside> − <downside>
   c) <option C, if a third distinct option exists>
   (freeform also accepted)
 Recommended: <letter> — <one-line rationale> [confidence: high|medium|low] [anchor: <ref>]
+Flips if: <the one piece of evidence that would change the pick>
 ```
 
 - **Numbered `Q<n>`, stable across rounds.** Once a question is
@@ -161,6 +162,17 @@ Recommended: <letter> — <one-line rationale> [confidence: high|medium|low] [an
   what makes the vague/non-committal answer path (`## 5`) and the
   `proceed` escape verb (`## 6`) well-defined: there is always a
   concrete default to fall back to.
+- **Options carry their consequence.** Each lettered option names its
+  upside and downside, one short clause each, on the axis where the
+  options differ (the decision brief's named axes).
+- **`Flips if:` names what would change the pick.** Required whenever
+  the question recommends one of two or more options; omitted on
+  `Recommended: none — genuinely open`.
+- **`SUBJECTIVE —` marks a taste call.** When the user's taste decides,
+  the title reads `Q<n>. SUBJECTIVE — <Title>` and the `Recommended:`
+  line still carries the lean, tagged
+  `[confidence: low] [anchor: taste — <why this lean>]` per the rubric,
+  so `proceed` has a default.
 - **A genuinely open fork with no defensible lean still carries the tag
   pair.** Write `Recommended: none — genuinely open [confidence: low]
 [anchor: inference — rises to <level> if <named evidence>]` rather than
@@ -199,8 +211,8 @@ Recommended: <letter> — <one-line rationale> [confidence: high|medium|low] [an
 
 - **`**Stakes:** <system|user|both> — <what degrades, for whom, if the default is wrong>`** — the lens is the only closed enum. Judge through one of two lenses: does the answer change value for the **system** (a bug fix, stability, performance, reliability) or for the **user** (a bug fix, visual appeal / UX, content)? A question that moves NEITHER is never asked: resolve it with the recommended answer, write it as a checked `- [x]` entry with `**Stakes:** none — resolved without asking` at the END of `## Open Questions`, and never put it on the answer sheet.
 - **`high`** — a direct precedent the agent actually read and can cite: `[anchor: path[:line]]` (the same pattern, convention, or contract already in the repo), or a user statement `[anchor: user: "<quote>"]`. Checkable by opening the file.
-- **`medium`** — a DIFFERENT anchor form from `high`, so form is the discriminant: `[anchor: adjacent: path[:line]]` (a related precedent, not the same pattern), or `[anchor: weighing: <factor> — <one line>]` with the factor from the closed list `convention | footprint | risk | reversibility | effort | symmetry`. A bare `path[:line]` on `medium` is a miss.
-- **`low`** — `[anchor: inference — rises to <level> if <named evidence>]`: no in-repo anchor. When the decisive input is an unverifiable external fact, credentials/production access, or user taste, take the `**Needs user input:**` escape instead of tagging `low`.
+- **`medium`** — a DIFFERENT anchor form from `high`, so form is the discriminant: `[anchor: adjacent: path[:line]]` (a related precedent, not the same pattern), or `[anchor: weighing: <factor> — <one line>]` with the factor from the closed list `convention | footprint | risk | reversibility | effort | symmetry`. A bare `path[:line]` on `medium` is a miss. A `weighing:` anchor weighs options; it never stands in for a claim about what exists in the repo (what is already built, used, or covered) — such a claim needs a read and a path anchor.
+- **`low`** — `[anchor: inference — rises to <level> if <named evidence>]`: no in-repo anchor. When the decisive input is an unverifiable external fact, credentials/production access, or user taste, take the `**Needs user input:**` escape instead of tagging `low`. When the named evidence is a repo fact a bounded read (a `grep`, a targeted `Read`, a `--help`) can settle, do that read first and re-derive the label from what it shows — `low` is only for inputs no bounded read can settle. In an interview round, where every question needs a `Recommended:` default, a taste-decided question titles itself `SUBJECTIVE —` and tags its lean `[anchor: taste — <why this lean>]` with `[confidence: low]` instead of taking the escape; plan Open Questions keep the `**Needs user input:**` escape.
 
 The label is derived from the anchor class, never asserted; a rationale whose only support is `likely`, `should be fine`, `standard practice`, `best practice`, or `probably` is a `low`. Chat renders show only `(high)` / `(medium)` / `(low)` — anchors stay in the on-disk artifact.
 
@@ -214,6 +226,16 @@ adjacent feature already works — go read it (per the prompt-sanity gate
 and discovery's own bounded-read discipline) rather than asking the
 user to restate what the codebase already says. Asking a fact-question
 wastes a round and signals the interview didn't do its homework.
+
+**Check before you lean.** The facts rule binds each question's own
+`Recommended:` line too. Before rendering a round, check every repo fact
+a rationale rests on ("X already exists", "Y is unused", "Z mostly
+covers this") with a bounded read, derive the confidence from what it
+showed, change the recommendation (not just the tag) when the read
+contradicts the lean, and never tag a bounded-read-checkable claim
+`low`/`inference`. Precedent: a 2026-12-06 triage round recommended an
+option because "a and d mostly exist already", tagged `low`/inference,
+without the two searches that would have settled it.
 
 **Named exception — evidence-contradiction or possible-pattern-change is
 a decision, not a fact.** Two cases promote a lookup into a real
@@ -309,13 +331,16 @@ mapping for an interview round:
 ```
 ### ❓ A few questions before I start
 
+**TLDR:** <what you asked for, in one line, and why these questions decide how it gets built>
+
 **Needs attention:**
 <category heading>
 Q<n>. <Title>
 <body>
-  a) <option A>
-  b) <option B>
+  a) <option A> — + <upside> − <downside>
+  b) <option B> — + <upside> − <downside>
 Recommended: <letter> — <rationale> (high|medium|low)
+Flips if: <evidence>
 
 (repeat per category / question)
 
@@ -338,6 +363,8 @@ question:
 
 ```
 ### ❓ Both blind judges recommend a different method
+
+**TLDR:** <what you asked for, in one line, and why the method choice decides how it gets built>
 
 **Needs attention:**
 Method — both blind judges independently recommended a different method

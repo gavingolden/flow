@@ -114,7 +114,9 @@ does NOT fire, proceed straight to classification below unchanged.
 
 When the trigger **fires**:
 
-1. Compose the round's questions, then write the phase **together with
+1. Compose the round's questions — checking every repo fact a
+   `Recommended:` line leans on first, per the playbook's `## 4`
+   **Check before you lean.** — then write the phase **together with
    the ask-time digest** — the full interview-to-date with this round's
    questions carried at `still-open` (the third resolution state the
    playbook's `## 7` names):

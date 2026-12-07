@@ -48,11 +48,8 @@
   user-visible impact rather than the internal mechanism, and translate
   internal identifiers (tool names, step numbers, error codes) into
   their effect — an identifier may trail in a parenthetical, never
-  stand as the statement itself. When a decision is needed, present
-  options as a structured list, recommendation first, with each
-  option's consequence — good and bad — named on one line; when no
-  clear recommendation exists, say so plainly instead of manufacturing
-  a confident answer. Keep logs, diffs, and deep analysis out of the
+  stand as the statement itself. When a decision is needed, follow
+  `## Decision briefs` below. Keep logs, diffs, and deep analysis out of the
   summary itself — put them below it, or reference them as an artifact
   path. For example:
   Before: "The CI poller exited with `status=timeout` after 20 minutes."
@@ -120,6 +117,23 @@
   **Consider the middle ground when a
   request is framed as a binary choice.** above — this one governs *altitude*: up
   from the proposed solution to the goal it serves.
+
+## Decision briefs
+
+<!-- flow-decision-brief:begin -->
+
+Any message that hands a decision, recommendation, or status back to the person is a decision brief: written so they can act on it cold, as if they have forgotten the thread. Keep it structured and short; a one-line answer stays one line, and the weighing below applies only to a real choice between two or more options.
+
+- **Context first.** Open with a one-line TLDR of what this is about and why it came up, then the outcome or the decision needed.
+- **Needs you vs FYI.** State what you need from the person (a decision, an action, or nothing), kept apart from information they need not act on.
+- **Weigh on named axes.** Consider benefit, cost or effort, risk and reversibility, and ongoing burden; for software work also system complexity, UX value, and business value; add any axis the task itself turns on. Start the weighing with one line naming the axes where the options actually differ (always including risk and reversibility). Give one compact line per option, ranked with the recommendation first, and mark which options combine and which exclude each other. Put overflow in a file or a collapsed block, not the message.
+- **Tag each load-bearing claim.** `(checked)` means you read or ran it this session; `(inferred)` means reasoning you could not check; `(taste)` means a preference that is the person's call. Check anything a file read, a search, or a `--help` could settle before you lean on it, and change the recommendation if the check contradicts it; `(inferred)` is only for what no such check can settle.
+- **Commit, or mark it subjective.** Recommend one option and tie your confidence to the tags: high rests on checked claims or the person's own words, medium on a related precedent or an explicit weighing, low on inference. A weighing never stands in for a check on what exists. When taste decides, write `SUBJECTIVE — your call`, give your lean, and present the options evenly. When you do not know, say so and say how you would find out.
+- **Say what would change your mind.** One line naming the evidence that would flip the recommendation.
+- **End with next steps.** One step stays inline; two or more become numbered steps, naming who acts when more than one party does.
+- **Self-check before sending.** Would a reader who forgot the thread know what this is about? Is every checkable claim checked? Is the ask separate from the FYI? Are the next steps listed?
+
+<!-- flow-decision-brief:end -->
 
 ## Anti-Overengineering
 

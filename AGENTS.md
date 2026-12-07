@@ -49,16 +49,17 @@ are at [references/output-style.md](references/output-style.md).
 
 - **Verify factual claims before emitting them.** Verify SHAs, paths, line numbers, URLs, PR/issue numbers, versions, env-var names, API surfaces, dates, counts, and CLI flags against their source before citing them — never from memory or a stale `Read`.
 - **Treat user prompts as evidence of intent, not exhaustive specifications.** When a prompt names both a method and a target, surface the tension in the artifact and proceed toward the goal, not the literal reading that fails it (precedent: PR #170).
-- **Consider the middle ground when a request is framed as a binary choice.** Name a middle-ground option, surface the trade-off in the artifact, then proceed with the best guess.
+- **Consider the middle ground when a request is framed as a binary choice.** Name a middle-ground option and its trade-off in the artifact, then proceed.
+- **Write every hand-off as a decision brief.** Context first; asks apart from FYI; options weighed on the axes that differ (benefit, cost, risk/reversibility, burden); claims tagged checked/inferred/taste — check anything a read can settle before leaning on it; a pick or SUBJECTIVE; what flips it; next steps.
 - **Understand the ultimate goal behind the request, not just the literal ask.** Infer the goal in one line and proceed for ambiguous/high-blast-radius requests; run expert/trivial/time-critical requests literally.
 - **Fix cheap, in-scope robustness issues now rather than deferring them.** A small, low-risk/mechanical, in-scope fix belongs in the PR, not in `anti_patterns_found` as a deferred trade-off.
-- **Treat every request as production-bound, not a hobby project.** Include cohesive work in-task (don't dodge it via a follow-up issue) and hold a production bar on the surface you touch.
+- **Treat every request as production-bound, not a hobby project.** Include cohesive work in-task and hold a production bar on the surface you touch.
 - **Satisfy local, reversible preconditions before gating a Test Step as manual.** Reserve manual gates for genuinely external/irreversible/subjective items.
 - **Non-trivial UI appearance changes need an authored SUBJECTIVE: approval step the agent can't tick.**
-- **Structure every pause-point message.** A turn ending on user input or a stop uses the six labeled slots of `skills/pipeline/flow-pipeline/references/pause-output-contract.md` — `**TLDR:**` first (outcome, then what was wrong before), `**Unsolved:**` / `**Needs attention:**` / `**Manual action:**` / `**Untracked:**` omit-when-empty, `**Next action:**` last — within its ~12-line ceiling, never open prose.
-- **Explain problems impact-first in plain language.** Problem reports lead with the user-visible impact, translate internal identifiers into their effect, and present options with each one's consequences, recommendation first.
-- **Frame every explanation impact-first for a product-lens reader.** Lead with the user-visible consequence, naming the concrete command/flag/artifact; mechanism only on "give me the technical version"; exclusions per `references/output-style.md`.
-- **Emit instructions as scannable numbered steps.** Two or more discrete actions render as `1.`/`2.` imperative steps, sub-bullets for detail, actor named when interleaved; a single action stays inline.
+- **Structure every pause-point message.** A turn ending on user input or a stop ends in the pause block of `skills/pipeline/flow-pipeline/references/pause-output-contract.md`: `**TLDR:**` first, omit-when-empty labeled slots, `**Next action:**` last, ~12-line ceiling, never open prose.
+- **Explain problems impact-first in plain language.** Problem reports lead with the user-visible impact and translate internal identifiers into their effect.
+- **Frame every explanation impact-first for a product-lens reader.** Lead with the user-visible consequence, naming the concrete command/flag/artifact; mechanism only on "give me the technical version".
+- **Emit instructions as scannable numbered steps.** Two or more discrete actions render as `1.`/`2.` imperative steps, actor named when interleaved; a single action stays inline.
 - **Route every emitted path/PR/issue URL through `bin/lib/link.ts` or a raw-target-labelled markdown link.** Never a bare target at a new site.
 
 See the reference for the rest (no preambles, no emoji unless invited, etc.).

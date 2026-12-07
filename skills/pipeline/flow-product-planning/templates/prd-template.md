@@ -353,6 +353,7 @@ Estimated series: [n] per operation[; samples/month: [m] — per-sample backend 
 - [ ] [question — what changes on redirect]
   - **Stakes:** [system|user|both] — [what degrades, for whom, if the default is wrong]
   - **Recommended:** [answer] — [rationale] [confidence: high|medium|low] [anchor: …]
+  - **Flips if:** [the evidence that would change the pick — multi-option entries only]
 
 - [x] [zero-stakes question] — resolved without asking
   - **Stakes:** none — resolved without asking
