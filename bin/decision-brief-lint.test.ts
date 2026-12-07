@@ -33,6 +33,17 @@ const DISCOVERY =
 const PRD_TEMPLATE =
   "skills/pipeline/flow-product-planning/templates/prd-template.md";
 
+function playbookSection(heading: string): string {
+  const doc = read(PLAYBOOK);
+  const start = doc.indexOf(`\n${heading}`);
+  expect(
+    start,
+    `${PLAYBOOK} must carry a "${heading}" section`,
+  ).toBeGreaterThan(-1);
+  const next = doc.indexOf("\n## ", start + 1);
+  return doc.slice(start, next === -1 ? undefined : next);
+}
+
 describe("decision-brief: canonical block drift", () => {
   it("output-style.md carries the marker-delimited block", () => {
     expect(
@@ -81,19 +92,41 @@ describe("decision-brief: anchors", () => {
     ).toBe(true);
   });
 
-  it("interview-playbook.md carries the check-first rule, Flips if line, and TLDR slot", () => {
-    const doc = read(PLAYBOOK);
+  it("interview-playbook.md carries the check-first rule", () => {
     expect(
-      doc.includes("**Check before you lean.**"),
+      read(PLAYBOOK).includes("**Check before you lean.**"),
       `${PLAYBOOK} ## 4 must carry the rule the triage step cites`,
     ).toBe(true);
+  });
+
+  it.each(["## 3.", "## 8."])(
+    "interview-playbook.md %s carries a 'Flips if:' line",
+    (heading) => {
+      expect(
+        /^Flips if: /m.test(playbookSection(heading)),
+        `${PLAYBOOK} ${heading} templates must carry a 'Flips if:' line so a pick states what would change it`,
+      ).toBe(true);
+    },
+  );
+
+  it("interview-playbook.md ## 8 carries **TLDR:** under every template heading", () => {
+    const parts = playbookSection("## 8.").split(/^### /m).slice(1);
     expect(
-      /^Flips if: /m.test(doc),
-      `${PLAYBOOK} templates must carry a 'Flips if:' line so a pick states what would change it`,
-    ).toBe(true);
+      parts.length,
+      `${PLAYBOOK} ## 8 must keep its ### template headings`,
+    ).toBeGreaterThan(0);
+    for (const part of parts) {
+      expect(
+        part.includes("**TLDR:**"),
+        `${PLAYBOOK} ## 8 template "### ${part.split("\n")[0]}" must carry the pause contract's mandatory TLDR`,
+      ).toBe(true);
+    }
+  });
+
+  it("agent-conduct.md carries the ## Decision briefs heading its options pointer names", () => {
     expect(
-      doc.includes("**TLDR:**"),
-      `${PLAYBOOK} ## 8 render templates must carry the pause contract's mandatory TLDR`,
+      /^## Decision briefs$/m.test(read(AGENT_CONDUCT)),
+      `${AGENT_CONDUCT} must keep the "## Decision briefs" heading the options sentence points at`,
     ).toBe(true);
   });
 

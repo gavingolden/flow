@@ -38,10 +38,11 @@ grep AND names a concrete alternative.
   ```
   Q1. <Title>
   <what the answer decides and why it matters>
-    a) <the concrete alternative>
-    b) as requested
+    a) <the concrete alternative> — + <upside> − <downside>
+    b) as requested — + <upside> − <downside>
     (freeform also accepted)
   Recommended: a — <rationale> [confidence: high] [anchor: <path:line or zero-hit grep>]
+  Flips if: <the one piece of evidence that would change the pick>
   ```
 
   Chat renders show the confidence as `(high)`; the anchor stays on

@@ -144,7 +144,7 @@ Q<n>. <Title>
 <one or two lines of body — what the answer decides and why it matters>
   a) <option A> — + <upside> − <downside>
   b) <option B> — + <upside> − <downside>
-  c) <option C, if a third distinct option exists>
+  c) <option C, if a third distinct option exists> — + <upside> − <downside>
   (freeform also accepted)
 Recommended: <letter> — <one-line rationale> [confidence: high|medium|low] [anchor: <ref>]
 Flips if: <the one piece of evidence that would change the pick>
@@ -374,10 +374,11 @@ from the one you proposed:
 Full before → after comparison: plan: <path to plan.md>#Method-selection
 
 Q<n>. Adopt the plan's chosen method?
-  a) adopt the plan's chosen method (recommended)
-  b) keep my method
+  a) adopt the plan's chosen method (recommended) — + <upside> − <downside>
+  b) keep my method — + <upside> − <downside>
 Recommended: a — both judges independently converged away from the
 proposed method (high)
+Flips if: <evidence that would change the pick>
 
 **Next action:** Reply `answer: <n>a` to adopt the plan's method,
 `<n>b` to keep yours, or freeform; `proceed` accepts the
