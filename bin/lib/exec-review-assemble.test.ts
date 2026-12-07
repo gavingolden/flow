@@ -135,7 +135,7 @@ describe("rebuilding a packet", () => {
 
     expect(r.ok && r.prep.newestOwnerPromptId).toBe("p1");
     expect(fs.readFileSync(packet(), "utf8")).toContain(
-      "(none since the last decision)",
+      "(none since the last finished decision)",
     );
   });
 });

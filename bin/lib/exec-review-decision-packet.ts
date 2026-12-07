@@ -104,7 +104,7 @@ export function buildDecisionPacket(input: {
     ...input.extracts,
     fixed("task", taskBody(input)),
     fixed("thread", thread || "(no earlier exchange)"),
-    fixed("owner-prompts", owner || "(none since the last decision)"),
+    fixed("owner-prompts", owner || "(none since the last finished decision)"),
   ];
   if (input.moveOut) {
     sections = fitPacket(

@@ -101,6 +101,25 @@ describe("owner prompts at a second call", () => {
   });
 });
 
+describe("owner prompts while an earlier decision is still running", () => {
+  it("shows a prompt no finished decision has seen, not the none label", () => {
+    e.seed({
+      id: "plan-done",
+      state: "finished",
+      createdAt: "2026-10-26T00:10:00.000Z",
+    });
+    e.seed({
+      id: "plan-running",
+      state: "running",
+      createdAt: "2026-10-26T00:20:00.000Z",
+    });
+    ownerPrompt("o1", "2026-10-26T00:15:00.000Z", "NOT-SEEN-BY-A-VERDICT");
+    const packet = packetOf(plan().decisionId);
+    expect(packet).toContain("NOT-SEEN-BY-A-VERDICT");
+    expect(packet).not.toContain("(none since the last finished decision)");
+  });
+});
+
 describe("the standing records in the packet", () => {
   it("carries a standing record and leaves an escalation's text out", () => {
     ownerPrompt("o1", "2026-10-26T00:10:00.000Z", "STANDING-TEXT");

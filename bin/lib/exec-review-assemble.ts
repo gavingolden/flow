@@ -71,7 +71,7 @@ function lastDecisionAt(home: string, meta: DecisionMeta): string | null {
       d.id !== meta.id &&
       d.slug === meta.slug &&
       d.pauseKey === meta.pauseKey &&
-      (d.state === "finished" || d.state === "landed" || d.state === "running"),
+      (d.state === "finished" || d.state === "landed"),
   );
   return earlier.reduce<string | null>(
     (best, d) => (best === null || d.createdAt > best ? d.createdAt : best),
