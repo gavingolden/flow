@@ -78,6 +78,18 @@ describe("flow-confidence-rubric: prose pins", () => {
     ).toBe(true);
   });
 
+  it("the canonical block reserves low for inputs no bounded read can settle", () => {
+    expect(
+      canonicalBlock.includes("only for inputs no bounded read can settle"),
+    ).toBe(true);
+  });
+
+  it("a weighing anchor never stands in for a repo-existence claim", () => {
+    expect(
+      canonicalBlock.includes("never stands in for a claim about what exists"),
+    ).toBe(true);
+  });
+
   it("discovery-instructions.md's mechanical-floor bullet counts '[confidence: low]' items", () => {
     const doc = read(canonicalPath);
     const start = doc.indexOf("**Mechanical floor.**");

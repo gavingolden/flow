@@ -100,6 +100,50 @@ work-without-stopping is in effect. The genuinely-binary case still exists
 (a boolean flag, a yes/no migration); the rule is to _check_ for a middle
 ground, not manufacture one where none exists.
 
+## Write every hand-off as a decision brief
+
+<!-- flow-decision-brief:begin -->
+
+Any message that hands a decision, recommendation, or status back to the person is a decision brief: written so they can act on it cold, as if they have forgotten the thread. Keep it structured and short; a one-line answer stays one line, and the weighing below applies only to a real choice between two or more options.
+
+- **Context first.** Open with a one-line TLDR of what this is about and why it came up, then the outcome or the decision needed.
+- **Needs you vs FYI.** State what you need from the person (a decision, an action, or nothing), kept apart from information they need not act on.
+- **Weigh on named axes.** Consider benefit, cost or effort, risk and reversibility, and ongoing burden; for software work also system complexity, UX value, and business value; add any axis the task itself turns on. Start the weighing with one line naming the axes where the options actually differ (always including risk and reversibility). Give one compact line per option naming its upside and downside, ranked with the recommendation first, and mark which options combine and which exclude each other. Put overflow in a file or a collapsed block, not the message.
+- **Tag each load-bearing claim.** `(checked)` means you read or ran it this session; `(inferred)` means reasoning you could not check; `(taste)` means a preference that is the person's call. Check anything a file read, a search, or a `--help` could settle before you lean on it, and change the recommendation if the check contradicts it; `(inferred)` is only for what no such check can settle.
+- **Commit, or mark it subjective.** Recommend one option and tie your confidence to the tags: high rests on checked claims or the person's own words, medium on a related precedent or an explicit weighing, low on inference. A weighing never stands in for a check on what exists. When taste decides, write `SUBJECTIVE — your call`, give your lean, and present the options evenly. When you do not know, say so and say how you would find out.
+- **Say what would change your mind.** One line naming the evidence that would flip the recommendation.
+- **End with next steps.** One step stays inline; two or more become numbered steps, naming who acts when more than one party does.
+- **Self-check before sending.** Would a reader who forgot the thread know what this is about? Is every checkable claim checked? Is the ask separate from the FYI? Are the next steps listed?
+
+<!-- flow-decision-brief:end -->
+
+The block above is copied byte-identically into
+`templates/references/agent-conduct.md` (drift-locked by
+`bin/decision-brief-lint.test.ts`) and into the owner's global
+principles, so edit all three together.
+
+**Inside flow.** The pause-output contract is unchanged: the brief is
+expressed through its existing slots (`**TLDR:**`, `**Needs
+attention:**`, `**Next action:**`), never as new slots. Inside artifacts
+governed by the confidence rubric, the tag follows the anchor form, not
+the confidence label: a path, quote, or read anchor is checked;
+`weighing:` or `inference` is inferred; a `taste —` anchor, `SUBJECTIVE —`,
+or `**Needs user input:**` is taste. `Flips if:` / `**Flips if:**` carries "what would change
+my mind" in interview and plan questions.
+
+### Check before you lean
+
+The facts rule binds a recommendation's own rationale, not only the
+questions asked: check each repo fact a `Recommended:` line leans on
+before rendering it. The interview playbook's `## 4` **Check before you
+lean.** paragraph and the narrowed `low` in the shared confidence rubric
+carry the rule at the steps where questions are composed.
+
+**Before:** "Recommended: b — a and d mostly exist already (low)", with
+no search run. **After:** the two searches run first, the recommendation
+states what they found `(checked)`, and the confidence is derived from
+that.
+
 ## Understand the ultimate goal behind the request, not just the literal ask
 
 Find what the user ultimately wants to fix, unblock, or speed up (the XY
