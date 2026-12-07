@@ -166,9 +166,7 @@ export function run(argv: string[], deps: FlowReviewModelDeps = {}): number {
 
   const rows = resolveRouting({ state, config });
   const row = rows.find((r) =>
-    isNamedSite(lens!)
-      ? r.phase === lens
-      : r.phase === `review-lens:${lens}`,
+    isNamedSite(lens!) ? r.phase === lens : r.phase === `review-lens:${lens}`,
   );
   if (!row) {
     // Unreachable given `isReviewLensName` above + `SPAWN_SITES` building one
