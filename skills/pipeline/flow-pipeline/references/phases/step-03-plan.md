@@ -243,7 +243,12 @@ skips are `review-timed-out` (`--check`'s give-up cap fired) and
 `reviewer-worker-died` (detached worker vanished, no result); both differ
 from `reviewer-timeout`, where the envelope survived one killed agy call. An `agy-model-unavailable` reviewer skip renders in the chat summary as "reviewer N's model is no longer offered by agy — run `flow doctor`" and rides the awaiting-approval `--why` as a demoted reviewer.
 `ran:true` weighs each material AGY point as INPUT (never a verdict), revises plan.md **once**
-where warranted, and appends a `### Cross-model review (AGY)` subsection
+where warranted, and writes a `### Cross-model review (AGY)` subsection
+(REPLACING any prior `### Cross-model review (AGY)` subsection and any prior
+`flow-plan-review-hash` marker wherever they sit — one subsection, one stamp)
+(at the end of `## Decision analysis` when the plan has one, else at the end of
+`## Open Questions` just before `### Product critique (blind)` — never under
+`## Cut list` or `## Request vetting`; any headings inside it are `####` or deeper)
 recording each point **accepted** or **overridden** — also record the
 run's `depth` and, per reviewer, `model`/`route`/`ran`/`skipReason`/`lensesEngaged`
 (as N/7) in the chat summary; a fallback reviewer (route `claude-headless`,
@@ -279,7 +284,8 @@ Then embed the marker hash — run `flow-plan-review --print-hash --plan-file
 "$WORKTREE/.flow-tmp/plan.md"` on the FINAL revised plan (never the
 pre-revision envelope hash, which would falsely re-fire the next pass) and
 embed its stdout as `<!-- flow-plan-review-hash: <sha> -->` inside the
-appended subsection.
+written subsection. The fingerprint ignores the stamp line and the subsection
+wherever they sit (the subsection ends at the next `#`/`##`/`###` heading).
 
 On a prepared manager `redirect` whose single point is the review request
 (`Run the cross-model plan review on this plan, fold in what it finds, and

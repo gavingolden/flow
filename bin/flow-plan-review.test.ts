@@ -15,6 +15,7 @@ import {
   REVIEWER_1_TIMEOUT,
   REVIEWER_2_TIMEOUT,
   run,
+  stripReviewFootprint,
   type DelegateEnvelope,
   type Deps,
   type FanoutAggregate,
@@ -598,6 +599,16 @@ describe("decision-analysis hash helpers (pure)", () => {
     expect(computeDecisionHash(b)).not.toBe(computeDecisionHash(a));
   });
 
+  it("readPriorHash returns the last marker so a stale earlier stamp cannot shadow a fresh one", () => {
+    const stale = "a".repeat(64);
+    const fresh = "b".repeat(64);
+    expect(
+      readPriorHash(
+        `<!-- flow-plan-review-hash: ${stale} -->\n...\n<!-- flow-plan-review-hash: ${fresh} -->`,
+      ),
+    ).toBe(fresh);
+  });
+
   it("readPriorHash is tolerant: null on absent or malformed marker", () => {
     expect(readPriorHash("no marker here")).toBeNull();
     expect(readPriorHash("<!-- flow-plan-review-hash: xyz -->")).toBeNull();
@@ -958,6 +969,20 @@ describe("computeDepth", () => {
     ].join("\n");
     expect(computeDepth(one)).toBe("standard");
     expect(computeDepth(two)).toBe("deep");
+  });
+
+  it("counts a '### D' subsection placed after the review notes, like the hash does", () => {
+    const plan = [
+      "## Decision analysis",
+      "### D1 — X vs Y",
+      "body",
+      "### Cross-model review (AGY)",
+      "notes",
+      "### D2 — A vs B",
+      "body",
+      "## Recommendation",
+    ].join("\n");
+    expect(computeDepth(plan)).toBe("deep");
   });
 
   it("a '### Task breakdown'-style heading does not count as a task", () => {
@@ -2624,5 +2649,159 @@ describe("run — deep tier Claude fallback", () => {
     const deps = makeDeps();
     run(BASE_ARGV, deps);
     expect(deps.calls.headless).toHaveLength(0);
+  });
+});
+
+// --- Placement-proof fingerprint: review notes + stamp anywhere -------------
+
+describe("computeDecisionHash — review footprint", () => {
+  const NOTES = [
+    "### Cross-model review (AGY)",
+    "",
+    "- note one about the approach",
+    "- note two about risk",
+  ].join("\n");
+  const stampLine = (h: string) => `<!-- flow-plan-review-hash: ${h} -->`;
+
+  const planWith = (opts: { cutExtra?: string; vettingExtra?: string }) =>
+    [
+      "# PRD",
+      "**Goal:** Ship CSV export quickly.",
+      "## Decision analysis",
+      "**Decision A** verdict X.",
+      "## Request vetting",
+      "- **Verdict:** adopt",
+      opts.vettingExtra ?? "",
+      "## Plan risks",
+      "the format may not match expectations.",
+      "## Cut list",
+      "- drop the legacy exporter.",
+      opts.cutExtra ?? "",
+      "# Task breakdown",
+      "### Task 1: do a thing",
+    ].join("\n");
+
+  const BARE = planWith({});
+
+  it("should match before and after the stamp is written when the notes sit under the cut list", () => {
+    const unstamped = planWith({ cutExtra: `${NOTES}\n` });
+    const h = computeDecisionHash(unstamped);
+    const stamped = planWith({ cutExtra: `${NOTES}\n\n${stampLine(h)}\n` });
+    expect(computeDecisionHash(stamped)).toBe(h);
+    expect(readPriorHash(stamped)).toBe(computeDecisionHash(stamped));
+    expect(h).toBe(computeDecisionHash(BARE));
+  });
+
+  it("should match when the notes and stamp sit under Open Questions before Decision analysis", () => {
+    const plan = BARE.replace(
+      "## Decision analysis",
+      `## Open Questions\n\n${NOTES}\n\n${stampLine("a".repeat(64))}\n\n## Decision analysis`,
+    );
+    expect(computeDecisionHash(plan)).toBe(computeDecisionHash(BARE));
+    expect(readPriorHash(plan)).toBe("a".repeat(64));
+  });
+
+  it("should not change when the notes are appended under Request vetting", () => {
+    const plan = planWith({ vettingExtra: `${NOTES}\n` });
+    expect(computeDecisionHash(plan)).toBe(computeDecisionHash(BARE));
+  });
+
+  it.each([
+    [
+      "after the Goal line",
+      (p: string, s: string) => p.replace("quickly.", `quickly.\n${s}`),
+    ],
+    [
+      "inside Decision analysis",
+      (p: string, s: string) => p.replace("verdict X.", `verdict X.\n${s}`),
+    ],
+    [
+      "inside Cut list",
+      (p: string, s: string) => p.replace("exporter.", `exporter.\n${s}`),
+    ],
+    [
+      "inside Request vetting",
+      (p: string, s: string) =>
+        p.replace("**Verdict:** adopt", `**Verdict:** adopt\n${s}`),
+    ],
+    ["at end of file", (p: string, s: string) => `${p}\n${s}\n`],
+  ])("should not change when the stamp line sits %s", (_name, insert) => {
+    const plan = insert(BARE, stampLine("b".repeat(64)));
+    expect(computeDecisionHash(plan)).toBe(computeDecisionHash(BARE));
+  });
+
+  it("should not change when the stamp trails a cut-list bullet on the same line", () => {
+    const plan = BARE.replace(
+      "exporter.",
+      `exporter. ${stampLine("c".repeat(64))}`,
+    );
+    expect(computeDecisionHash(plan)).toBe(computeDecisionHash(BARE));
+  });
+
+  it("should not change when a re-review rewrites the notes and stamp", () => {
+    const first = planWith({
+      cutExtra: `${NOTES}\n\n${stampLine("d".repeat(64))}\n`,
+    });
+    const second = planWith({
+      cutExtra: `### Cross-model review (AGY)\n\n- entirely different notes\n\n${stampLine("e".repeat(64))}\n`,
+    });
+    expect(computeDecisionHash(first)).toBe(computeDecisionHash(second));
+  });
+
+  it("should change when authored text above the notes is edited", () => {
+    const base = planWith({ cutExtra: `${NOTES}\n` });
+    expect(computeDecisionHash(base.replace("legacy", "old"))).not.toBe(
+      computeDecisionHash(base),
+    );
+    const vet = planWith({ vettingExtra: `${NOTES}\n` });
+    expect(
+      computeDecisionHash(
+        vet.replace("**Verdict:** adopt", "**Verdict:** drop"),
+      ),
+    ).not.toBe(computeDecisionHash(vet));
+  });
+
+  it("should still count a subsection placed after the notes", () => {
+    const inDecision = BARE.replace(
+      "## Request vetting",
+      `${NOTES}\n\n### D3 — later choice\nbody one\n## Request vetting`,
+    );
+    expect(computeDecisionHash(inDecision)).not.toBe(computeDecisionHash(BARE));
+    expect(
+      computeDecisionHash(inDecision.replace("body one", "body two")),
+    ).not.toBe(computeDecisionHash(inDecision));
+
+    const inCut = planWith({
+      cutExtra: `${NOTES}\n\n### Kept subsection\nkeep one\n`,
+    });
+    expect(computeDecisionHash(inCut.replace("keep one", "keep two"))).not.toBe(
+      computeDecisionHash(inCut),
+    );
+  });
+
+  it("should strip a deeper heading inside the notes with them", () => {
+    const withDeep = planWith({
+      cutExtra: `${NOTES}\n\n#### Detail\ndeep one\n`,
+    });
+    expect(computeDecisionHash(withDeep)).toBe(computeDecisionHash(BARE));
+    expect(computeDecisionHash(withDeep.replace("deep one", "deep two"))).toBe(
+      computeDecisionHash(withDeep),
+    );
+  });
+
+  it("stripReviewFootprint removes the subsection and marker but keeps surrounding text", () => {
+    const text = [
+      "keep A",
+      NOTES,
+      "#### deeper",
+      "gone",
+      "## Next",
+      "keep B",
+      stampLine("f".repeat(64)),
+      `keep C ${stampLine("f".repeat(64))}`,
+    ].join("\n");
+    expect(stripReviewFootprint(text)).toBe(
+      ["keep A", "## Next", "keep B", "keep C "].join("\n"),
+    );
   });
 });

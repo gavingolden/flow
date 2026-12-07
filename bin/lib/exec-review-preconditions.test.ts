@@ -127,6 +127,20 @@ describe("checkPlanPreconditions", () => {
     expect(failed(check(stale))).toBe("cross-model-stale");
   });
 
+  it("review notes under the cut list do not read as stale", () => {
+    const layout = (stampLine: string, bullet = "drop the legacy exporter") =>
+      BASE_PLAN.replace(
+        "# Task breakdown",
+        `## Cut list\n\n- ${bullet}\n\n### Cross-model review (AGY)\n\n- notes about scope\n\n${stampLine}\n\n# Task breakdown`,
+      );
+    const h = computeDecisionHash(layout(""));
+    const plan = layout(`<!-- flow-plan-review-hash: ${h} -->`);
+    expect(check(plan).ok).toBe(true);
+    expect(failed(check(plan.replace("legacy exporter", "old exporter")))).toBe(
+      "cross-model-stale",
+    );
+  });
+
   it("anchor-unresolved: a missing file, or a line past the end", () => {
     const withAnchor = stamp(`${BASE_PLAN}\n[anchor: bin/lib/state.ts:99]\n`);
     expect(

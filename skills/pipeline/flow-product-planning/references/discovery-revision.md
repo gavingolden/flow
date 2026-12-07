@@ -17,13 +17,13 @@ redirect did not touch and destroys embedded markers. Follow this contract:
    **byte-for-byte as it was** — do not re-word, re-order, or re-flow prose the redirect
    did not ask you to change.
 3. **Preserve embedded markers verbatim.** The `### Cross-model review (AGY)` subsection
-   under `## Decision analysis` AND its `<!-- flow-plan-review-hash: <sha> -->` marker are
+   wherever it sits AND its `<!-- flow-plan-review-hash: <sha> -->` marker are
    **MUST-NOT-REGENERATE**: leave them exactly as written unless the redirect materially
    changes one of the FOUR hashed inputs — the `**Goal:**` line, `## Decision analysis`,
    `## Cut list`, or `## Request vetting`. (If it does, edit the affected body and leave the stale marker — after
    the re-review the supervisor recomputes the hash over the final revised plan via
    `flow-plan-review --print-hash` and re-embeds it; the tolerant hash-read self-heals a
-   lost marker, but needlessly rewriting it forces a wasteful re-review.) The
+   lost marker, but needlessly rewriting it forces a wasteful re-review.) Keep the subsection last in its host section: add any new content to `## Decision analysis` ABOVE `### Cross-model review (AGY)` (text below it is stripped from the fingerprint until the next heading, so a real edit there would skip the re-review), and when the subsection sits under `## Open Questions`, item 6's new entries go ABOVE both it and `### Product critique (blind)`. The
    `### Product critique (blind)` subsection under `## Open Questions` (written by
    `/flow-pipeline` step 3's supervisor after the blind product critic runs) is
    likewise MUST-NOT-REGENERATE: keep it verbatim and keep it the last subsection

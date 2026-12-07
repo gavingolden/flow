@@ -484,8 +484,9 @@ falsely re-fires the review on the very next pass (safe direction — never
 a wrong-skip — but it defeats the `decision-analysis-unchanged` skip for
 exactly the plans that got a cross-model review plus a revision). The
 `<!-- flow-plan-review-hash: <sha> -->` marker sits inside the
-`### Cross-model review (AGY)` subsection, which the hash **excludes**,
-so embedding it after computing the hash does not invalidate it.
+`### Cross-model review (AGY)` subsection; the fingerprint ignores the
+stamp line and that subsection in every section (the subsection ends at the
+next `#`/`##`/`###` heading), so embedding it after computing the hash does not invalidate it.
 
 **Re-fire across passes (revision/redirect).** On a step-3 re-entry the
 supervisor re-runs `flow-plan-review` unconditionally, but the helper
@@ -495,10 +496,10 @@ line, the `## Decision analysis` body, the `## Cut list` body, or the
 `## Request vetting` body (widened from the original Decision-analysis-
 only scope so a goal-conflicting edit, a cut-list-only edit, or a
 vetting-verdict change also re-fires the review): it hashes each input
-independently (each normalized; `## Decision analysis` also excludes the
-`### Cross-model review (AGY)` subsection, and `## Request vetting`
-excludes any `- **Cross-model case against:**` line — both
-section-specific exclusions that are NOT generalized to `## Cut list`)
+independently (each normalized; `stripReviewFootprint` first strips the
+stamp and the `### Cross-model review (AGY)` subsection plan-wide, before all
+four extractors, and `## Request vetting` also excludes any
+`- **Cross-model case against:**` line)
 and compares the combined key to the marker embedded on the prior pass,
 emitting `{ran:false, skipReason:"decision-analysis-unchanged"}` when they
 match (normalized, so incidental whitespace / bullet churn from an
@@ -549,10 +550,10 @@ Subagent exemption (#2 in Hard rules), not a Bash fan-out, and it never
 reads repository code: it argues the plan against the standing product
 brief, blind to the implementation.
 
-**Why this subsection sits OUTSIDE the three hashed inputs.** The critique
+**Why this subsection sits OUTSIDE the four hashed inputs.** The critique
 is reconciled into a `### Product critique (blind)` subsection under
 `## Open Questions` in plan.md — deliberately NOT inside `**Goal:**`,
-`## Decision analysis`, or `## Cut list`, the three sections
+`## Decision analysis`, `## Cut list`, or `## Request vetting`, the four sections
 `bin/flow-plan-review.ts`'s `--print-hash` hashes for its own
 `decision-analysis-unchanged` re-fire check. Writing the critique
 subsection therefore never itself re-fires the (agy-spending) Layer-2

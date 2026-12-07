@@ -114,7 +114,8 @@
  * bullet-char churn during an unrelated revision edit does not needlessly
  * re-fire the review; a missing or malformed prior marker re-fires
  * (safe/wasteful) and self-heals (the run re-emits the hash), never a
- * wrong-skip.
+ * wrong-skip. The fingerprint ignores the review notes subsection and the
+ * stamp wherever they sit in the plan (`stripReviewFootprint`).
  *
  * --print-hash: a compute-only mode that prints `computeDecisionHash` of the
  * plan named by `--plan-file` with NO agy call and NO config gate — tolerant
@@ -402,11 +403,11 @@ export function computeDepth(planText: string): "standard" | "deep" {
 /**
  * Extracts the `## Decision analysis` section BODY — from the heading to the
  * next `## ` OR `# ` heading (Recommendation follows it on a lint-clean
- * plan) or EOF — EXCLUDING any `### Cross-model review (AGY)` subsection
- * this helper appends on a prior run. Excluding the subsection is
- * load-bearing: it is what lets a revision that only appends/edits the
- * review output hash equal, so the review does not re-fire on its own
- * footprint. Returns "" when the section is absent.
+ * plan) or EOF, computed over `stripReviewFootprint(planText)` so the
+ * `### Cross-model review (AGY)` subsection and hash marker never count
+ * (one exclusion rule for the hash and `computeDepth`; stripping is
+ * idempotent, so callers may pass raw or pre-stripped text). Returns ""
+ * when the section is absent.
  *
  * Terminator regex bounds, both load-bearing:
  * (a) LOWER bound (why `/^## /` alone isn't enough): flow-plan-lint.ts's
@@ -423,13 +424,10 @@ export function computeDepth(planText: string): "standard" | "deep" {
  *     INSIDE the Decision analysis body. An h3 terminator would truncate
  *     the body early AND silently downgrade `computeDepth` from `"deep"` to
  *     `"standard"` (`DECISION_SUBSECTION_RE = /^### D\d/gm` above counts
- *     those subsections for the depth tier). Excluding the one h3 that
- *     *must* be excluded (the AGY subsection) is the separate exclusion
- *     loop's job below, not the terminator's — same discipline
- *     `extractCutListBody`'s docstring warns against generalizing.
+ *     those subsections for the depth tier).
  */
-export function extractDecisionAnalysisBody(planText: string): string {
-  const lines = planText.split("\n");
+export function extractDecisionAnalysisBody(rawPlanText: string): string {
+  const lines = stripReviewFootprint(rawPlanText).split("\n");
   const startIdx = lines.findIndex((l) => /^## Decision analysis/.test(l));
   if (startIdx === -1) return "";
   let endIdx = lines.length;
@@ -439,22 +437,43 @@ export function extractDecisionAnalysisBody(planText: string): string {
       break;
     }
   }
-  let bodyEnd = endIdx;
-  for (let i = startIdx + 1; i < endIdx; i++) {
-    if (/^### Cross-model review \(AGY\)/.test(lines[i])) {
-      bodyEnd = i;
-      break;
+  return lines.slice(startIdx + 1, endIdx).join("\n");
+}
+
+const REVIEW_NOTES_HEADING_RE = /^### Cross-model review \(AGY\)/;
+const REVIEW_HASH_MARKER_RE_G =
+  /<!--\s*flow-plan-review-hash:\s*[0-9a-fA-F]{64}\s*-->/g;
+
+/**
+ * Removes the review footprint from the whole plan so the fingerprint is
+ * placement-proof: every `### Cross-model review (AGY)` subsection (heading
+ * through the line before the next `#`/`##`/`###` heading, or EOF) and every
+ * `flow-plan-review-hash` marker (a marker-only line is dropped; on a mixed
+ * line only the marker text goes). Pure string work — never throws.
+ */
+export function stripReviewFootprint(planText: string): string {
+  const out: string[] = [];
+  let inNotes = false;
+  for (const line of planText.split("\n")) {
+    if (REVIEW_NOTES_HEADING_RE.test(line)) {
+      inNotes = true;
+      continue;
     }
+    if (inNotes) {
+      if (/^#{1,3} /.test(line)) inNotes = false;
+      else continue;
+    }
+    const stripped = line.replace(REVIEW_HASH_MARKER_RE_G, "");
+    if (stripped !== line && stripped.trim() === "") continue;
+    out.push(stripped);
   }
-  return lines.slice(startIdx + 1, bodyEnd).join("\n");
+  return out.join("\n");
 }
 
 /**
  * Extracts the `## Cut list` section body — from the heading to the next
- * `## ` heading or EOF. Deliberately a PLAIN extractor: unlike
- * `extractDecisionAnalysisBody`, it does NOT exclude any subsection —
- * that truncation is a hidden invariant specific to Decision analysis'
- * own AGY-review footprint and must not be generalized here. Returns ""
+ * `## ` heading or EOF. A plain extractor: the review footprint is
+ * stripped plan-wide by `stripReviewFootprint` before extraction. Returns ""
  * when the section is absent.
  */
 function extractCutListBody(planText: string): string {
@@ -474,16 +493,12 @@ function extractCutListBody(planText: string): string {
 /**
  * Extracts the `## Request vetting` section BODY — from the heading to the
  * next `## ` heading or EOF — EXCLUDING any `- **Cross-model case
- * against:**` line. That exclusion mirrors `extractDecisionAnalysisBody`'s
- * own `### Cross-model review (AGY)` exclusion above: the line is the
- * supervisor's post-hoc reconciliation of the battery's lens-7
- * (`Adversarial premise`) finding onto the section
+ * against:**` line: the supervisor's post-hoc reconciliation of the
+ * battery's lens-7 (`Adversarial premise`) finding onto the section
  * (skills/pipeline/flow-pipeline/SKILL.md step 3), not authored content,
- * so appending it on reconciliation must never re-fire the review.
- * Deliberately its OWN function rather than a widened `extractCutListBody`
- * — that extractor's docstring explicitly forbids generalizing a
- * subsection exclusion into it; the exclusion here belongs to Request
- * vetting's own footprint only. Returns "" when the section is absent.
+ * so appending it on reconciliation must never re-fire the review. The
+ * review notes subsection and stamp are already stripped plan-wide by
+ * `stripReviewFootprint` before this runs. Returns "" when absent.
  */
 function extractRequestVettingBody(planText: string): string {
   const lines = planText.split("\n");
@@ -509,8 +524,8 @@ function extractRequestVettingBody(planText: string): string {
  * per-line trailing whitespace, normalize a leading `*`/`+` bullet marker to
  * `-`, collapse blank-line runs to one, and strip leading/trailing blank
  * lines. Pure string work — never throws. Shared by every hashed section
- * (Decision analysis and Cut list), not Decision-analysis-specific despite
- * the name.
+ * (Decision analysis, Cut list and Request vetting), not
+ * Decision-analysis-specific despite the name.
  */
 export function normalizeDecisionBody(body: string): string {
   const normed = body
@@ -539,9 +554,13 @@ export function normalizeDecisionBody(body: string): string {
  * Widened (originally Decision-analysis-only, then Cut-list, now Request
  * vetting) so a goal-conflicting edit, a cut-list-only edit, or a
  * vetting-verdict change also re-fires the review. The revision-pass
- * re-fire guard compares this against the embedded marker.
+ * re-fire guard compares this against the embedded marker. The review
+ * footprint (notes subsection + stamp) is stripped plan-wide first, so the
+ * hash is the same wherever the notes sit and whether or not the stamp
+ * has been written.
  */
-export function computeDecisionHash(planText: string): string {
+export function computeDecisionHash(rawPlanText: string): string {
+  const planText = stripReviewFootprint(rawPlanText);
   const goalLine = (extractGoalLine(planText) ?? "").trim();
   const decisionBody = normalizeDecisionBody(
     extractDecisionAnalysisBody(planText),
@@ -564,9 +583,12 @@ export function computeDecisionHash(planText: string): string {
  * compare against `computeDecisionHash`'s output.
  */
 export function readPriorHash(planText: string): string | null {
-  const m = planText.match(
-    /<!--\s*flow-plan-review-hash:\s*([0-9a-fA-F]{64})\s*-->/,
-  );
+  const all = [
+    ...planText.matchAll(
+      /<!--\s*flow-plan-review-hash:\s*([0-9a-fA-F]{64})\s*-->/g,
+    ),
+  ];
+  const m = all.at(-1);
   return m ? m[1].toLowerCase() : null;
 }
 
