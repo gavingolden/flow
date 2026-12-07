@@ -315,7 +315,8 @@ export function buildFixedStepRows(read: ReadConfigFile): FixedStepRow[] {
       effortSource: "model name",
       limit: GEMINI_LENS_RETRY_TIMEOUT,
       limitSource: "fixed",
-      reason: "the diff-only retry after a timeout; not configurable",
+      reason:
+        "the diff-only retry after a refused tool call or an exhausted output budget; not configurable",
     },
   ];
 }
