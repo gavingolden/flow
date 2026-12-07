@@ -21,10 +21,12 @@ leaves the prose supervisor whole.
   `flow-review-stage` script would change who starts them, not what runs, and
   would add a second way of orchestrating to maintain.
 - **Value to the owner: low.** Since 2026-10-01 the review-lens telemetry
-  holds 272 review records, and 8 of 75 `needs-human` stops were a review lens
-  being stopped. Nothing else the owner sees would change, and the manager
-  built in `re-evaluate-supervisor-roles-sit` is changing how escalations
-  reach the owner.
+  holds 272 review records, and 8 of the 56 `needs-human` stops that came from
+  a real pipeline were a review lens being stopped. All 8 predate PR #1060
+  (merged 2026-11-10), which turned that stop into a skipped lens; none has
+  been recorded since. Nothing else the owner sees would change, and the
+  manager built in `re-evaluate-supervisor-roles-sit` is changing how
+  escalations reach the owner.
 - **AI quality: unproven.** The prose supervisor scored 0.875 to 1.0 on the f1
   suites before the port (D6), so there is little to win. At least 4 of those
   8 stops were named as safeguards stops, which a script does not prevent; in
@@ -40,10 +42,12 @@ the same attention.
 
 **What is carried forward.** One finding from the review stands on its own
 and does not need a workflow script: escalation reason names are free text.
-Since 2026-10-01, 75 `needs-human` stops carried 48 different reason strings,
-and 45 of the 72 that came from a real pipeline matched no recovery recipe in
-`bin/flow-gate-summary.ts`, so the owner got the generic "attach and read the
-scrollback" line. That is its own pipeline, `fixed-escalation-reason-names`
+Since 2026-10-01, 43 of the 56 `needs-human` stops that came from a real
+pipeline matched no recovery recipe in `bin/flow-gate-summary.ts`, so the
+owner got the generic "attach and read the scrollback" line. (The log holds
+75 such rows; 19 were written by one test run on 2026-11-08. The first
+version of this note counted only 3 of those and so said 45 of 72 and 8 of
+75.) That is its own pipeline, `fixed-escalation-reason-names`
 (launched 2026-12-06, in no epic); f7's run index and Haiku triage are not
 part of it.
 
