@@ -40,7 +40,7 @@ import { readState, type PipelineState } from "./lib/state";
 
 const USAGE =
   "usage: flow-review-model <lens> [--slug <slug>] [--config <path>] [--state <path>] [--json]\n" +
-  `  <lens> must be one of: ${REVIEW_LENS_NAMES.join(", ")}, consolidator`;
+  `  <lens> must be one of: ${REVIEW_LENS_NAMES.join(", ")}, consolidator, product-critic`;
 
 export type FlowReviewModelDeps = {
   /** Injectable config reader (test seam); defaults to the real `~/.flow/config.json` read. */
@@ -57,10 +57,11 @@ function isReviewLensName(v: string): v is ReviewLensName {
   return (REVIEW_LENS_NAMES as readonly string[]).includes(v);
 }
 
-/** `consolidator` is a valid `<lens>` argument alongside the seven review lenses —
- * it resolves the `consolidator` spawn site (not a `review-lens:*` row). */
-function isConsolidator(v: string): boolean {
-  return v === "consolidator";
+/** `consolidator` and `product-critic` are valid `<lens>` arguments alongside
+ * the seven review lenses — each resolves its own spawn site (not a
+ * `review-lens:*` row). */
+function isNamedSite(v: string): boolean {
+  return v === "consolidator" || v === "product-critic";
 }
 
 export function fileReader(path: string): ReadConfigFile {
@@ -132,9 +133,9 @@ export function run(argv: string[], deps: FlowReviewModelDeps = {}): number {
   }
 
   lens = positionals[0];
-  if (!lens || (!isReviewLensName(lens) && !isConsolidator(lens))) {
+  if (!lens || (!isReviewLensName(lens) && !isNamedSite(lens))) {
     stderr(
-      `flow-review-model: unknown lens '${lens ?? ""}' — expected one of: ${REVIEW_LENS_NAMES.join(", ")}, consolidator`,
+      `flow-review-model: unknown lens '${lens ?? ""}' — expected one of: ${REVIEW_LENS_NAMES.join(", ")}, consolidator, product-critic`,
     );
     return 2;
   }
@@ -165,8 +166,8 @@ export function run(argv: string[], deps: FlowReviewModelDeps = {}): number {
 
   const rows = resolveRouting({ state, config });
   const row = rows.find((r) =>
-    isConsolidator(lens!)
-      ? r.phase === "consolidator"
+    isNamedSite(lens!)
+      ? r.phase === lens
       : r.phase === `review-lens:${lens}`,
   );
   if (!row) {

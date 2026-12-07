@@ -59,6 +59,7 @@ describe("readEffortsConfig", () => {
       "fixApplier",
       "uiDriver",
       "consolidator",
+      "productCritic",
       "mergeResolver",
       "manager",
     ]);

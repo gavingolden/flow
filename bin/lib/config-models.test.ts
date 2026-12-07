@@ -327,10 +327,10 @@ describe("runConfigModelsCli", () => {
     expect(out.length).toBe(1);
     const parsed = JSON.parse(out[0]);
     expect(Array.isArray(parsed)).toBe(true);
-    // 8 original spawn sites + 8 review-lens rows (bug-detection, security,
+    // 9 original spawn sites (incl. product-critic) + 8 review-lens rows (bug-detection, security,
     // pattern-consistency, performance, supply-chain, test-coverage,
     // product, intent-guess) + the config-only `ui-driver` row
-    expect(parsed.length).toBe(17);
+    expect(parsed.length).toBe(18);
     for (const r of parsed) {
       expect(r).toHaveProperty("phase");
       expect(r).toHaveProperty("model");
@@ -352,7 +352,7 @@ describe("runConfigModelsCli", () => {
     );
     expect(product).toMatchObject({
       model: "opus",
-      source: "pinned (opus)",
+      source: "built-in (opus)",
       effort: "medium",
       effortSource: "built-in (review-lens:product)",
     });

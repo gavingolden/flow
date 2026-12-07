@@ -341,13 +341,36 @@ describe("resolveRouting — state per-phase overrides", () => {
   });
 });
 
+describe("resolveRouting — product critic", () => {
+  it("follows the planning model, with models.productCritic layered above it", () => {
+    const rows = (config: Record<string, string>, modelPlanning?: "opus") =>
+      resolveRouting({
+        state: modelPlanning ? st({ modelPlanning }) : null,
+        config,
+      });
+    expect(row(rows({}), "product-critic")).toMatchObject({ model: "" });
+    expect(row(rows({ planning: "sonnet" }), "product-critic").model).toBe(
+      "sonnet",
+    );
+    expect(
+      row(rows({ planning: "sonnet" }, "opus"), "product-critic").model,
+    ).toBe("opus");
+    expect(
+      row(
+        rows({ planning: "sonnet", productCritic: "haiku" }, "opus"),
+        "product-critic",
+      ).model,
+    ).toBe("haiku");
+  });
+});
+
 describe("resolveRouting — product lens", () => {
-  it("is a literal opus on every session model, with a pinned source", () => {
+  it("is a literal opus on every session model, with a built-in source", () => {
     for (const model of ["fable", "sonnet", "opus"] as const) {
       const rows = resolveRouting({ state: st({ model }), config: {} });
       expect(row(rows, PRODUCT_PHASE)).toMatchObject({
         model: "opus",
-        source: "pinned (opus)",
+        source: "built-in (opus)",
       });
     }
   });
@@ -654,8 +677,8 @@ describe("drift lint: SPAWN_SITES agrees with model-routing.md", () => {
   );
   const parsed = parsePrecedenceTable(md);
 
-  it("parses every precedence-table row (8 original + 8 review-lens rows incl. product + ui-driver)", () => {
-    expect(parsed.length).toBe(17);
+  it("parses every precedence-table row (9 original incl. product-critic + 8 review-lens rows incl. product + ui-driver)", () => {
+    expect(parsed.length).toBe(18);
     for (const r of parsed) expect(r.fallback).not.toBe("unknown");
   });
 
