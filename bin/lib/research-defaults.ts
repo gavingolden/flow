@@ -77,29 +77,32 @@ export function resolveTimeout(
   return value;
 }
 
-// Resolve the gather/refute/refute-fallback models from ONE injected config.
-// Precedence per model: legacy `research.model` / `research.refuteModel`, then
-// `delegate.models.<surface>`, then the DELEGATE_MODEL_DEFAULTS table. Reads
-// the config through extractDelegateModelsKey, never resolveDelegateModel,
-// whose override notice would pollute stderr and which reads the global file
-// instead of the injected config.
+export type ResearchModelRow = { model: string; source: string };
+
+// Resolve the gather/refute/refute-fallback models (and where each came from)
+// from ONE injected config. Precedence per model: legacy `research.model` /
+// `research.refuteModel`, then `delegate.models.<surface>`, then the
+// DELEGATE_MODEL_DEFAULTS table. Reads the config through
+// extractDelegateModelsKey, never resolveDelegateModel, whose override notice
+// would pollute stderr and which reads the global file instead of the
+// injected config.
 //
 // Diversity guard: a refute equal to gather takes the fallback; when the
 // fallback also equals gather, the refute default is used, so the refute
 // pass never runs on the same model as gather.
-export function resolveModels(
+export function describeResearchModels(
   config: unknown,
-  warn: (line: string) => void = console.error,
+  warn: (line: string) => void = () => {},
 ): {
-  gatherModel: string;
-  refuteModel: string;
-  refuteFallbackModel: string;
+  gather: ResearchModelRow;
+  refute: ResearchModelRow;
+  refuteFallback: ResearchModelRow;
 } {
   const research = readResearchObject(config);
   const pick = (
     legacyKey: "model" | "refuteModel" | null,
     surface: "researchGather" | "researchRefute" | "researchRefuteFallback",
-  ): string => {
+  ): ResearchModelRow => {
     const legacy = legacyKey === null ? undefined : research[legacyKey];
     const twin = extractDelegateModelsKey(config, surface);
     const present = (v: unknown) => v !== undefined && v !== null;
@@ -119,21 +122,48 @@ export function resolveModels(
           `flow-research-run: research.${legacyKey} and delegate.models.${surface} are both set; research.${legacyKey} wins.`,
         );
       }
-      return legacy;
+      return { model: legacy, source: `config (research.${legacyKey})` };
     }
-    return nonEmpty(twin) ? twin : (DELEGATE_MODEL_DEFAULTS[surface] as string);
+    if (nonEmpty(twin)) {
+      return { model: twin, source: `config (delegate.models.${surface})` };
+    }
+    const builtIn = DELEGATE_MODEL_DEFAULTS[surface] as string;
+    return { model: builtIn, source: `built-in (${builtIn})` };
   };
-  const gatherModel = pick("model", "researchGather");
-  let refuteModel = pick("refuteModel", "researchRefute");
-  const refuteFallbackModel = pick(null, "researchRefuteFallback");
-  if (refuteModel === gatherModel) {
-    refuteModel =
-      refuteFallbackModel !== gatherModel
-        ? refuteFallbackModel
-        : (DELEGATE_MODEL_DEFAULTS.researchRefute as string);
+  const gather = pick("model", "researchGather");
+  let refute = pick("refuteModel", "researchRefute");
+  const refuteFallback = pick(null, "researchRefuteFallback");
+  if (refute.model === gather.model) {
+    const swapped =
+      refuteFallback.model !== gather.model
+        ? refuteFallback
+        : (() => {
+            const d = DELEGATE_MODEL_DEFAULTS.researchRefute as string;
+            return { model: d, source: `built-in (${d})` };
+          })();
+    refute = {
+      model: swapped.model,
+      source: `${swapped.source}; diversity guard, the refute model matched gather`,
+    };
     warn(
-      `flow-research-run: the refute model matched the gather model; using ${refuteModel} for the refute pass.`,
+      `flow-research-run: the refute model matched the gather model; using ${refute.model} for the refute pass.`,
     );
   }
-  return { gatherModel, refuteModel, refuteFallbackModel };
+  return { gather, refute, refuteFallback };
+}
+
+export function resolveModels(
+  config: unknown,
+  warn: (line: string) => void = console.error,
+): {
+  gatherModel: string;
+  refuteModel: string;
+  refuteFallbackModel: string;
+} {
+  const r = describeResearchModels(config, warn);
+  return {
+    gatherModel: r.gather.model,
+    refuteModel: r.refute.model,
+    refuteFallbackModel: r.refuteFallback.model,
+  };
 }

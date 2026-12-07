@@ -20,6 +20,8 @@ import {
   formatEffortCell,
   isSessionEffortKnown,
   MODEL_FOOTERS,
+  buildStepRows,
+  printStepTables,
   type ModelRows,
 } from "./config-models";
 import { collectLaunchConfigWarnings } from "./launch-config";
@@ -97,14 +99,24 @@ export function runConfigAllCli(
   const models: ModelRows = buildModelRows(read, state, options.env);
   const launchRows: LaunchRow[] = buildLaunchRows(read, state);
   const settingsRows: SettingRow[] = buildSettingsRows(read);
+  const steps = buildStepRows(read);
 
   const groups: Group[] = [
-    { group: "models", timing: MODELS_TIMING, rows: models.rows },
+    {
+      group: "models",
+      timing: MODELS_TIMING,
+      rows: [
+        ...models.rows.map((r) => ({ kind: "claude" as const, ...r })),
+        ...steps.google,
+        ...steps.fixed,
+      ],
+    },
     { group: "launch", timing: LAUNCH_TIMING, rows: launchRows },
     { group: "settings", timing: SETTINGS_TIMING, rows: settingsRows },
   ];
 
   if (json) {
+    for (const w of steps.warnings) console.error(`flow config all: ${w}`);
     console.log(JSON.stringify({ groups }));
     return 0;
   }
@@ -132,6 +144,7 @@ export function runConfigAllCli(
     ],
     models.rows,
   );
+  printStepTables(steps);
   console.log("");
   for (const footer of MODEL_FOOTERS) console.log(dim(footer));
   console.log("");

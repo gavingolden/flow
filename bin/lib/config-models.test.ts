@@ -20,6 +20,9 @@ const st = (partial: Partial<PipelineState>): PipelineState =>
     ...partial,
   }) as PipelineState;
 
+const claudeRows = (rows: { kind: string }[]) =>
+  rows.filter((r) => r.kind === "claude") as (ResolvedRow & { kind: string })[];
+
 describe("runConfigModelsCli", () => {
   let logSpy!: ReturnType<typeof vi.spyOn>;
   let errSpy!: ReturnType<typeof vi.spyOn>;
@@ -170,7 +173,7 @@ describe("runConfigModelsCli", () => {
       env: { CLAUDE_CODE_EFFORT_LEVEL: "max" },
     });
     expect(code).toBe(0);
-    for (const r of JSON.parse(out[0])) {
+    for (const r of claudeRows(JSON.parse(out[0]))) {
       expect(r.effort).toBe("max");
       expect(r.effortSource).toBe("env (CLAUDE_CODE_EFFORT_LEVEL)");
     }
@@ -193,7 +196,7 @@ describe("runConfigModelsCli", () => {
       read: reader(undefined),
       env: { CLAUDE_CODE_EFFORT_LEVEL: "bogus" },
     });
-    for (const r of JSON.parse(out[0])) {
+    for (const r of claudeRows(JSON.parse(out[0]))) {
       expect(r.effortSource).not.toContain("env (CLAUDE_CODE_EFFORT_LEVEL)");
     }
     out.length = 0;
@@ -319,6 +322,82 @@ describe("runConfigModelsCli", () => {
     );
   });
 
+  it("--json names every Google-plan and fixed step exactly once, grouped by kind", () => {
+    runConfigModelsCli(["--json"], { read: reader(undefined) });
+    const parsed = JSON.parse(out[0]) as { kind: string; phase: string }[];
+    const names = (k: string) =>
+      parsed.filter((r) => r.kind === k).map((r) => r.phase);
+    expect(names("google")).toEqual([
+      "review-lens (Gemini)",
+      "intent-guess (Gemini)",
+      "lens-reroute",
+      "research-gather",
+      "research-refute",
+      "research-refute-fallback",
+      "plan-review-1",
+      "plan-review-2",
+      "blind-survey-1",
+      "blind-survey-2",
+      "claude-lenses (delegated)",
+      "scout (delegated)",
+    ]);
+    expect(names("fixed")).toEqual([
+      "blind-judge",
+      "ui-design-critic",
+      "explanation-judge",
+      "plan-review-fallback",
+      "epic-manager",
+      "gemini-lens retry",
+    ]);
+    const all = parsed.map((r) => `${r.kind}:${r.phase}`);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("a configured limit shows its value and config source in the Google row", () => {
+    runConfigModelsCli(["--json"], {
+      read: reader({ delegate: { timeouts: { planReview: "25m" } } }),
+    });
+    const row = JSON.parse(out[0]).find(
+      (r: { phase: string }) => r.phase === "plan-review-1",
+    );
+    expect(row).toMatchObject({
+      kind: "google",
+      limit: "25m",
+      limitSource: "config (delegate.timeouts.planReview)",
+      giveUpSec: 1500 + 300,
+    });
+  });
+
+  it("an inactive delegation reads off, and the default Carbon review lens is a built-in", () => {
+    runConfigModelsCli(["--json"], { read: reader(undefined) });
+    const rows = JSON.parse(out[0]);
+    const get = (p: string) =>
+      rows.find((r: { phase: string }) => r.phase === p);
+    expect(get("claude-lenses (delegated)").model).toBe(
+      "off (Claude sub-agent)",
+    );
+    expect(get("scout (delegated)")).toMatchObject({
+      limit: "8m",
+      limitSource: expect.stringContaining("fixed"),
+    });
+    expect(get("review-lens (Gemini)")).toMatchObject({
+      model: "Gemini 4 Carbon (High)",
+      limit: "20m",
+    });
+  });
+
+  it("config warnings go to stderr in --json and below the tables otherwise", () => {
+    const read = reader({ delegate: { timeouts: { reviewLens: "90m" } } });
+    runConfigModelsCli(["--json"], { read });
+    expect(err.join("\n")).toContain("delegate.timeouts.reviewLens");
+    expect(JSON.parse(out[0])).toBeInstanceOf(Array);
+    out.length = 0;
+    err.length = 0;
+    runConfigModelsCli([], { read });
+    expect(out.join("\n")).toMatch(/warning: delegate\.timeouts\.reviewLens/);
+    expect(err).toEqual([]);
+  });
+
   // Story 4 — machine-readable output.
   it("--json emits a parseable array of {phase,model,source,effort,effortSource}", () => {
     const code = runConfigModelsCli(["--json"], { read: reader(undefined) });
@@ -330,8 +409,10 @@ describe("runConfigModelsCli", () => {
     // 9 original spawn sites (incl. product-critic) + 8 review-lens rows (bug-detection, security,
     // pattern-consistency, performance, supply-chain, test-coverage,
     // product, intent-guess) + the config-only `ui-driver` row
-    expect(parsed.length).toBe(18);
-    for (const r of parsed) {
+    const claude = claudeRows(parsed);
+    expect(claude.length).toBe(18);
+    for (const r of claude) {
+      expect(r.kind).toBe("claude");
       expect(r).toHaveProperty("phase");
       expect(r).toHaveProperty("model");
       expect(r).toHaveProperty("source");

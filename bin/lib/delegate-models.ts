@@ -173,6 +173,28 @@ export function resolveDelegateModel(
 }
 
 /**
+ * Read-only description of one surface's model for `flow config models`: the
+ * value the runtime would use (`null` = delegation off) and where it came
+ * from. Mirrors `resolveDelegateModel`'s precedence without its stderr notices
+ * or its process-global warn-once sets, so a view can call it freely.
+ */
+export function describeDelegateModel(
+  surface: DelegateSurface,
+  readConfigFile: ReadConfigFile = defaultReadConfigFile,
+): { value: string | null; source: string } {
+  const builtIn = DELEGATE_MODEL_DEFAULTS[surface];
+  const value = extractDelegateModelsKey(readConfigFile(), surface);
+  if (
+    typeof value === "string" &&
+    value.trim() !== "" &&
+    !isIgnoredOverride(surface, value)
+  ) {
+    return { value, source: `config (delegate.models.${surface})` };
+  }
+  return { value: builtIn, source: `built-in (${builtIn ?? "off"})` };
+}
+
+/**
  * Every warning the runtime would print for the `delegate.models` table,
  * returned instead of printed: an unknown key (a typo that would otherwise be
  * silently ignored) or a value that is not a model string. The allowlist is

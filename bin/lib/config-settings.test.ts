@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSettingsRows, SETTINGS_KEYS } from "./config-settings";
-import { DELEGATE_MODEL_DEFAULTS } from "./delegate-models";
-import { resolveModels } from "../flow-research-run";
 import type { ReadConfigFile } from "./models-config";
 
 const reader =
@@ -24,105 +22,15 @@ describe("buildSettingsRows", () => {
     expect(row?.source).toBe("env (FLOW_KEEP_AWAKE=0)");
   });
 
-  // SETTINGS_KEYS collapses the 14 individual delegate.models.*/
-  // delegate.timeouts.* rows down to their two existing doc-table glob
-  // entries (see config-settings.ts's SETTINGS_KEYS doc comment), so a
-  // rendered row's `setting` is either a literal SETTINGS_KEYS entry or
-  // matches one of those two glob prefixes.
-  const matchesSettingsKeys = (setting: string): boolean =>
-    SETTINGS_KEYS.includes(setting) ||
-    setting.startsWith("delegate.models.") ||
-    setting.startsWith("delegate.timeouts.");
-
   it("every rendered row has a non-empty meaning and maps onto SETTINGS_KEYS", () => {
     const rows = buildSettingsRows(reader(undefined));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(matchesSettingsKeys(row.setting), row.setting).toBe(true);
+      expect(SETTINGS_KEYS.includes(row.setting), row.setting).toBe(true);
+      expect(row.setting).not.toMatch(/^delegate\.(models|timeouts)\./);
       expect(row.meaning.length).toBeGreaterThan(0);
       expect(row.value.length).toBeGreaterThan(0);
       expect(row.source.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("a set delegate.models.researchGather with research.model unset attributes the source to the delegate key", () => {
-    const rows = buildSettingsRows(
-      reader({ delegate: { models: { researchGather: "Gemini X" } } }),
-    );
-    const row = rows.find((r) => r.setting === "research.model");
-    expect(row).toMatchObject({
-      value: "Gemini X",
-      source: "config (delegate.models.researchGather)",
-    });
-  });
-
-  it("research.model set directly wins over a delegate.models.researchGather override", () => {
-    const rows = buildSettingsRows(
-      reader({
-        research: { model: "Direct Model" },
-        delegate: { models: { researchGather: "Gemini X" } },
-      }),
-    );
-    const row = rows.find((r) => r.setting === "research.model");
-    expect(row).toMatchObject({
-      value: "Direct Model",
-      source: "config (research.model)",
-    });
-  });
-
-  it("research.refuteModel: a collision with the gather model renders the diversity-guard substitution, not the configured value", () => {
-    const rows = buildSettingsRows(
-      reader({ research: { model: "X", refuteModel: "X" } }),
-    );
-    const row = rows.find((r) => r.setting === "research.refuteModel");
-    expect(row?.value).not.toBe("X");
-    expect(row?.source).toContain("diversity guard");
-    expect(row?.source).toContain("X collides with gather");
-    expect(row?.value).toBe(DELEGATE_MODEL_DEFAULTS.researchRefuteFallback);
-  });
-
-  it("research.refuteModel: a configured fallback stand-in is attributed to its config key", () => {
-    const rows = buildSettingsRows(
-      reader({
-        research: { model: "X", refuteModel: "X" },
-        delegate: { models: { researchRefuteFallback: "Fallback Test (Low)" } },
-      }),
-    );
-    const row = rows.find((r) => r.setting === "research.refuteModel");
-    expect(row?.value).toBe("Fallback Test (Low)");
-    expect(row?.source).toContain(
-      "config (delegate.models.researchRefuteFallback",
-    );
-  });
-
-  it("research.refuteModel row matches flow-research-run's resolved refute model for every collision shape", () => {
-    const d = DELEGATE_MODEL_DEFAULTS;
-    const fb = "Fallback Test (Low)";
-    const configs: unknown[] = [
-      {},
-      { research: { model: "X", refuteModel: "X" } },
-      {
-        research: { model: "X", refuteModel: "X" },
-        delegate: { models: { researchRefuteFallback: fb } },
-      },
-      {
-        research: {
-          model: d.researchRefuteFallback,
-          refuteModel: d.researchRefuteFallback,
-        },
-      },
-      {
-        research: { model: fb, refuteModel: fb },
-        delegate: { models: { researchRefuteFallback: fb } },
-      },
-    ];
-    for (const cfg of configs) {
-      const row = buildSettingsRows(reader(cfg)).find(
-        (r) => r.setting === "research.refuteModel",
-      );
-      expect(row?.value, JSON.stringify(cfg)).toBe(
-        resolveModels(cfg, () => {}).refuteModel,
-      );
     }
   });
 
@@ -154,54 +62,11 @@ describe("buildSettingsRows", () => {
     }
   });
 
-  it("no stderr warning is emitted for a delegate override", () => {
+  it("no stderr warning is emitted for a config read", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    buildSettingsRows(
-      reader({ delegate: { models: { researchGather: "Gemini X" } } }),
-    );
+    buildSettingsRows(reader({ delegate: { lenses: ["security"] } }));
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
-  });
-
-  it("renders 20 individual delegate rows (12 models + 8 timeouts)", () => {
-    const rows = buildSettingsRows(reader(undefined));
-    const modelRows = rows.filter((r) =>
-      r.setting.startsWith("delegate.models."),
-    );
-    const timeoutRows = rows.filter((r) =>
-      r.setting.startsWith("delegate.timeouts."),
-    );
-    expect(modelRows.length).toBe(12);
-    expect(timeoutRows.length).toBe(8);
-  });
-
-  it("renders a Claude lensReroute override as built-in with the default value", () => {
-    const row = buildSettingsRows(
-      reader({
-        delegate: { models: { lensReroute: "Claude Opus 5.5 (High)" } },
-      }),
-    ).find((r) => r.setting === "delegate.models.lensReroute");
-    expect(row?.value).toBe(DELEGATE_MODEL_DEFAULTS.lensReroute);
-    expect(row?.source).toMatch(/^built-in/);
-  });
-
-  it("renders the claudeLenses row off by default, with a plain-language name", () => {
-    const row = buildSettingsRows(reader(undefined)).find(
-      (r) => r.setting === "delegate.models.claudeLenses",
-    );
-    expect(row?.value).toBe("(none)");
-    expect(row?.meaning).toContain("the delegated Claude review lenses");
-    expect(row?.source).toBe("built-in (none)");
-  });
-
-  it("describes the scout row as live (agy first, Claude Task scout fallback), never 'reserved'", () => {
-    const row = buildSettingsRows(reader(undefined)).find(
-      (r) => r.setting === "delegate.models.scout",
-    );
-    expect(row?.meaning).toContain("Claude Task scout as the fallback");
-    expect(row?.meaning).not.toContain("reserved");
-    expect(row?.meaning).not.toContain("not yet wired");
-    expect(row?.value).toBe("(none)");
   });
 
   it("renders delegate.lenses: none by default, the configured set when present", () => {

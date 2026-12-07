@@ -7,12 +7,9 @@
  * so this view can never describe a resolution the pipeline doesn't
  * actually run.
  *
- * Deliberately does NOT import `resolveDelegateModel` / `resolveDelegateTimeout`
- * (both warn to stderr on ANY override and dedup via a module-level `Set`
- * that never resets, making a read-only audit noisy and test-order-dependent)
- * or `isGeminiLensEnabled` (takes `rawConfigText: string`, not the
- * `ReadConfigFile` seam every other reader here uses). Both gates are
- * reimplemented locally against the shared `read()` instead.
+ * Deliberately does NOT import `isGeminiLensEnabled` (it takes
+ * `rawConfigText: string`, not the `ReadConfigFile` seam every other reader
+ * here uses); that gate is reimplemented locally against the shared `read()`.
  */
 
 import { cachedConfigRead, type ReadConfigFile } from "./models-config";
@@ -42,20 +39,9 @@ import {
   resolveKeepAwakeMaxMinutes,
 } from "./keep-awake-config";
 import {
-  DELEGATE_MODEL_DEFAULTS,
   DEFAULT_DELEGATED_LENSES,
-  isIgnoredOverride,
   resolveDelegatedLenses,
-  type DelegateSurface,
 } from "./delegate-models";
-import { DEFAULT_TIMEOUT as RESEARCH_DEFAULT_TIMEOUT } from "./research-defaults";
-import {
-  DELEGATE_TIMEOUT_DEFAULTS,
-  DELEGATE_TIMEOUT_CEILING,
-  isGoDuration,
-  godurToSec,
-  type DelegateTimeoutSurface,
-} from "./delegate-timeouts";
 
 export type SettingRow = {
   setting: string;
@@ -136,167 +122,12 @@ function strictTrueOptIn(read: ReadConfigFile, key: string): Resolved {
   };
 }
 
-/** Shared resolver for `research.model` / `research.refuteModel`: direct
- * `research.<field>` config wins, then a `delegate.models.<surface>`
- * override, then the built-in default. */
-function resolveResearchModelField(
-  read: ReadConfigFile,
-  field: "model" | "refuteModel",
-  delegateSurface: "researchGather" | "researchRefute",
-): Resolved {
-  const research = readResearchObject(read);
-  const direct = research[field];
-  if (typeof direct === "string" && direct.trim()) {
-    return { value: direct, source: `config (research.${field})` };
-  }
-  const delegateOverride = getPath(safeRead(read), [
-    "delegate",
-    "models",
-    delegateSurface,
-  ]);
-  if (typeof delegateOverride === "string" && delegateOverride.trim()) {
-    return {
-      value: delegateOverride,
-      source: `config (delegate.models.${delegateSurface})`,
-    };
-  }
-  const builtIn = DELEGATE_MODEL_DEFAULTS[delegateSurface] ?? "(none)";
-  return { value: builtIn, source: `built-in (${builtIn})` };
-}
-
-/**
- * Plain-language name for each delegate surface — never the raw camelCase
- * identifier, which a reader can't parse without opening the code.
- * `scout` and `claudeLenses` are the surfaces that actually replace a Claude
- * Task subagent (the scout, and the Claude review lenses — see
- * `docs/configuration.md`'s Delegate models table); the rest are either an
- * additional opt-in lens or a delegate-only path that skips (no Task spawn)
- * when agy is unavailable, so their meaning must not claim a substitution.
- */
-const DELEGATE_MODEL_SURFACE_NAMES: Record<DelegateSurface, string> = {
-  intentGuess: "the cross-model intent guess",
-  reviewLens: "the Gemini review lens",
-  researchGather: "the research gather pass",
-  researchRefute: "the research refute pass",
-  planReview: "the first plan reviewer",
-  planReviewSecond: "the second plan reviewer",
-  blindSurvey: "the first blind-method-survey judge",
-  blindSurveySecond: "the second blind-method-survey judge",
-  scout: "the implementation scout",
-  claudeLenses: "the delegated Claude review lenses",
-  lensReroute: "the Gemini re-run of a refused review lens",
-  researchRefuteFallback: "the research fact-check fallback",
-};
-
-function delegateModelRow(surface: DelegateSurface): Descriptor {
-  const key = `delegate.models.${surface}`;
-  const name = DELEGATE_MODEL_SURFACE_NAMES[surface];
-  const meaning =
-    surface === "scout"
-      ? `the agy model variant ${name} tries first, with the Claude Task scout as the fallback (unset = Claude Task scout only)`
-      : surface === "claudeLenses"
-        ? `the agy model variant ${name} run on; takes effect only for the lenses listed in delegate.lenses (unset = every review lens stays on Claude)`
-        : `the agy model variant ${name} uses`;
-  return {
-    key,
-    meaning,
-    resolve: (read) => {
-      const v = getPath(safeRead(read), ["delegate", "models", surface]);
-      // A Claude lensReroute is ignored at runtime, so never report it.
-      const ignored = typeof v === "string" && isIgnoredOverride(surface, v);
-      if (typeof v === "string" && v.trim() && !ignored) {
-        return { value: v, source: `config (${key})` };
-      }
-      const builtIn = DELEGATE_MODEL_DEFAULTS[surface];
-      return {
-        value: builtIn ?? "(none)",
-        source: `built-in (${builtIn ?? "none"})`,
-      };
-    },
-  };
-}
-
-function delegateTimeoutRow(surface: DelegateTimeoutSurface): Descriptor {
-  const key = `delegate.timeouts.${surface}`;
-  return {
-    key,
-    meaning: `how long a delegated ${surface} agy call may run before flow gives up on it`,
-    resolve: (read) => {
-      const builtIn = DELEGATE_TIMEOUT_DEFAULTS[surface];
-      const v = getPath(safeRead(read), ["delegate", "timeouts", surface]);
-      if (typeof v === "string" && isGoDuration(v)) {
-        const trimmed = v.trim();
-        return godurToSec(trimmed) > godurToSec(DELEGATE_TIMEOUT_CEILING)
-          ? {
-              value: DELEGATE_TIMEOUT_CEILING,
-              source: `config (${key}, clamped from ${trimmed})`,
-            }
-          : { value: trimmed, source: `config (${key})` };
-      }
-      return { value: builtIn, source: `built-in (${builtIn})` };
-    },
-  };
-}
-
-const DELEGATE_MODEL_SURFACES = Object.keys(
-  DELEGATE_MODEL_DEFAULTS,
-) as DelegateSurface[];
-const DELEGATE_TIMEOUT_SURFACES = Object.keys(
-  DELEGATE_TIMEOUT_DEFAULTS,
-) as DelegateTimeoutSurface[];
-
 const DESCRIPTORS: Descriptor[] = [
   {
     key: "research.discovery",
     meaning:
       "whether the discovery interview additionally runs a web-grounded research pre-check",
     resolve: (read) => strictTrueOptIn(read, "research.discovery"),
-  },
-  {
-    key: "research.model",
-    meaning:
-      "the agy model variant used for the web-grounded research gather pass",
-    resolve: (read) =>
-      resolveResearchModelField(read, "model", "researchGather"),
-  },
-  {
-    key: "research.refuteModel",
-    meaning:
-      "the agy model variant used for the adversarial research refute pass — a cross-model diversity guard silently substitutes a fallback when this collides with the gather model, so the pipeline never actually runs two passes on the same model",
-    resolve: (read) => {
-      const gather = resolveResearchModelField(read, "model", "researchGather");
-      const refute = resolveResearchModelField(
-        read,
-        "refuteModel",
-        "researchRefute",
-      );
-      if (refute.value !== gather.value) return refute;
-      // Mirrors `resolveModels`'s diversity guard in bin/flow-research-run.ts
-      // (not imported: bin/lib/* must never import back from a top-level
-      // bin/*.ts helper — see delegate-timeouts.ts's docstring).
-      const fallbackOverride = getPath(safeRead(read), [
-        "delegate",
-        "models",
-        "researchRefuteFallback",
-      ]);
-      const fromConfig =
-        typeof fallbackOverride === "string" && fallbackOverride.trim() !== "";
-      const refuteFallback = fromConfig
-        ? (fallbackOverride as string)
-        : (DELEGATE_MODEL_DEFAULTS.researchRefuteFallback ?? "(none)");
-      const substituted =
-        gather.value === refuteFallback
-          ? (DELEGATE_MODEL_DEFAULTS.researchRefute ?? "(none)")
-          : refuteFallback;
-      const usedConfig = fromConfig && substituted === refuteFallback;
-      const reason = `diversity guard; ${refute.value} collides with gather`;
-      return {
-        value: substituted,
-        source: usedConfig
-          ? `config (delegate.models.researchRefuteFallback; ${reason})`
-          : `built-in (${reason})`,
-      };
-    },
   },
   {
     key: "research.maxCalls",
@@ -309,22 +140,6 @@ const DESCRIPTORS: Descriptor[] = [
         return { value: String(v), source: "config (research.maxCalls)" };
       }
       return { value: "12", source: "built-in (12)" };
-    },
-  },
-  {
-    key: "research.timeout",
-    meaning:
-      "how long the forced-research runner waits for the gather/refute fan-out",
-    resolve: (read) => {
-      const research = readResearchObject(read);
-      const v = research.timeout;
-      if (typeof v === "string" && v.trim()) {
-        return { value: v, source: "config (research.timeout)" };
-      }
-      return {
-        value: RESEARCH_DEFAULT_TIMEOUT,
-        source: `built-in ("${RESEARCH_DEFAULT_TIMEOUT}")`,
-      };
     },
   },
   {
@@ -667,7 +482,6 @@ const DESCRIPTORS: Descriptor[] = [
         : { value: "false", source: "built-in (false)" };
     },
   },
-  ...DELEGATE_MODEL_SURFACES.map(delegateModelRow),
   {
     key: "delegate.lenses",
     meaning:
@@ -683,7 +497,6 @@ const DESCRIPTORS: Descriptor[] = [
       };
     },
   },
-  ...DELEGATE_TIMEOUT_SURFACES.map(delegateTimeoutRow),
   {
     key: "source",
     meaning: "the flow checkout this install's helpers were symlinked from",
@@ -698,21 +511,12 @@ const DESCRIPTORS: Descriptor[] = [
 
 /**
  * The key list `config-key-coverage.test.ts` pins against `docs/configuration.md`.
- * Falls out of `DESCRIPTORS` rather than being a second hand-maintained
- * list — but the 12 individual `delegate.models.<surface>` /
- * `delegate.timeouts.<surface>` descriptor keys (kept individual so an
- * override is actually visible in the RENDERED rows, see `delegateModelRow`)
- * collapse to the two existing `delegate.models.*` / `delegate.timeouts.*`
- * glob rows the docs table already carries.
+ * Falls out of `DESCRIPTORS` rather than being a second hand-maintained list.
+ * The `delegate.models.*` / `delegate.timeouts.*` / research model and limit
+ * keys are rendered by `flow config models`, not here.
  */
 export const SETTINGS_KEYS: readonly string[] = [
-  ...new Set(
-    DESCRIPTORS.map((d) => {
-      if (d.key.startsWith("delegate.models.")) return "delegate.models.*";
-      if (d.key.startsWith("delegate.timeouts.")) return "delegate.timeouts.*";
-      return d.key;
-    }),
-  ),
+  ...new Set(DESCRIPTORS.map((d) => d.key)),
 ];
 
 /**

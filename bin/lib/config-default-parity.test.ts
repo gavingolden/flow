@@ -14,6 +14,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildSettingsRows } from "./config-settings";
+import { buildGoogleStepRows } from "./config-models-steps";
 import {
   DELEGATE_TIMEOUT_DEFAULTS,
   resolveDelegateTimeout,
@@ -45,14 +46,6 @@ describe("config-default-parity: the view's defaults match their real consumer's
       viewDefault("research.maxCalls"),
       "resolveMaxCalls({}) default",
     ).toBe(String(consumerDefault));
-  });
-
-  it("research.timeout: view default matches resolveTimeout's default", () => {
-    const consumerDefault = resolveTimeout({});
-    expect(viewDefault("research.timeout"), "resolveTimeout({}) default").toBe(
-      consumerDefault,
-    );
-    expect(consumerDefault).toBe(DEFAULT_TIMEOUT);
   });
 
   it("review.lensGates / review.deltaScope / review.product: view default matches readTolerantBool's default", () => {
@@ -143,13 +136,32 @@ describe("config-default-parity: the view's defaults match their real consumer's
   });
 });
 
-// delegateTimeoutRow in config-settings.ts repeats resolveDelegateTimeout's
-// 60m clamp by hand; a drift would make `flow config all` show a limit that
-// pipelines do not use.
-describe("config-default-parity: delegate.timeouts overrides", () => {
+const PHASE_OF: Record<DelegateTimeoutSurface, string> = {
+  reviewLens: "review-lens (Gemini)",
+  intentGuess: "intent-guess (Gemini)",
+  planReview: "plan-review-1",
+  planReviewSecond: "plan-review-2",
+  blindSurvey: "blind-survey-1",
+  blindSurveySecond: "blind-survey-2",
+  claudeLenses: "claude-lenses (delegated)",
+  lensReroute: "lens-reroute",
+};
+
+const limitOf = (cfg: unknown, phase: string) =>
+  buildGoogleStepRows(() => cfg, cfg).find((r) => r.phase === phase);
+
+// The Google-plan table renders limits through the same describers the
+// runtime resolvers wrap; a drift would show a limit pipelines do not use.
+describe("config-default-parity: Google-plan limits", () => {
   const surfaces = Object.keys(
     DELEGATE_TIMEOUT_DEFAULTS,
   ) as DelegateTimeoutSurface[];
+
+  it("research.timeout: the research rows' default matches resolveTimeout's default", () => {
+    const consumerDefault = resolveTimeout({});
+    expect(limitOf({}, "research-gather")?.limit).toBe(consumerDefault);
+    expect(consumerDefault).toBe(DEFAULT_TIMEOUT);
+  });
 
   it.each(["15m", "60m", "90m"])(
     "an override of %s resolves to the same value in the view and the resolver",
@@ -157,13 +169,11 @@ describe("config-default-parity: delegate.timeouts overrides", () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       for (const surface of surfaces) {
         const cfg = { delegate: { timeouts: { [surface]: override } } };
-        const row = buildSettingsRows(() => cfg).find(
-          (r) => r.setting === `delegate.timeouts.${surface}`,
-        );
-        expect(row?.value, surface).toBe(
+        const row = limitOf(cfg, PHASE_OF[surface]);
+        expect(row?.limit, surface).toBe(
           resolveDelegateTimeout(surface, () => cfg),
         );
-        expect(row?.source.includes("clamped from 90m"), surface).toBe(
+        expect(row?.limitSource.includes("clamped from 90m"), surface).toBe(
           override === "90m",
         );
       }
