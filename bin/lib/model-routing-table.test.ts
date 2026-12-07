@@ -343,7 +343,7 @@ describe("resolveRouting — state per-phase overrides", () => {
 
 describe("resolveRouting — product critic", () => {
   it("follows the planning model, with models.productCritic layered above it", () => {
-    const rows = (config: Record<string, string>, modelPlanning?: "opus") =>
+    const rows = (config: ConfigModels, modelPlanning?: "opus") =>
       resolveRouting({
         state: modelPlanning ? st({ modelPlanning }) : null,
         config,
