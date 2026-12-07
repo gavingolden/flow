@@ -2,10 +2,16 @@
  * The Google-plan and fixed-step rows of `flow config models`. Pure over an
  * injected config reader: every value comes from the same describer or
  * constant the runtime uses, so the view cannot disagree with a real run.
- * Imports no top-level `bin/*.ts` helper (a lib module must not); the one
- * blind-judge default set it cannot import is pinned by a source-grep test.
+ * Imports no top-level `bin/*.ts` helper (a lib module must not); the
+ * blind-judge defaults come from `./deliberate-defaults`, shared with
+ * flow-deliberate.
  */
 
+import {
+  DEFAULT_EFFORT,
+  DEFAULT_MODEL,
+  DEFAULT_TIMEOUT_SEC,
+} from "./deliberate-defaults";
 import {
   collectDelegateModelWarnings,
   describeDelegateModel,
@@ -69,13 +75,6 @@ export type FixedStepRow = {
   limitSource: string;
   reason: string;
 };
-
-// Mirrors bin/flow-deliberate.ts; a source-grep test pins the three values.
-export const BLIND_JUDGE_DEFAULTS = {
-  model: "opus",
-  effort: "high",
-  timeoutSec: 300,
-} as const;
 
 const OFF = "off (Claude sub-agent)";
 const fmtSec = (s: number): string => (s % 60 === 0 ? `${s / 60}m` : `${s}s`);
@@ -213,13 +212,13 @@ export function buildFixedStepRows(read: ReadConfigFile): FixedStepRow[] {
     {
       kind: "fixed",
       phase: "blind-judge",
-      model: judgeModel ?? BLIND_JUDGE_DEFAULTS.model,
+      model: judgeModel ?? DEFAULT_MODEL,
       modelSource: judgeModel
         ? "config (models.default)"
-        : `built-in (${BLIND_JUDGE_DEFAULTS.model})`,
-      effort: BLIND_JUDGE_DEFAULTS.effort,
+        : `built-in (${DEFAULT_MODEL})`,
+      effort: DEFAULT_EFFORT,
       effortSource: "built-in",
-      limit: fmtSec(BLIND_JUDGE_DEFAULTS.timeoutSec),
+      limit: fmtSec(DEFAULT_TIMEOUT_SEC),
       limitSource: "built-in",
       reason:
         "a flow-deliberate flag overrides each; no config key (candidate follow-up)",

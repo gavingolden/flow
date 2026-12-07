@@ -1,17 +1,16 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
-  BLIND_JUDGE_DEFAULTS,
   buildFixedStepRows,
   buildGoogleStepRows,
   collectStepWarnings,
 } from "./config-models-steps";
+import {
+  DEFAULT_EFFORT,
+  DEFAULT_MODEL,
+  DEFAULT_TIMEOUT_SEC,
+} from "./deliberate-defaults";
 import { DELEGATE_MODEL_DEFAULTS } from "./delegate-models";
 import { resolveModels } from "../flow-research-run";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 const google = (cfg: unknown) => buildGoogleStepRows(() => cfg, cfg);
 const row = (cfg: unknown, phase: string) => {
@@ -155,20 +154,16 @@ describe("buildFixedStepRows", () => {
     ).toMatchObject({ model: "opus", effort: "high", limit: "8m" });
   });
 
-  it("the blind judge defaults match flow-deliberate's constants", () => {
-    const src = fs.readFileSync(
-      path.join(here, "../flow-deliberate.ts"),
-      "utf8",
-    );
-    expect(src).toContain(
-      `export const DEFAULT_MODEL = "${BLIND_JUDGE_DEFAULTS.model}"`,
-    );
-    expect(src).toContain(
-      `export const DEFAULT_EFFORT = "${BLIND_JUDGE_DEFAULTS.effort}"`,
-    );
-    expect(src).toContain(
-      `export const DEFAULT_TIMEOUT_SEC = ${BLIND_JUDGE_DEFAULTS.timeoutSec}`,
-    );
+  it("the blind-judge row comes from the shared deliberate defaults", () => {
+    expect(
+      buildFixedStepRows(() => undefined).find(
+        (x) => x.phase === "blind-judge",
+      ),
+    ).toMatchObject({
+      model: DEFAULT_MODEL,
+      effort: DEFAULT_EFFORT,
+      limit: `${DEFAULT_TIMEOUT_SEC / 60}m`,
+    });
   });
 
   it("every fixed row states why it is fixed", () => {
