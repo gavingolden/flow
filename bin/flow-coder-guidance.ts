@@ -76,7 +76,10 @@ export function run(
     return 2;
   }
   try {
-    const planPath = planPathFor(args["--plan"], args["--worktree"], io.stderr);
+    let planNote = "";
+    const planPath = planPathFor(args["--plan"], args["--worktree"], (s) => {
+      planNote = s;
+    });
     const planText =
       planPath === null ? null : fs.readFileSync(planPath, "utf8");
     const editSetFile = args["--edit-set-file"];
@@ -113,6 +116,7 @@ export function run(
         e.skill_docs = merged;
     }
     fs.writeFileSync(editSetFile, `${JSON.stringify(editSet, null, 2)}\n`);
+    if (planNote) io.stderr(planNote);
     io.stdout(JSON.stringify({ added, skips }));
     return 0;
   } catch (e) {

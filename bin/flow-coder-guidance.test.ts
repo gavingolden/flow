@@ -170,6 +170,15 @@ describe("flow-coder-guidance", () => {
       expect(autoRun.err).toContain("--plan auto:");
     });
 
+    it("should lead stderr with the real error, not the plan note, when --plan auto finds no plan and the edit-set is malformed", () => {
+      const f = path.join(dir, "bad.json");
+      fs.writeFileSync(f, "{not json");
+      const r = exec(base(f, "auto"));
+      expect(r.code).toBe(2);
+      expect(r.err.split("\n")[0]).toMatch(/^flow-coder-guidance: /);
+      expect(r.err).not.toContain("--plan auto:");
+    });
+
     it.each(["", "  "])(
       "should exit 2 on a blank --plan %j with the edit-set untouched",
       (blank) => {
