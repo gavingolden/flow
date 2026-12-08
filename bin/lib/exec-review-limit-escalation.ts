@@ -12,7 +12,11 @@ import {
   decisionDir,
   readDecisionMeta,
 } from "./decision-store";
-import { headLines, repliesBlock } from "./exec-review-escalation-text";
+import {
+  headLines,
+  noDefaultLine,
+  repliesBlock,
+} from "./exec-review-escalation-text";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalContext } from "./exec-review-refuse";
 import { readManagerLog } from "./manager-log";
@@ -79,7 +83,7 @@ export function openLimitEscalation(
       id: ctx.id,
       stopped:
         "the manager and the pipeline reached the exchange limit at this pause",
-      defaultLine: `No default: only you can rule on ${ctx.kind === "plan" ? "this plan" : "these questions"}`,
+      defaultLine: noDefaultLine(ctx.kind),
     }),
     "",
     MARKER,

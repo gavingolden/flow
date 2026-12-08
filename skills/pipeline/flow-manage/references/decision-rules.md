@@ -49,7 +49,7 @@ Going back to drive, or widening the scope, needs an owner line that is not a
 question; an owner question alone is refused.
 
 A plan whose only failed checks are mechanical (its outside review, its file
-citations, its plan checker, or a missing section) gets one prepared redirect
+citations, its plan checker, an unreadable plan file, or a missing section) gets one prepared redirect
 naming every fix; send it like any other message, then print its
 `TELL THE OWNER` line word for word (for example `Sent back to <slug>
 automatically: rerun its outside review.`). A second one before the owner

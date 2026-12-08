@@ -119,6 +119,34 @@ none
     expect(json).not.toContain("flow:evidence");
   });
 
+  it("strips evidence from an open step that carries it, closed or not", async () => {
+    put();
+    const body = `## Test Steps
+
+- [ ] Run x — passes.
+  - check the count
+${evidence(99)}
+- [ ] Run y — passes.
+  - check the name
+  <!-- flow:evidence -->
+  <details><summary>unclosed</summary>
+  EVIDENCE-LINE
+`;
+    const e: ExecFn = async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ body }),
+      stderr: "",
+    });
+    const b = await buildBrief("a", { stateDir: dir, exec: e });
+    expect(b?.openTestSteps).toHaveLength(2);
+    expect(b?.openTestSteps?.[0].text).toContain("check the count");
+    expect(b?.openTestSteps?.[1].text).toContain("check the name");
+    const json = JSON.stringify(b);
+    expect(json).not.toContain("EVIDENCE-LINE");
+    expect(json).not.toContain("<details");
+    expect(json).not.toContain("flow:evidence");
+  });
+
   it("counts open, ticked and after-merge steps apart, and drops Test Steps from prSections", async () => {
     put();
     const b = await buildBrief("a", { stateDir: dir, exec: stepsExec });

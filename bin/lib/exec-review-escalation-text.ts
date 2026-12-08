@@ -1,7 +1,8 @@
 /**
- * Renders the escalation the owner reads when a plan stops before any judge
- * runs: three standalone head lines, one block per failed check with the
- * plan's own words, and the replies legal at the pipeline's pause. Every
+ * Renders every plan escalation's head lines and replies block, and the full
+ * text for a plan stopped by its pre-checks (with the advisory judge's read
+ * when one ran): three standalone head lines, one block per failed check with
+ * the plan's own words, and the replies legal at the pipeline's pause. Every
  * default is one of those replies and never contains `?` or a line break.
  */
 
@@ -16,8 +17,6 @@ import type { PreconditionFailure } from "./exec-review-preconditions";
 import { MECHANICAL } from "./exec-review-reasons";
 import type { MessageKind } from "./manager-message";
 import { kindLegal } from "./manager-message-phases";
-
-export { replyText };
 
 const STATEMENT =
   "write it as a statement: a line with ? is read as a question";
@@ -40,6 +39,15 @@ export function headLines(a: {
     `Stopped: ${a.stopped}`,
     a.defaultLine,
   ];
+}
+
+export function noDefaultLine(kind: "plan" | "interview"): string {
+  return `No default: only you can rule on ${kind === "plan" ? "this plan" : "these questions"}`;
+}
+
+/** The `Stopped:` text, one line, cut the way every quoted plan text is. */
+export function stoppedLine(text: string): string {
+  return cut(text.replace(/\s+/g, " ").trim(), QUOTE_CHARS);
 }
 
 function legal(kind: MessageKind, phase: string): boolean {
@@ -128,7 +136,10 @@ export function defaultReply(
   redirectsSent: number,
 ): string {
   if (!replyKinds(phase)) return "No default: no reply is needed.";
-  const kinds = failures.map((f) => effectiveKind(f, redirectsSent));
+  const kinds = failures.map((f) => {
+    const k = effectiveKind(f, redirectsSent);
+    return k === "answer" && !legal("answer", phase) ? "none" : k;
+  });
   const ruling = failures.filter((_, i) => kinds[i] === "none");
   if (ruling.length > 0) {
     return `No default: only you can rule on ${stoppedTitles(ruling)}`;
@@ -213,7 +224,9 @@ export function screenEscalationText(a: {
     stopped: stoppedTitles(failures),
     defaultLine: none ? reply : `${label}${reply}`,
   });
-  if (redirectsSent >= 1) lines.push(ALREADY_SENT);
+  if (redirectsSent >= 1 && failures.some((f) => MECHANICAL.has(f.reason))) {
+    lines.push(ALREADY_SENT);
+  }
   const started = advice !== undefined && (advice.ran || advice.spent);
   lines.push(
     "",
@@ -247,6 +260,12 @@ export function screenEscalationText(a: {
     const read = adviceLines(advice, failures[0].reason);
     if (read.length > 0) lines.push("", ...read);
   }
-  lines.push("", "Every other check passed.", "", ...repliesBlock(slug, phase));
+  const unreadable = failures.some((f) => f.reason === "plan-unreadable");
+  lines.push(
+    "",
+    unreadable ? "No other check could run." : "Every other check passed.",
+    "",
+    ...repliesBlock(slug, phase),
+  );
   return `${lines.join("\n")}\n`;
 }

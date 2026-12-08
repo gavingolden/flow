@@ -15,7 +15,12 @@ import {
   parseEnvelope,
   type NormalizedDecision,
 } from "./exec-review-envelope";
-import { headLines, repliesBlock } from "./exec-review-escalation-text";
+import {
+  headLines,
+  noDefaultLine,
+  repliesBlock,
+  stoppedLine,
+} from "./exec-review-escalation-text";
 import { evidenceAnchorResolves } from "./exec-review-preconditions";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import { readOptional } from "./exec-review-docs";
@@ -120,14 +125,13 @@ export function escalationText(
   i: Interpretation,
   phase: string,
 ): string {
-  const stopped = i.reason.replace(/\s+/g, " ").trim();
   const lines = [
     ...headLines({
       slug: meta.slug,
       kind: meta.kind,
       id: meta.id,
-      stopped: stopped.length > 200 ? `${stopped.slice(0, 200)}...` : stopped,
-      defaultLine: `No default: only you can rule on ${meta.kind === "plan" ? "this plan" : "these questions"}`,
+      stopped: stoppedLine(i.reason),
+      defaultLine: noDefaultLine(meta.kind),
     }),
     "",
     `**Why:** ${i.reason}`,

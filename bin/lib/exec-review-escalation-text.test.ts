@@ -104,9 +104,10 @@ describe("defaultReply", () => {
       const d = defaultReply(SLUG, phase, [fail(reason as OwnerReason)], 0);
       if (d.startsWith("No default")) return;
       expect(d.startsWith(`${SLUG}: `)).toBe(true);
-      expect(
-        replyLines(SLUG, phase).some((l) => l.includes(`\`${SLUG}: <`)),
-      ).toBe(true);
+      const printed = replyLines(SLUG, phase).join("\n");
+      expect(printed).toContain(`\`${SLUG}: <`);
+      if (d.includes("<your answer>"))
+        expect(printed).toContain("<your answer>");
     },
   );
 
@@ -223,6 +224,23 @@ describe("screenEscalationText", () => {
     expect(clarify).toContain("Already sent back once");
     expect(clarify).not.toContain("approves without a fresh review");
     expect(clarify).not.toContain(`ok ${SLUG}`);
+  });
+
+  it("an owner question at plan review has no default, since an answer is not a reply there", () => {
+    const text = render([fail("owner-question")], REVIEW, 0);
+    expect(top3(text)[2]).toMatch(/^No default/);
+    expect(text).not.toContain("<your answer>");
+  });
+
+  it("does not claim the earlier send-back failed when only a non-mechanical failure remains", () => {
+    const text = render([fail("owner-question")], CLARIFY, 1);
+    expect(text).not.toContain("Already sent back once");
+  });
+
+  it("an unreadable plan says no other check could run", () => {
+    const text = render([fail("plan-unreadable")], REVIEW, 1);
+    expect(text).toContain("No other check could run.");
+    expect(text).not.toContain("Every other check passed.");
   });
 
   it("with no automatic redirect sent, a stale review defaults to the review redirect", () => {
