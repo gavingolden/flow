@@ -390,7 +390,12 @@ describe("flow-manager-wait", () => {
       path.join(stateDir, "stale-one.json"),
       "utf8",
     );
-    await run(["--max-sec", "20"], harness().deps);
+    const h1 = harness();
+    await run(["--max-sec", "20", "--settle", "0"], h1.deps);
+    expect(result(h1).events).toEqual([
+      { kind: "new", slug: "stale-gated", repo: "flow", to: "gated" },
+    ]);
+    ackWake(home);
     const h2 = harness();
     await run(["--max-sec", "10", "--settle", "0"], h2.deps);
     expect(result(h2).events).toEqual([
@@ -401,11 +406,21 @@ describe("flow-manager-wait", () => {
     await run(["--max-sec", "10", "--settle", "0"], h3.deps);
     expect(result(h3).outcome).toBe("timeout");
     expect(fs.readFileSync(path.join(home, "status.md"), "utf8")).toMatch(
-      /\| stale-gated \|.*waited 7\+ days on you/,
+      /\| stale-gated \|.*waiting \d+d on you/,
     );
     expect(fs.readFileSync(path.join(stateDir, "stale-one.json"), "utf8")).toBe(
       before,
     );
+  });
+
+  it("a waiter started with no seen store wakes with a new event for a pause already waiting", async () => {
+    put("a", "gated");
+    const h = harness();
+    await run(["--max-sec", "20", "--settle", "0"], h.deps);
+    expect(result(h).outcome).toBe("wake");
+    expect(result(h).events).toEqual([
+      { kind: "new", slug: "a", repo: "flow", to: "gated" },
+    ]);
   });
 
   it("notifies once for a new in-scope plan-pending-review and not for gated", async () => {
@@ -465,7 +480,7 @@ describe("flow-manager-wait", () => {
 
 describe("flow-manager-wait decisions, replies and the queue pass", () => {
   it("two decisions finishing within the settle period exit once with two decision-ready events", async () => {
-    put("a", "plan-pending-review");
+    put("a", "implementing");
     const h = harness((n) => {
       if (n === 1) finishDecision("d-1", "message.md");
       if (n === 2) finishDecision("d-2", "escalation.md");
@@ -491,7 +506,7 @@ describe("flow-manager-wait decisions, replies and the queue pass", () => {
   });
 
   it("a decision folder with only verdict.json wakes nothing", async () => {
-    put("a", "plan-pending-review");
+    put("a", "implementing");
     const h = harness((n) => {
       if (n === 1) finishDecision("d-1", "verdict.json");
     });
@@ -501,7 +516,7 @@ describe("flow-manager-wait decisions, replies and the queue pass", () => {
   });
 
   it("a decision that finished while no waiter ran wakes the next waiter, and an old one does not", async () => {
-    put("a", "plan-pending-review");
+    put("a", "implementing");
     finishDecision("d-old", "message.md");
     await run(["--max-sec", "10"], harness().deps);
     finishDecision("d-new", "message.md");
@@ -511,7 +526,7 @@ describe("flow-manager-wait decisions, replies and the queue pass", () => {
   });
 
   it("a pipeline reply in a thread wakes with reply", async () => {
-    put("a", "plan-pending-review");
+    put("a", "implementing");
     const h = harness((n) => {
       if (n === 1) {
         appendThread(home, "a", "plan-approval", {

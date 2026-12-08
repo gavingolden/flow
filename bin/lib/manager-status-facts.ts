@@ -10,6 +10,7 @@ import {
   callCount,
   commitmentCount,
   exchangeCount,
+  money,
   type CountArgs,
 } from "./manager-limits";
 import { readManagerConfig } from "./manager-config";
@@ -30,6 +31,35 @@ export type LimitsView = {
 };
 
 export type StatusFacts = { limits: LimitsView; reversals: number };
+
+export type RunCost = {
+  approvedBy: "owner" | "manager" | "-";
+  /** Null when the run has no recorded spend. */
+  usd: number | null;
+};
+
+export function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+export function medianLine(
+  costs: Record<string, RunCost>,
+  slugs: string[],
+): string {
+  const part = (who: "owner" | "manager") => {
+    const xs = slugs
+      .map((s) => costs[s])
+      .filter(
+        (c): c is RunCost & { usd: number } =>
+          c?.approvedBy === who && c.usd !== null,
+      )
+      .map((c) => c.usd);
+    return `${who} ${xs.length ? `${money(median(xs))} (${xs.length} run${xs.length === 1 ? "" : "s"})` : "none"}`;
+  };
+  return `Median run cost by who approved the plan: ${part("owner")} · ${part("manager")}`;
+}
 
 type Approval = { id: string; slug: string; ts: string };
 

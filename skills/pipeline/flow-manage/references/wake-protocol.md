@@ -5,9 +5,13 @@ Contents: Start · Arm the waiter · One wake · Turn end · Owner words · At a
 ## Start
 
 Run `flow-manager-ctl scope show`. It prints one JSON object: `scopes`
-(`[{scope, origin}]`), `focus`, `pendingResolve` and `pipelines`
-(`[{slug, phase}]`). Its first call also tells `flow manage` that you started;
-nothing else does. Print the scope in one line, then go to "Arm the waiter".
+(`[{scope, origin}]`), `focus`, `pendingResolve`, `pipelines` (the live ones,
+`[{slug, phase}]`) and `finished` (the in-scope pipelines already merged or
+cancelled, `[{slug, phase}]`). Its first call also tells `flow manage` that you
+started; nothing else does. Then run `flow-manager-ctl status` and print its
+output verbatim as the start report, as the last thing in your final message.
+Go to "Arm the waiter". The first wake may follow within seconds: it carries
+the pauses already waiting, as `new` events.
 
 ## Arm the waiter
 
@@ -43,7 +47,8 @@ decisionId, outcome `message` or `escalation`), `reply` (slug, decisionId),
 `mode-changed` (from, to) and `limit-reached` (text). What to do for each is in
 [decision-rules.md](decision-rules.md).
 
-One wake is these calls, in order, and a short report:
+One wake is these calls, in order, and a report built only from the final
+`flow-manager-ctl status` output and this wake's events:
 
 1. `flow-manager-wait --ensure`.
 2. `flow-manager-ctl brief --slug <slug>` for each pipeline the events name.
@@ -59,11 +64,14 @@ One wake is these calls, in order, and a short report:
    more than 900 seconds ago with no reply yet.
 5. `SendMessage` of each prepared message: `to` is its pipeline's slug and
    `message` is the text between the two delimiter lines, copied exactly.
-6. `flow-manager-ctl status`. Print the table it returns.
-7. `flow-manager-ctl ack`.
-8. Re-arm the waiter as in "Arm the waiter".
+6. `flow-manager-ctl ack`.
+7. Re-arm the waiter as in "Arm the waiter".
+8. `flow-manager-ctl status`, once, after `ack` and `--ensure`. Print its
+   output verbatim as the last part of the wake's final message: its `Left the
+table` lines are the only report of how a pipeline ended.
 
-Keep a wake to those calls and a short report to the owner. A refused send is
+Keep a wake to those calls and a report to the owner built only from that output
+and the wake's events. A refused send is
 retried at most once in a wake, and only for `body-mismatch`: run
 `flow-manager-ctl outbox` again and re-copy the text. Every other refusal is
 reported in one line and left for the next wake, so a refusal can never loop
@@ -77,8 +85,9 @@ new scope.
 
 ## Turn end
 
-1. Print the `flow-manager-ctl status` table when something changed since the
-   last turn.
+1. Run `flow-manager-ctl status` once if this turn has not already, and print
+   it verbatim at the end of the final message. The Stop hook blocks once when
+   its mode, count or departure lines are missing.
 2. `flow-manager-ctl ack` if you handled a wake, then `flow-manager-wait
 --ensure` as in "Arm the waiter".
 3. End the turn.

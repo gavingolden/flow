@@ -1,7 +1,9 @@
 /**
  * Transition detection for a manager window's waiter: a pure diff of the
  * seen store (`<home>/waiter-seen.json`) against the current state
- * files. Only in-scope pipelines produce events; out-of-scope ones stay in the
+ * files. The first pass (no store) raises a `new` event for every in-scope
+ * pipeline already paused on the owner, so a fresh manager works the pauses
+ * already waiting; it raises nothing else. Only in-scope pipelines produce events; out-of-scope ones stay in the
  * store so a later scope change never replays old transitions. The one
  * exception is `new-candidate`, a names-only event for a newly seen
  * out-of-scope pipeline while a focus note says the owner is still deciding
@@ -72,6 +74,13 @@ export const QUEUE_PASS_SEC = 60;
 const GONE_AFTER_POLLS = 2;
 const DAY_MS = 86_400_000;
 
+/** A pause the owner is already holding: raised as `new` on the baseline and on scope entry. */
+function inheritedPause(s: PipelineState): boolean {
+  return (
+    OWNER_NEEDED_PHASES.has(s.phase) && s.phase !== "checkpoint-pending-clear"
+  );
+}
+
 function lastActivityMs(s: PipelineState): number {
   const last = s.phaseLog?.[s.phaseLog.length - 1]?.at ?? s.updatedAt;
   const t = Date.parse(last);
@@ -110,7 +119,12 @@ export function diffSnapshot(
       entry.oobFired = prior.oobFired;
     }
     pipelines[s.slug] = entry;
-    if (baseline) continue;
+    if (baseline) {
+      if (scoped && inheritedPause(s)) {
+        events.push({ kind: "new", slug: s.slug, repo, to: s.phase });
+      }
+      continue;
+    }
 
     if (!prior) {
       if (scoped) {
@@ -126,6 +140,10 @@ export function diffSnapshot(
       continue;
     }
     if (!scoped) continue;
+    if (prior.scoped === false && inheritedPause(s)) {
+      events.push({ kind: "new", slug: s.slug, repo, to: s.phase });
+      continue;
+    }
 
     const changed = prior.phase !== s.phase || prior.phaseEnteredAt !== entered;
     if (

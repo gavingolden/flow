@@ -143,7 +143,11 @@ describe("status", () => {
     expect(code).toBe(0);
     const body = out.split("\n").filter((l) => l !== "");
     expect(body[0]).toBe("# Manager status");
-    expect(body[2]).toMatch(/^Limits: 0\/\d+ runs committed/);
+    expect(body[2]).toBe(
+      "Mode: watch — nothing is sent to pipelines except a note",
+    );
+    expect(body[3]).toBe("Live pipelines: 1 · 0 need you");
+    expect(body[4]).toMatch(/^Limits: 0\/\d+ runs committed/);
     expect(out).toContain("(window turns not included)");
     expect(out).toMatch(/\| mine \|.*\| - \| \$12\.50 \|/);
     expect(out).not.toContain("elsewhere");
@@ -313,6 +317,30 @@ describe("scope", () => {
     expect(r.pipelines).toEqual([{ slug: "mine", phase: "gated" }]);
     expect(r.pendingLaunchWords).toEqual(["watch flow"]);
     expect(readManagerRecord(home)?.lastSeenAt).toBe(NOW.toISOString());
+  });
+
+  it("show lists live pipelines under pipelines and finished ones under finished", async () => {
+    scopeTo("repo:flow");
+    put("live-a", "/r/flow", "implementing");
+    put("live-b", "/r/flow", "gated");
+    put("done-a", "/r/flow", "merged");
+    put("done-b", "/r/flow", "cancelled");
+    writeManagerRecord(REC, home);
+    const r = JSON.parse((await ctl("scope", "show")).out);
+    expect(r.pipelines).toEqual(
+      expect.arrayContaining([
+        { slug: "live-a", phase: "implementing" },
+        { slug: "live-b", phase: "gated" },
+      ]),
+    );
+    expect(r.pipelines).toHaveLength(2);
+    expect(r.finished).toEqual(
+      expect.arrayContaining([
+        { slug: "done-a", phase: "merged" },
+        { slug: "done-b", phase: "cancelled" },
+      ]),
+    );
+    expect(r.finished).toHaveLength(2);
   });
 
   it("candidates carry slug, repo and epic only", async () => {
