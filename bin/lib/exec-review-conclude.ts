@@ -21,7 +21,10 @@ import {
   logPayload,
   readJudgeRecord,
   type Interpretation,
+  type JudgeRecord,
 } from "./exec-review-outcome";
+import type { Advice } from "./exec-review-advice-text";
+import { screenEscalationText } from "./exec-review-escalation-text";
 import { screenedDocsUnchanged } from "./exec-review-recheck";
 import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult } from "./exec-review-types";
@@ -42,6 +45,21 @@ const CHANGED_WHILE_JUDGING: Interpretation = {
     "the plan or the questions changed while the judge was working, so its verdict was not acted on",
   recommendation: "read the current version and decide yourself",
 };
+
+/** What the judge said as advice, or why it said nothing. */
+function adviceFor(i: Interpretation, judge: JudgeRecord | null): Advice {
+  if (i.normalized === null) {
+    return { ran: false, why: i.reason, spent: judge?.costUsd !== 0 };
+  }
+  return {
+    ran: true,
+    action: i.action,
+    recommendation: i.recommendation,
+    reason: i.reason,
+    points: i.normalized.points,
+    costUsd: judge?.costUsd ?? 0,
+  };
+}
 
 export function writeOutcome(
   home: string,
@@ -75,8 +93,9 @@ export function writeOutcome(
   const { model, effort } = resolveExecModel(state?.epic?.slug, deps);
   const ts = deps.now().toISOString();
   let message: { kind: MessageKind; sha256: string } | undefined;
-  const result: Core = { action: i.action };
-  if (i.normalized && MESSAGE_ACTIONS.includes(i.action)) {
+  const advisory = meta.prep?.advisory;
+  const result: Core = { action: advisory ? "escalate" : i.action };
+  if (!advisory && i.normalized && MESSAGE_ACTIONS.includes(i.action)) {
     const m = prepareMessage({
       decision: i.normalized,
       decisionId: id,
@@ -104,7 +123,17 @@ export function writeOutcome(
     message = { kind: m.kind, sha256: m.sha256 };
   } else {
     result.escalationPath = path.join(dir, DECISION_FILES.escalation);
-    const text = escalationText(meta, i, "judge");
+    const text = advisory
+      ? screenEscalationText({
+          slug: meta.slug,
+          kind: meta.kind,
+          id,
+          phase: state?.phase ?? "",
+          failures: advisory.failures,
+          redirectsSent: 0,
+          advice: adviceFor(i, judge),
+        })
+      : escalationText(meta, i, state?.phase ?? "");
     deps.writeFile(result.escalationPath, text);
     openEscalation(
       home,
@@ -117,16 +146,23 @@ export function writeOutcome(
       deps.now(),
     );
   }
-  const payload = logPayload({
+  const base = logPayload({
     home,
     meta,
-    i,
+    i: advisory ? { ...i, action: "escalate" } : i,
     judge,
     raw,
     model,
     effort,
     message,
   });
+  const payload = advisory
+    ? {
+        ...base,
+        stoppedBy: "screen" as const,
+        failedCheck: advisory.failures[0].failed,
+      }
+    : base;
   const logged = claimManagerLogKey(
     meta.slug,
     {
@@ -143,7 +179,7 @@ export function writeOutcome(
   if (logged) {
     deps.recordEvent("exec.review", {
       kind: meta.kind,
-      action: i.action,
+      action: result.action,
       packet_chars: meta.prep?.packetChars ?? 0,
       cost_usd: judge?.costUsd ?? 0,
       ms: judge?.ms ?? 0,

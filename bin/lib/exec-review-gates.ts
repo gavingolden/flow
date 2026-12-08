@@ -25,6 +25,7 @@ import {
   lastCommitmentReset,
   limitSummary,
   reservedSpendUsd,
+  screenRedirectCount,
 } from "./manager-limits";
 import { readManagerLog } from "./manager-log";
 import { names, readOwnerWords, type OwnerWords } from "./manager-owner-words";
@@ -161,7 +162,7 @@ type LimitArgs = {
 function limitCounts(
   a: LimitArgs,
   ownerPrompts: OwnerWords[],
-): { used: number; commitments: number } {
+): { used: number; commitments: number; screenRedirects: number } {
   const { home, state } = a;
   const log = readManagerLog({ repo: a.repo }, home);
   const escalations = limitEscalations(readStandingRecords(home));
@@ -175,6 +176,7 @@ function limitCounts(
   return {
     used: Math.max(exchangeCount(counted), callCount(counted)),
     commitments: commitmentCount({ log, ownerPrompts }),
+    screenRedirects: screenRedirectCount(counted),
   };
 }
 
@@ -215,8 +217,8 @@ export function queuedLimit(
 export function gateRefusal(
   a: LimitArgs & { stamp: string },
 ):
-  | { failed: RefusalId; finalExchange: false }
-  | { failed: null; finalExchange: boolean } {
+  | { failed: RefusalId; finalExchange: false; screenRedirects: number }
+  | { failed: null; finalExchange: boolean; screenRedirects: number } {
   const { home, state, deps } = a;
   const cfg = readManagerConfig(deps.readConfig);
   const ownerPrompts = readOwnerWords(home);
@@ -232,7 +234,9 @@ export function gateRefusal(
     const woken = ownerPrompts.some(
       (p) => Date.parse(p.ts) >= since && names(p.text, state.slug),
     );
-    if (!woken) return { failed: "parked", finalExchange: false };
+    if (!woken) {
+      return { failed: "parked", finalExchange: false, screenRedirects: 0 };
+    }
   }
   const counts = limitCounts(a, ownerPrompts);
   const limit = reachedLimit(counts, deps);
@@ -242,8 +246,9 @@ export function gateRefusal(
     now: deps.now(),
     notify: deps.notify,
   };
+  const { screenRedirects } = counts;
   if (limit === "exchange-limit") {
-    return { failed: limit, finalExchange: false };
+    return { failed: limit, finalExchange: false, screenRedirects };
   }
   if (limit === "commitment-limit") {
     alertLimitOnce({
@@ -258,14 +263,15 @@ export function gateRefusal(
       }),
       resetAt: lastCommitmentReset(ownerPrompts),
     });
-    return { failed: limit, finalExchange: false };
+    return { failed: limit, finalExchange: false, screenRedirects };
   }
   if (budgetReached(home, deps)) {
     alertBudgetReached(home, a.repo, deps);
-    return { failed: "budget-reached", finalExchange: false };
+    return { failed: "budget-reached", finalExchange: false, screenRedirects };
   }
   return {
     failed: null,
     finalExchange: counts.used + 1 >= cfg.maxExchangesPerPause,
+    screenRedirects,
   };
 }

@@ -9,15 +9,23 @@ import {
   createDecision,
   DECISION_FILES,
   decisionDir,
+  readDecisionMeta,
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
+import type { Advice } from "./exec-review-advice-text";
+import {
+  fixPointList,
+  screenEscalationText,
+  sentBackLine,
+} from "./exec-review-escalation-text";
 import { openLimitEscalation } from "./exec-review-limit-escalation";
+import type { PreconditionFailure } from "./exec-review-preconditions";
 import { refusalText } from "./exec-review-skip-text";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { PrepareResult, RefusalId } from "./exec-review-types";
 import { appendManagerLog, type DecisionLogPayload } from "./manager-log";
-import { prepareMessage, REVIEW_REQUEST_POINT } from "./manager-message";
+import { prepareMessage } from "./manager-message";
 import { openEscalation } from "./manager-standing-write";
 import { appendThread } from "./manager-thread";
 import { readState } from "./state";
@@ -44,12 +52,25 @@ export function refuse(
   ctx: RefusalContext,
   failed: RefusalId,
   deps: ExecReviewDeps,
-  opts: { screen?: boolean; detail?: string } = {},
+  opts: {
+    screen?: boolean;
+    detail?: string;
+    failures?: PreconditionFailure[];
+    redirectsSent?: number;
+    advice?: Advice;
+  } = {},
 ): PrepareResult {
   const skipText = refusalText(failed);
   if (ctx.home !== null) {
-    if (opts.screen && ctx.pauseKey) {
-      writeEscalation(ctx.home, ctx, failed, skipText, opts.detail, deps);
+    if (opts.screen && ctx.pauseKey && opts.failures?.length) {
+      writeEscalation(
+        ctx.home,
+        ctx,
+        opts.failures,
+        opts.redirectsSent ?? 0,
+        opts.advice,
+        deps,
+      );
     } else if (failed === "exchange-limit") {
       openLimitEscalation(ctx.home, ctx, skipText, deps);
     }
@@ -112,21 +133,24 @@ function appendScreenLine(
   );
 }
 
-/** The one prepared redirect for a plan whose only failed check is that no outside-model review engaged: it asks the pipeline to run the review and pause again. No judge runs and nothing is spent. */
-export function reviewRequest(
+/** The one prepared redirect for a plan whose every failed check is one the pipeline can fix itself (its outside review, citations, plan checker, a missing section): it names every fix, and its decision carries the plain-words line the owner reads. No judge runs and nothing is spent. */
+export function screenRedirect(
   ctx: RefusalContext,
   deps: ExecReviewDeps,
+  failures: PreconditionFailure[],
 ): PrepareResult {
   const home = ctx.home;
   if (home === null || ctx.pauseKey === undefined) {
     return refuse(ctx, "not-paused", deps);
   }
-  const why = refusalText("cross-model-not-engaged");
+  const why = [...new Set(failures.map((f) => refusalText(f.failed)))].join(
+    "; ",
+  );
   const m = prepareMessage({
     decision: {
       action: "redirect",
       conditions: [],
-      points: [REVIEW_REQUEST_POINT],
+      points: fixPointList(failures),
       reason: why,
       recommendation: "",
       errorTypes: [],
@@ -160,6 +184,7 @@ export function reviewRequest(
       finalExchange: false,
       oneWay: ctx.oneWay ?? { words: [], paths: [] },
       newestOwnerPromptId,
+      ownerNote: sentBackLine(ctx.slug, failures),
     },
     result: {
       action: "redirect",
@@ -178,7 +203,7 @@ export function reviewRequest(
   appendScreenLine(ctx, home, deps, {
     action: "redirect",
     reason: why,
-    failedCheck: "cross-model-not-engaged",
+    failedCheck: failures[0].failed,
     stoppedBy: "screen",
     messageKind: m.kind,
     messageSha256: m.sha256,
@@ -204,40 +229,40 @@ export function reviewRequest(
 function writeEscalation(
   home: string,
   ctx: RefusalContext,
-  failed: RefusalId,
-  skipText: string,
-  detail: string | undefined,
+  failures: PreconditionFailure[],
+  redirectsSent: number,
+  advice: Advice | undefined,
   deps: ExecReviewDeps,
 ): void {
-  const meta: DecisionMeta = {
-    id: ctx.id,
-    repo: ctx.repo,
+  if (readDecisionMeta(home, ctx.id) === null) {
+    createDecision(home, {
+      id: ctx.id,
+      repo: ctx.repo,
+      slug: ctx.slug,
+      kind: ctx.kind,
+      pauseKey: ctx.pauseKey as PauseKey,
+      stamp: ctx.stamp,
+      state: "refused",
+      createdAt: deps.now().toISOString(),
+      taskPaths: ctx.taskPaths ?? [],
+      evidenceKey: ctx.evidenceKey ?? "",
+    });
+  }
+  const state = readState(ctx.slug, deps.stateDir);
+  const text = screenEscalationText({
     slug: ctx.slug,
     kind: ctx.kind,
-    pauseKey: ctx.pauseKey as PauseKey,
-    stamp: ctx.stamp,
-    state: "refused",
-    createdAt: deps.now().toISOString(),
-    taskPaths: ctx.taskPaths ?? [],
-    evidenceKey: ctx.evidenceKey ?? "",
-  };
-  createDecision(home, meta);
-  const text = [
-    `# Needs you: ${ctx.slug} (${ctx.kind}, decision ${ctx.id})`,
-    "",
-    `**Check that stopped it:** ${failed}`,
-    "",
-    `**Why:** ${skipText}`,
-    ...(detail ? ["", `**Line:** ${detail}`] : []),
-    "",
-    "**What to do:** fix what is named above, then run the decision again. Nothing was sent to the pipeline and no call was made.",
-    "",
-  ].join("\n");
+    id: ctx.id,
+    phase: state?.phase ?? "",
+    failures,
+    redirectsSent,
+    ...(advice ? { advice } : {}),
+  });
   deps.writeFile(
     path.join(decisionDir(home, ctx.id), DECISION_FILES.escalation),
     text,
   );
-  const pr = readState(ctx.slug, deps.stateDir)?.pr;
+  const pr = state?.pr;
   openEscalation(
     home,
     {

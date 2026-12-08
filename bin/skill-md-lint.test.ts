@@ -13275,6 +13275,20 @@ describe("executive review anchors", () => {
     }
   });
 
+  it("the manager's decision rules print an escalation as written, name a pipeline by slug and read the brief's open Test Steps", () => {
+    for (const phrase of [
+      "word for word",
+      "first three lines",
+      "openTestSteps",
+      "pipeline slug",
+      "TELL THE OWNER",
+    ]) {
+      expect(decisionRules, phrase).toContain(phrase);
+    }
+    expect(decisionRules).not.toContain("ONE recommendation");
+    expect(decisionRules).not.toContain("prSections");
+  });
+
   it("step 5 runs stamp-check before the first flow-open-pr", () => {
     const step05 = read(
       "skills/pipeline/flow-pipeline/references/phases/step-05-implement.md",

@@ -2,7 +2,11 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDecision, type DecisionMeta } from "./decision-store";
+import {
+  createDecision,
+  updateDecisionMeta,
+  type DecisionMeta,
+} from "./decision-store";
 import {
   outbox,
   renderOutbox,
@@ -101,6 +105,36 @@ describe("outbox messages", () => {
     expect(renderOutbox(r)).toContain(
       `=== begin message ${id} ===\nflow-manager approve`,
     );
+  });
+
+  it("should print the owner note after the message block, never inside it", () => {
+    put("alpha", "plan-pending-review");
+    const id = prepare("alpha");
+    const note =
+      "Sent back to alpha automatically: rerun its outside review and fix broken plan citations.";
+    updateDecisionMeta(home, id, {
+      prep: {
+        settle: [],
+        finalExchange: false,
+        oneWay: { words: [], paths: [] },
+        ownerNote: note,
+      },
+    });
+    const r = outbox(home, deps());
+    expect(r.messages[0].ownerNote).toBe(note);
+    const out = renderOutbox(r);
+    const end = out.indexOf(`=== end message ${id} ===`);
+    const tell = out.indexOf(`TELL THE OWNER: ${note}`);
+    expect(end).toBeGreaterThan(0);
+    expect(tell).toBeGreaterThan(end);
+    expect(out.slice(0, end)).not.toContain("TELL THE OWNER");
+    expect(note).not.toMatch(/[/\\]|\d/);
+  });
+
+  it("should print no owner line for a message without a note", () => {
+    put("alpha", "plan-pending-review");
+    prepare("alpha");
+    expect(renderOutbox(outbox(home, deps()))).not.toContain("TELL THE OWNER");
   });
 
   it("should drop one whose pipeline moved on, with a reason", () => {

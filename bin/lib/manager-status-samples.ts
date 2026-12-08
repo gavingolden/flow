@@ -16,7 +16,7 @@ import { renderOutbox } from "./manager-ctl-outbox";
 import { limitSummary } from "./manager-limits";
 import { renderManagerStatus } from "./manager-status";
 import { appendThread } from "./manager-thread";
-import type { PipelineState } from "./state";
+import { statePath, type PipelineState } from "./state";
 
 const NOW = new Date("2026-12-01T12:00:00.000Z");
 
@@ -68,8 +68,17 @@ function exchangeHandBack(): string {
       from: "pipeline",
       text: "The settings screen is needed for the login redirect; I would rather keep it.",
     });
+    const stateDir = path.join(home, "state");
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(
+      statePath("fix-login", stateDir),
+      JSON.stringify(
+        run("fix-login", "plan-pending-review", "2026-12-01T09:00:00.000Z"),
+      ),
+    );
     const deps = {
       now: () => NOW,
+      stateDir,
       writeFile: (p: string, c: string) => {
         fs.mkdirSync(path.dirname(p), { recursive: true });
         fs.writeFileSync(p, c);

@@ -36,6 +36,8 @@ export type OutboxResult = {
     kind: MessageKind;
     by: string;
     text: string;
+    /** The plain-words line the owner reads under a prepared screen redirect; printed after the message block, never inside it. */
+    ownerNote?: string;
   }>;
   escalations: Array<{ id: string; slug: string; pr?: number; text: string }>;
   dropped: Array<{ decisionId: string; reason: string }>;
@@ -88,6 +90,7 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
         kind: head.kind,
         by: head.by,
         text,
+        ...(meta.prep?.ownerNote ? { ownerNote: meta.prep.ownerNote } : {}),
       });
     } else if (now - Date.parse(meta.createdAt) < DROPPED_LISTED_MS) {
       out.dropped.push({ decisionId: meta.id, reason: stale });
@@ -123,6 +126,7 @@ export function renderOutbox(r: OutboxResult): string {
       `=== begin message ${m.decisionId} ===`,
       m.text,
       `=== end message ${m.decisionId} ===`,
+      ...(m.ownerNote ? [`TELL THE OWNER: ${m.ownerNote}`] : []),
       "",
     );
   }

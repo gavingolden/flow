@@ -68,6 +68,104 @@ const exec: ExecFn = async () => ({
   stderr: "",
 });
 
+describe("open Test Steps", () => {
+  const evidence = (n: number) =>
+    `  <!-- flow:evidence -->\n  <details><summary>output ${n}</summary>\n\n  ${"EVIDENCE-LINE ".repeat(400)}\n\n  </details>`;
+  const ticked = Array.from(
+    { length: 9 },
+    (_, i) =>
+      `- [x] Run \`npx vitest run a${i}.test.ts\` — passes.\n${evidence(i)}`,
+  ).join("\n");
+  const SUBJECTIVE = [
+    "- [ ] SUBJECTIVE: the export button looks right next to the title.",
+    "  - Open /export on a 1280px window.",
+    "",
+    "  - Compare the button with the header buttons.",
+    "  ![export page](.flow-tmp/shots/export.png)",
+  ].join("\n");
+  const BODY_STEPS = `## TLDR
+Ships it.
+
+## Test Steps
+
+${ticked}
+- [ ] After merge: run \`flow install --upgrade\` and check the verb.
+${SUBJECTIVE}
+
+## Deviations from plan
+none
+`;
+  const stepsExec: ExecFn = async () => ({
+    exitCode: 0,
+    stdout: JSON.stringify({ body: BODY_STEPS }),
+    stderr: "",
+  });
+
+  it("holds the open step with its sub-bullets and screenshot, and no evidence", async () => {
+    put();
+    const b = await buildBrief("a", { stateDir: dir, exec: stepsExec });
+    expect(b?.openTestSteps).toHaveLength(1);
+    const step = b?.openTestSteps?.[0];
+    expect(step?.kind).toBe("subjective");
+    expect(step?.text).toContain("SUBJECTIVE: the export button");
+    expect(step?.text).toContain("Open /export on a 1280px window.");
+    expect(step?.text).toContain("Compare the button with the header buttons.");
+    expect(step?.images.map((i) => i.ref)).toEqual([
+      ".flow-tmp/shots/export.png",
+    ]);
+    const json = JSON.stringify(b);
+    expect(json).not.toContain("EVIDENCE-LINE");
+    expect(json).not.toContain("<details");
+    expect(json).not.toContain("flow:evidence");
+  });
+
+  it("counts open, ticked and after-merge steps apart, and drops Test Steps from prSections", async () => {
+    put();
+    const b = await buildBrief("a", { stateDir: dir, exec: stepsExec });
+    expect(b?.testStepCounts).toEqual({ open: 1, ticked: 9, afterMerge: 1 });
+    expect(Object.keys(b?.prSections ?? {})).toEqual([
+      "TLDR",
+      "Deviations from plan",
+    ]);
+  });
+
+  it("omits both fields when the body has no Test Steps heading", async () => {
+    put();
+    const b = await buildBrief("a", { stateDir: dir, exec });
+    expect(b?.openTestSteps).toBeUndefined();
+    expect(b?.testStepCounts).toBeUndefined();
+  });
+
+  it("cuts a long step at 600 characters", async () => {
+    put();
+    const long = `## Test Steps\n\n- [ ] SUBJECTIVE: look.\n  - ${"word ".repeat(300)}\n`;
+    const longExec: ExecFn = async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ body: long }),
+      stderr: "",
+    });
+    const b = await buildBrief("a", { stateDir: dir, exec: longExec });
+    const text = b?.openTestSteps?.[0].text ?? "";
+    expect(text.endsWith("(cut)")).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(606);
+  });
+
+  it("lists a nested checkbox as its own step, as the parser reads it", async () => {
+    put();
+    const nested = `## Test Steps\n\n- [ ] SUBJECTIVE: look.\n  - [ ] DECISION: pick one.\n`;
+    const nestedExec: ExecFn = async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ body: nested }),
+      stderr: "",
+    });
+    const b = await buildBrief("a", { stateDir: dir, exec: nestedExec });
+    expect(b?.openTestSteps?.map((s) => s.kind)).toEqual([
+      "subjective",
+      "decision",
+    ]);
+  });
+});
+
 describe("buildBrief", () => {
   it("returns null for an unknown slug", async () => {
     expect(await buildBrief("nope", { stateDir: dir, exec })).toBeNull();

@@ -12,6 +12,7 @@ import {
   decisionDir,
   readDecisionMeta,
 } from "./decision-store";
+import { headLines, repliesBlock } from "./exec-review-escalation-text";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalContext } from "./exec-review-refuse";
 import { readManagerLog } from "./manager-log";
@@ -37,7 +38,8 @@ export function openLimitEscalation(
 ): void {
   const pauseKey = ctx.pauseKey;
   if (pauseKey === undefined) return;
-  const pr = readState(ctx.slug, deps.stateDir)?.pr;
+  const state = readState(ctx.slug, deps.stateDir);
+  const pr = state?.pr;
   const words = readOwnerWords(home);
   const open = activeRecords(readStandingRecords(home)).some((r) => {
     if (
@@ -71,7 +73,14 @@ export function openLimitEscalation(
     .filter((t) => t.from === "pipeline")
     .at(-1)?.text;
   const text = [
-    `# Needs you: ${ctx.slug} (${ctx.kind}, decision ${ctx.id})`,
+    ...headLines({
+      slug: ctx.slug,
+      kind: ctx.kind,
+      id: ctx.id,
+      stopped:
+        "the manager and the pipeline reached the exchange limit at this pause",
+      defaultLine: `No default: only you can rule on ${ctx.kind === "plan" ? "this plan" : "these questions"}`,
+    }),
     "",
     MARKER,
     "",
@@ -81,7 +90,9 @@ export function openLimitEscalation(
     `- The manager's last exchange (${last?.action ?? "none logged"}): ${last ? oneLine(last.reason, REPLY_CHARS) : "no decision was logged for this pause"}`,
     `- The pipeline's last reply: ${reply ? oneLine(reply, REPLY_CHARS) : "none in the thread"}`,
     "",
-    `**Recommendation:** ${last ? `weigh the manager's ${last.action} against the pipeline's reply, then answer the pipeline yourself` : "read the pipeline's window and answer it yourself"}; name it to the manager to reset the count. Nothing was sent to the pipeline and no call was made.`,
+    `**Recommendation:** ${last ? `weigh the manager's ${last.action} against the pipeline's reply, then reply below` : "read the pipeline's last reply, then reply below"}; name the pipeline to the manager to reset the count. Nothing was sent to the pipeline and no call was made.`,
+    "",
+    ...repliesBlock(ctx.slug, state?.phase ?? ""),
     "",
   ].join("\n");
   if (readDecisionMeta(home, ctx.id) === null) {

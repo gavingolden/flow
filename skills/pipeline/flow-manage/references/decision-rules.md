@@ -6,22 +6,22 @@ Contents: Decision table · Send what is prepared · Escalations · Never
 
 Match the event's pipeline phase (from its brief), then act.
 
-| Event / phase                                                                              | Do                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plan-pending-review`, `approval-pending-clarification` (transition, new)                  | `flow-exec-review decide --kind plan --slug <slug>`, once per pause                                                                                                                                                    |
-| `triage-pending-interview`, `triage-pending-clarification`, `plan-pending-interview` (new) | `flow-exec-review decide --kind interview --slug <slug>`, once per pause                                                                                                                                               |
-| `decision-ready`, outcome `message`                                                        | `flow-manager-ctl outbox`, then send what it prints as in "Send what is prepared"                                                                                                                                      |
-| `decision-ready`, outcome `escalation`                                                     | `flow-manager-ctl outbox`, then show the escalation as in "Escalations"                                                                                                                                                |
-| `reply` (the pipeline answered a message or an `ask`)                                      | `flow-manager-ctl brief --slug <slug>`, then run the `decide` call for the pause's phase again; the helper returns the existing decision when nothing is new                                                           |
-| `mode-changed`                                                                             | One line to the owner naming the new mode. In watch mode nothing is sent                                                                                                                                               |
-| `limit-reached`                                                                            | "At a limit" in the wake protocol                                                                                                                                                                                      |
-| `triaged-no-change`                                                                        | Needs-you line: triage found nothing to change; confirm or redirect                                                                                                                                                    |
-| `gated`                                                                                    | Never tick a Test Step and never merge. Summarise the open Test Steps from the brief's `prSections`; for a UI pipeline add one line on whether the change looks consistent with the repo's existing UI. Needs-you line |
-| `needs-human`, `browser-retry-pending`                                                     | Needs-you line naming the window: `flow attach <slug>`                                                                                                                                                                 |
-| `merged-out-of-band`, `gone`                                                               | One line to the owner                                                                                                                                                                                                  |
-| `stale`                                                                                    | One line to the owner; never cancel                                                                                                                                                                                    |
-| `new-candidate`                                                                            | A name only: ask the owner whether to add it to the scope                                                                                                                                                              |
-| `idle` (only under `flow manage --stop-when-idle`)                                         | Run `flow manage --stop`; say what finished                                                                                                                                                                            |
+| Event / phase                                                                              | Do                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plan-pending-review`, `approval-pending-clarification` (transition, new)                  | `flow-exec-review decide --kind plan --slug <slug>`, once per pause                                                                                                                                                                                                                                                 |
+| `triage-pending-interview`, `triage-pending-clarification`, `plan-pending-interview` (new) | `flow-exec-review decide --kind interview --slug <slug>`, once per pause                                                                                                                                                                                                                                            |
+| `decision-ready`, outcome `message`                                                        | `flow-manager-ctl outbox`, then send what it prints as in "Send what is prepared"                                                                                                                                                                                                                                   |
+| `decision-ready`, outcome `escalation`                                                     | `flow-manager-ctl outbox`, then print the escalation as in "Escalations"                                                                                                                                                                                                                                            |
+| `reply` (the pipeline answered a message or an `ask`)                                      | `flow-manager-ctl brief --slug <slug>`, then run the `decide` call for the pause's phase again; the helper returns the existing decision when nothing is new                                                                                                                                                        |
+| `mode-changed`                                                                             | One line to the owner naming the new mode. In watch mode nothing is sent                                                                                                                                                                                                                                            |
+| `limit-reached`                                                                            | "At a limit" in the wake protocol                                                                                                                                                                                                                                                                                   |
+| `triaged-no-change`                                                                        | Needs-you line: triage found nothing to change; confirm or redirect                                                                                                                                                                                                                                                 |
+| `gated`                                                                                    | Never tick a Test Step and never merge. List the open Test Steps from the brief's `openTestSteps` (captured evidence is not in the brief; use each step's screenshot references for the UI line); for a UI pipeline add one line on whether the change looks consistent with the repo's existing UI. Needs-you line |
+| `needs-human`, `browser-retry-pending`                                                     | Needs-you line naming the window: `flow attach <slug>`                                                                                                                                                                                                                                                              |
+| `merged-out-of-band`, `gone`                                                               | One line to the owner                                                                                                                                                                                                                                                                                               |
+| `stale`                                                                                    | One line to the owner; never cancel                                                                                                                                                                                                                                                                                 |
+| `new-candidate`                                                                            | A name only: ask the owner whether to add it to the scope                                                                                                                                                                                                                                                           |
+| `idle` (only under `flow manage --stop-when-idle`)                                         | Run `flow manage --stop`; say what finished                                                                                                                                                                                                                                                                         |
 
 At `approval-pending-clarification` an `approve` is not legal (only `plan-pending-review` takes one): the guard refuses it as `kind-not-legal`, so expect a `redirect` or `answer` there and do not retry an approve.
 
@@ -48,8 +48,12 @@ In watch mode the window sends nothing but a note.
 Going back to drive, or widening the scope, needs an owner line that is not a
 question; an owner question alone is refused.
 
-A review-less plan gets a prepared redirect whose one point asks the pipeline to
-run the cross-model plan review; send it like any other message.
+A plan whose only failed checks are mechanical (its outside review, its file
+citations, its plan checker, or a missing section) gets one prepared redirect
+naming every fix; send it like any other message, then print its
+`TELL THE OWNER` line word for word (for example `Sent back to <slug>
+automatically: rerun its outside review.`). A second one before the owner
+replies arrives as an escalation.
 
 When the guard refuses a send, follow the retry rule in "One wake". A refusal
 names its reason; report it in one line and do not look for another way to
@@ -57,12 +61,19 @@ reach the pipeline.
 
 ## Escalations
 
-`outbox` lists each open escalation under `ESCALATION <id> - <slug> #<pr>` with
-the judge's text. The owner decides it.
+`outbox` lists each open escalation under `ESCALATION <id> - <slug>` (plus
+`#<pr>` when the pipeline has a PR) with the escalation's text. The owner
+decides it. For a plan escalation the escalation text is the only source; the
+brief's Open Questions are context, never a second recommendation.
 
-1. Show each open escalation as ONE recommendation with its PR number.
-2. When two or more are open, show each with its PR number, so the owner's reply
-   can name one.
+1. Print each open escalation's text as `outbox` gives it, word for word: it
+   already says what failed, what that means, what the plan says, the replies
+   the owner can give and the default. If you must shorten it, keep at least its
+   first three lines. Add nothing of your own: no recommendation and no reading
+   of the plan.
+2. When two or more are open, name each by its pipeline slug, adding its PR
+   number only when it has one (a plan pause has none), so the owner's reply can
+   name one.
 3. When the owner answers, run `flow-manager-ctl owner-reply --kind
 approve|redirect|answer|cancel`. It carries the owner's line word for word;
    send the message it prepares. If it says the line answered nothing, relay

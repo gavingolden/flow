@@ -28,16 +28,23 @@ Today's decision budget is reached. Decision calls today: $300.40 of $300.00. De
 ### Exchange-limit hand-back
 
 # Needs you: fix-login (plan, decision plan-sample)
+Stopped: the manager and the pipeline reached the exchange limit at this pause
+No default: only you can rule on this plan
 
 **Check that stopped it:** exchange-limit
 
-**Why:** the manager has already sent or asked as many times at this pause as it may, so it is yours now; answer the pipeline yourself or name it to reset the count
+**Why:** the manager has already sent or asked as many times at this pause as it may, so it is yours now; name the pipeline to the manager to reset the count
 
 **Both positions:**
 - The manager's last exchange (redirect): Ask the pipeline to cut the new settings screen from this plan.
 - The pipeline's last reply: The settings screen is needed for the login redirect; I would rather keep it.
 
-**Recommendation:** weigh the manager's redirect against the pipeline's reply, then answer the pipeline yourself; name it to the manager to reset the count. Nothing was sent to the pipeline and no call was made.
+**Recommendation:** weigh the manager's redirect against the pipeline's reply, then reply below; name the pipeline to the manager to reset the count. Nothing was sent to the pipeline and no call was made.
+
+**Replies you can give:**
+- \`ok fix-login\` — approve the plan as it stands.
+- \`fix-login: <what to change>\` — send the pipeline back with a change; write it as a statement: a line with ? is read as a question.
+- \`cancel fix-login\` — stop the pipeline.
 
 ### Escalation
 

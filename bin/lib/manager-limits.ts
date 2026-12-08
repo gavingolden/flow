@@ -52,13 +52,14 @@ export type ResetEvent =
   | { kind: "moved-past" };
 
 export function shouldReset(
-  count: "exchange" | "commitment",
+  count: "exchange" | "commitment" | "screen-redirect",
   event: ResetEvent,
 ): boolean {
   if (count === "commitment") {
     return event.kind === "owner-prompt" && !isQuestion(event.text);
   }
   if (event.kind === "moved-past") return true;
+  if (count === "screen-redirect" && isQuestion(event.text)) return false;
   return event.namesTarget || event.answersEscalation;
 }
 
@@ -152,8 +153,11 @@ function sortedPrompts(prompts: OwnerWords[]): OwnerWords[] {
   return [...prompts].sort((a, b) => at(a.ts) - at(b.ts));
 }
 
-/** Timestamp of this pause's last reset: an owner prompt that names it or answers its escalation, or the pipeline moving past it. */
-function lastExchangeReset(a: CountArgs): string {
+/** Timestamp of this pause's last reset: an owner prompt that names it or answers its escalation, or the pipeline moving past it. The screen-redirect count ignores owner questions. */
+function lastReset(
+  a: CountArgs,
+  count: "exchange" | "screen-redirect",
+): string {
   const { slug, pr } = a.state;
   let reset = EPOCH;
   for (const p of sortedPrompts(a.ownerPrompts)) {
@@ -161,7 +165,7 @@ function lastExchangeReset(a: CountArgs): string {
       (e) => e.closedAt === undefined || at(e.closedAt) >= at(p.ts),
     );
     const answered = escalationAnswered(p, open);
-    const hit = shouldReset("exchange", {
+    const hit = shouldReset(count, {
       kind: "owner-prompt",
       text: p.text,
       namesTarget:
@@ -173,14 +177,14 @@ function lastExchangeReset(a: CountArgs): string {
     if (hit) reset = p.ts;
   }
   const moved = lastMovedPastAt(a.state, a.pauseKey, reset);
-  if (moved !== null && shouldReset("exchange", { kind: "moved-past" })) {
+  if (moved !== null && shouldReset(count, { kind: "moved-past" })) {
     reset = moved;
   }
   return reset;
 }
 
 export function exchangeCount(a: CountArgs): number {
-  const since = at(lastExchangeReset(a));
+  const since = at(lastReset(a, "exchange"));
   return a.log.filter(
     (e) =>
       e.kind === "manager-send" &&
@@ -190,8 +194,18 @@ export function exchangeCount(a: CountArgs): number {
   ).length;
 }
 
+type DecisionLine = NonNullable<ManagerLogEntry["decision"]>;
+
+function isScreenRedirect(d: DecisionLine): boolean {
+  return (
+    d.stoppedBy === "screen" &&
+    d.action === "redirect" &&
+    (d.costUsd ?? 0) === 0
+  );
+}
+
 export function callCount(a: CountArgs): number {
-  const since = at(lastExchangeReset(a));
+  const since = at(lastReset(a, "exchange"));
   return a.log.filter(
     (e) =>
       e.kind === "decision" &&
@@ -200,6 +214,22 @@ export function callCount(a: CountArgs): number {
       e.decision.pauseKey === a.pauseKey &&
       e.decision.action !== "refused" &&
       e.decision.action !== "watched" &&
+      !isScreenRedirect(e.decision) &&
+      at(e.ts) > since,
+  ).length;
+}
+
+/** Automatic screen redirects prepared for this pipeline and pause since the owner last replied (a question does not count as a reply). */
+export function screenRedirectCount(a: CountArgs): number {
+  const since = at(lastReset(a, "screen-redirect"));
+  return a.log.filter(
+    (e) =>
+      e.kind === "decision" &&
+      e.slug === a.state.slug &&
+      e.decision !== undefined &&
+      e.decision.pauseKey === a.pauseKey &&
+      isScreenRedirect(e.decision) &&
+      e.decision.by !== "owner" &&
       at(e.ts) > since,
   ).length;
 }
