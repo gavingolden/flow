@@ -8,11 +8,15 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { computeDecisionHash, readPriorHash } from "../flow-plan-review";
 import { lintPlan } from "../flow-plan-lint";
-import {
-  extractVettingVerdict,
-  parseVettingVerdict,
-} from "../flow-step3-route";
 import { closedFormPaths } from "./deliberate-prompt";
+import {
+  fitFailures,
+  notEngagedReason,
+  type OwnerReason,
+  reviewerEngaged,
+  reviewQuotes,
+  sectionBody,
+} from "./exec-review-reasons";
 import { commandsByLine } from "./one-way-command";
 import { MIN_LENSES_ENGAGED } from "./plan-review-engagement";
 import { ANCHOR_RE } from "./value-anchors";
@@ -33,12 +37,21 @@ export type OneWayHit = {
   where: "command" | "prose";
 };
 
-type Failure = { ok: false; failed: PreconditionId; detail: string };
-type Check = { ok: true } | Failure;
+export type PreconditionFailure = {
+  failed: PreconditionId;
+  reason: OwnerReason;
+  detail: string;
+  quotes: string[];
+};
 
 export type PreconditionResult =
   | { ok: true; settle: string[]; oneWayHits: OneWayHit[] }
-  | (Failure & { oneWayHits: OneWayHit[] });
+  | {
+      ok: false;
+      failures: [PreconditionFailure, ...PreconditionFailure[]];
+      settle: string[];
+      oneWayHits: OneWayHit[];
+    };
 
 /**
  * Actions the executive may never wave through: irreversible, production,
@@ -75,14 +88,6 @@ type Probes = {
   lint?: (planText: string) => string[];
 };
 
-function sectionBody(text: string, heading: RegExp): string | null {
-  const m = heading.exec(text);
-  if (!m) return null;
-  const rest = text.slice(m.index + m[0].length);
-  const next = /^#{1,2} /m.exec(rest);
-  return next ? rest.slice(0, next.index) : rest;
-}
-
 type OqBlock = { checked: boolean; block: string };
 
 function openQuestionBlocks(planText: string): OqBlock[] {
@@ -103,85 +108,103 @@ function openQuestionBlocks(planText: string): OqBlock[] {
 function checkCrossModel(
   planText: string,
   runRecordText: string | null,
-): Check {
+): PreconditionFailure[] {
   if (runRecordText === null) {
-    return {
-      ok: false,
-      failed: "cross-model-unavailable",
-      detail: "no plan-review run record — the cross-model review never ran",
-    };
+    const detail =
+      "no plan-review run record — the cross-model review never ran";
+    return [
+      {
+        failed: "cross-model-unavailable",
+        reason: "review-missing",
+        detail,
+        quotes: [detail],
+      },
+    ];
   }
   let record: unknown;
   try {
     record = JSON.parse(runRecordText);
   } catch {
-    return {
-      ok: false,
-      failed: "cross-model-unavailable",
-      detail: "the plan-review run record is not valid JSON",
-    };
+    const detail = "the plan-review run record is not valid JSON";
+    return [
+      {
+        failed: "cross-model-unavailable",
+        reason: "review-record-unreadable",
+        detail,
+        quotes: [detail],
+      },
+    ];
   }
-  const reviewers = Array.isArray(
-    (record as { reviewers?: unknown })?.reviewers,
-  )
-    ? ((record as { reviewers: unknown[] }).reviewers as Array<
-        Record<string, unknown>
-      >)
-    : [];
-  const engaged = reviewers.some(
-    (r) =>
-      r?.ran === true &&
-      typeof r.model === "string" &&
-      !/claude/i.test(r.model) &&
-      typeof r.lensesEngaged === "number" &&
-      r.lensesEngaged >= MIN_LENSES_ENGAGED,
-  );
+  const reviewers = (record as { reviewers?: unknown })?.reviewers;
+  const engaged =
+    Array.isArray(reviewers) &&
+    (reviewers as Array<Record<string, unknown>>).some(reviewerEngaged);
   if (!engaged) {
     const why = (record as { skipReason?: unknown })?.skipReason;
-    return {
-      ok: false,
-      failed: "cross-model-not-engaged",
-      detail: `no non-Claude reviewer engaged ${MIN_LENSES_ENGAGED}+ lenses${typeof why === "string" ? ` (skipReason: ${why})` : ""}`,
-    };
+    return [
+      {
+        failed: "cross-model-not-engaged",
+        reason: notEngagedReason(record),
+        detail: `no non-Claude reviewer engaged ${MIN_LENSES_ENGAGED}+ lenses${typeof why === "string" ? ` (skipReason: ${why})` : ""}`,
+        quotes: reviewQuotes(record),
+      },
+    ];
   }
   const embedded = readPriorHash(planText);
-  if (embedded === null || embedded !== computeDecisionHash(planText)) {
-    return {
-      ok: false,
-      failed: "cross-model-stale",
-      detail:
-        "the plan changed a reviewed decision since the cross-model review (hash mismatch)",
-    };
+  if (embedded === null) {
+    const detail = "the plan has no flow-plan-review-hash stamp";
+    return [
+      {
+        failed: "cross-model-stale",
+        reason: "review-unstamped",
+        detail,
+        quotes: [detail],
+      },
+    ];
   }
-  return { ok: true };
+  if (embedded !== computeDecisionHash(planText)) {
+    const detail =
+      "the plan changed a reviewed decision since the cross-model review (hash mismatch)";
+    return [
+      {
+        failed: "cross-model-stale",
+        reason: "review-stale",
+        detail,
+        quotes: [detail],
+      },
+    ];
+  }
+  return [];
 }
 
 function checkAnchors(
   planText: string,
   worktree: string,
   probes: Probes,
-): Check {
+): PreconditionFailure[] {
   const exists = probes.fileExists ?? ((p) => fs.existsSync(p));
   const lines =
     probes.lineCount ?? ((p) => fs.readFileSync(p, "utf8").split("\n").length);
+  const bad: { quote: string; detail: string }[] = [];
+  const seen = new Set<string>();
+  const flag = (cite: string, detail: string) => {
+    const key = `${cite} ${detail}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    bad.push({ quote: `${cite} — ${detail}`, detail });
+  };
   for (const m of planText.matchAll(new RegExp(ANCHOR_RE.source, "g"))) {
     const rel = m[1];
     if (rel.startsWith("~/") || rel === "~") continue;
     const abs = path.resolve(worktree, rel);
     const within = path.relative(worktree, abs);
     if (within.startsWith("..") || path.isAbsolute(within)) {
-      return {
-        ok: false,
-        failed: "anchor-unresolved",
-        detail: `anchor ${rel} escapes the worktree`,
-      };
+      flag(m[0], `anchor ${rel} escapes the worktree`);
+      continue;
     }
     if (!exists(abs)) {
-      return {
-        ok: false,
-        failed: "anchor-unresolved",
-        detail: `anchor ${rel} does not exist`,
-      };
+      flag(m[0], `anchor ${rel} does not exist`);
+      continue;
     }
     const cited = /:(\d+(?:,\d+)*)$/.exec(m[0]);
     if (cited) {
@@ -189,24 +212,28 @@ function checkAnchors(
       try {
         max = lines(abs);
       } catch {
-        return {
-          ok: false,
-          failed: "anchor-unresolved",
-          detail: `anchor ${rel} is not a readable file`,
-        };
+        flag(m[0], `anchor ${rel} is not a readable file`);
+        continue;
       }
       for (const n of cited[1].split(",").map(Number)) {
         if (n > max) {
-          return {
-            ok: false,
-            failed: "anchor-unresolved",
-            detail: `anchor ${rel}:${n} is past the end of the file (${max} lines)`,
-          };
+          flag(
+            m[0],
+            `anchor ${rel}:${n} is past the end of the file (${max} lines)`,
+          );
         }
       }
     }
   }
-  return { ok: true };
+  if (bad.length === 0) return [];
+  return [
+    {
+      failed: "anchor-unresolved",
+      reason: "bad-citation",
+      detail: bad[0].detail,
+      quotes: bad.map((b) => b.quote),
+    },
+  ];
 }
 
 function defaultLint(planText: string, worktree: string): string[] {
@@ -226,19 +253,18 @@ function defaultLint(planText: string, worktree: string): string[] {
   }).misses;
 }
 
-function checkOpenQuestions(
-  planText: string,
-): Failure | { ok: true; settle: string[] } {
+function checkOpenQuestions(planText: string): {
+  failures: PreconditionFailure[];
+  settle: string[];
+} {
   const settle: string[] = [];
+  const asks: { head: string; block: string }[] = [];
   for (const { checked, block } of openQuestionBlocks(planText)) {
     if (checked) continue;
     const head = block.split("\n", 1)[0].slice(0, 80);
     if (/\*\*Needs user input:\*\*/.test(block)) {
-      return {
-        ok: false,
-        failed: "needs-user-input",
-        detail: `unresolved owner question: ${head}`,
-      };
+      asks.push({ head, block: block.trimEnd() });
+      continue;
     }
     const stakes = /\*\*Stakes:\*\*\s*(user|both)\b/i.exec(block);
     if (stakes) {
@@ -250,30 +276,18 @@ function checkOpenQuestions(
       }
     }
   }
-  return { ok: true, settle };
-}
-
-function checkRequestFit(planText: string): Check {
-  const rec = sectionBody(planText, /^## Recommendation\s*$/m);
-  if (rec === null || !/^\s*\*\*Proceed\*\*/.test(rec)) {
-    return {
-      ok: false,
-      failed: "plan-deviates-from-request",
-      detail: "the plan's recommendation is not Proceed",
-    };
-  }
-  const raw = extractVettingVerdict(planText);
-  const verdict = raw ? parseVettingVerdict(raw) : null;
-  if (!verdict || verdict.kind === "push back") {
-    return {
-      ok: false,
-      failed: "plan-deviates-from-request",
-      detail: verdict
-        ? "the request-vetting verdict is push back"
-        : "the request-vetting verdict is missing or unreadable",
-    };
-  }
-  return { ok: true };
+  if (asks.length === 0) return { failures: [], settle };
+  return {
+    failures: [
+      {
+        failed: "needs-user-input",
+        reason: "owner-question",
+        detail: `unresolved owner question: ${asks[0].head}${asks.length > 1 ? ` (and ${asks.length - 1} more)` : ""}`,
+        quotes: asks.map((a) => a.block),
+      },
+    ],
+    settle,
+  };
 }
 
 function contractAndAcceptanceLines(planText: string): string[] {
@@ -380,37 +394,41 @@ export function checkPlanPreconditions(
 ): PreconditionResult {
   const { planText, runRecordText, worktree } = input;
   const oneWay = checkOneWay(planText);
-  const fail = (f: Failure): PreconditionResult => ({
-    ...f,
-    oneWayHits: oneWay.hits,
-  });
-
-  const crossModel = checkCrossModel(planText, runRecordText);
-  if (!crossModel.ok) return fail(crossModel);
-
-  const anchors = checkAnchors(planText, worktree, deps);
-  if (!anchors.ok) return fail(anchors);
+  const failures: PreconditionFailure[] = [
+    ...checkCrossModel(planText, runRecordText),
+    ...checkAnchors(planText, worktree, deps),
+  ];
 
   const misses = (deps.lint ?? ((t) => defaultLint(t, worktree)))(planText);
   if (misses.length > 0) {
-    return fail({
-      ok: false,
+    failures.push({
       failed: "plan-lint",
+      reason: "plan-checker",
       detail: `flow-plan-lint reports ${misses.length} miss(es): ${misses[0].slice(0, 160)}`,
+      quotes: misses,
     });
   }
 
   const questions = checkOpenQuestions(planText);
-  if (!questions.ok) return fail(questions);
-  const fit = checkRequestFit(planText);
-  if (!fit.ok) return fail(fit);
+  failures.push(...questions.failures, ...fitFailures(planText));
   if (!oneWay.ok) {
-    const hit = oneWay.hits.find((h) => h.where === "command");
-    return fail({
-      ok: false,
+    const commands = oneWay.hits.filter((h) => h.where === "command");
+    const hit = commands[0];
+    failures.push({
       failed: "one-way-action",
+      reason: "one-way-step",
       detail: `a task contract, acceptance command, or test step runs a one-way action (${hit?.pattern}): ${hit?.line}`,
+      quotes: [...new Set(commands.map((h) => h.line))],
     });
+  }
+  const [first, ...rest] = failures;
+  if (first) {
+    return {
+      ok: false,
+      failures: [first, ...rest],
+      settle: questions.settle,
+      oneWayHits: oneWay.hits,
+    };
   }
   return { ok: true, settle: questions.settle, oneWayHits: oneWay.hits };
 }

@@ -32,7 +32,7 @@ export const NEW_REFUSAL_TEXT: Record<
   parked:
     "the pipeline was already past the parked limit when the manager first saw it, so it waits for you; name it in a message to the manager to wake it",
   "exchange-limit":
-    "the manager has already sent or asked as many times at this pause as it may, so it is yours now; answer the pipeline yourself or name it to reset the count",
+    "the manager has already sent or asked as many times at this pause as it may, so it is yours now; name the pipeline to the manager to reset the count",
   "commitment-limit":
     "the manager has committed to as many pipelines as it may without hearing from you; type continue, or anything that is not a question, to go on",
   "budget-reached":

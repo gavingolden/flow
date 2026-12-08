@@ -123,16 +123,18 @@ describe("a plan pause", () => {
   });
 });
 
-describe("refusals before any spend", () => {
+type ScreenCase = {
+  name: string;
+  failed: string;
+  files?: string[];
+  opts?: Parameters<typeof planWith>[1];
+  before?: () => void;
+  deps?: () => Partial<Parameters<Env["deps"]>[0] & object>;
+};
+
+describe("mechanical failures go back to the pipeline", () => {
   const stale = "0".repeat(64);
-  const cases: Array<{
-    name: string;
-    failed: string;
-    files?: string[];
-    opts?: Parameters<typeof planWith>[1];
-    before?: () => void;
-    deps?: () => Partial<Parameters<Env["deps"]>[0] & object>;
-  }> = [
+  const cases: ScreenCase[] = [
     {
       name: "a missing cross-model review",
       failed: "cross-model-unavailable",
@@ -167,6 +169,36 @@ describe("refusals before any spend", () => {
         },
       }),
     },
+  ];
+
+  it.each(cases)("prepares one redirect for $name and spends nothing", (c) => {
+    e.addPipeline("feat", {}, planWith(c.files ?? ["src/feat.ts"], c.opts));
+    c.before?.();
+
+    const r = prepareDecision(
+      { slug: "feat", kind: "plan" },
+      e.deps(c.deps?.()),
+    );
+
+    expect(r).toMatchObject({ state: "finished", action: "redirect" });
+    expect(e.spawns).toHaveLength(0);
+    expect(e.calls).toHaveLength(0);
+    expect(exists(r.decisionId, "message.md")).toBe(true);
+    expect(exists(r.decisionId, "escalation.md")).toBe(false);
+    const logged = decisionLines();
+    expect(logged).toHaveLength(1);
+    expect(logged[0].decision).toMatchObject({
+      action: "redirect",
+      failedCheck: c.failed,
+      costUsd: 0,
+      stoppedBy: "screen",
+    });
+    expect(e.events.at(-1)).toMatchObject({ action: "redirect", cost_usd: 0 });
+  });
+});
+
+describe("refusals before any spend", () => {
+  const cases: ScreenCase[] = [
     {
       name: "an open needs-user-input question",
       failed: "needs-user-input",
@@ -174,11 +206,6 @@ describe("refusals before any spend", () => {
         extra:
           "## Open Questions\n\n- [ ] Which name?\n  - **Needs user input:** yes\n\n",
       },
-    },
-    {
-      name: "a recommendation other than Proceed",
-      failed: "plan-deviates-from-request",
-      opts: { rec: "**Redirect** — no." },
     },
     {
       name: "a one-way command",
@@ -213,6 +240,41 @@ describe("refusals before any spend", () => {
       stoppedBy: "screen",
     });
     expect(e.events.at(-1)).toMatchObject({ action: "refused", cost_usd: 0 });
+  });
+
+  it("starts the judge as advice only for a recommendation other than Proceed", () => {
+    e.addPipeline(
+      "feat",
+      {},
+      planWith(["src/feat.ts"], { rec: "**Redirect** — no." }),
+    );
+
+    const r = plan();
+
+    expect(r).toMatchObject({ state: "started" });
+    expect(e.spawns).toHaveLength(1);
+    const meta = listDecisions(e.repoHome)[0];
+    expect(meta.prep?.advisory?.failures.map((f) => f.reason)).toEqual([
+      "fit-not-build",
+    ]);
+    expect(exists(r.decisionId, "escalation.md")).toBe(false);
+  });
+
+  it("refuses the same plan in watch mode, where no judge ever starts", () => {
+    setMode("watch");
+    e.addPipeline(
+      "feat",
+      {},
+      planWith(["src/feat.ts"], { rec: "**Redirect** — no." }),
+    );
+
+    const r = plan();
+
+    expect(r).toMatchObject({
+      state: "refused",
+      failed: "plan-deviates-from-request",
+    });
+    expect(e.spawns).toHaveLength(0);
   });
 
   it("logs a one-way pattern in prose and a one-way path without refusing", () => {

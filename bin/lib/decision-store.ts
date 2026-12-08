@@ -6,6 +6,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { PreconditionFailure } from "./exec-review-preconditions";
 import { withFileLockSync } from "./lock";
 import { writeJsonAtomic, writeTextAtomic } from "./manager-home";
 import { phaseEnteredAt, type PipelineState } from "./state";
@@ -58,6 +59,10 @@ export type DecisionPrep = {
   movedOut?: number;
   overlap?: { siblings: number; files: number; dirs: number };
   newestOwnerPromptId?: string | null;
+  /** A prepared screen redirect: the plain-words line the owner reads under it, written by code and printed by `outbox`. */
+  ownerNote?: string;
+  /** Set when the judge runs as advice only on an owner-ruling fit failure: Finish writes an escalation and sends nothing. */
+  advisory?: { failures: PreconditionFailure[] };
 };
 
 /** How Finish ended a decision, so a second Finish can report it unchanged. */

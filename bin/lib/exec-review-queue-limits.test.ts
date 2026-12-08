@@ -162,6 +162,15 @@ describe("a judgment queued when the exchange limit is reached", () => {
     expect(open[0].slug).toBe("feat");
     expect(open[0].text).toContain("Both positions");
     expect(open[0].text).toContain("the pipeline disagrees about scope");
+    expect(open[0].text).toContain("**Check that stopped it:** exchange-limit");
+    expect(open[0].text.split("\n").slice(0, 3)).toEqual([
+      expect.stringContaining("# Needs you: feat"),
+      expect.stringContaining("Stopped: the manager and the pipeline reached"),
+      expect.stringMatching(/^No default/),
+    ]);
+    expect(open[0].text).toContain("`ok feat`");
+    expect(open[0].text).toContain("`cancel feat`");
+    expect(open[0].text).not.toContain("answer the pipeline yourself");
   });
 
   it("opens no second escalation when another decision for that pause is refused or a pass repeats", () => {
@@ -199,5 +208,47 @@ describe("a judgment queued under no limit", () => {
 
     expect(e.spawns).toHaveLength(1);
     expect(state("plan-q")).toBe("running");
+  });
+});
+
+describe("a queued advisory judgment whose day's budget runs out", () => {
+  it("ends in the fixed fit escalation saying the judge could not run as advice", () => {
+    appendManagerLog(
+      {
+        ts: "2026-10-26T00:20:00.000Z",
+        kind: "decision",
+        repo: e.repoName,
+        slug: "other",
+        decision: { decisionId: "d-spent", costUsd: 50 } as never,
+      },
+      { home: e.repoHome },
+    );
+    e.seed({
+      id: "plan-q",
+      prep: {
+        settle: [],
+        finalExchange: false,
+        oneWay: { words: [], paths: [] },
+        advisory: {
+          failures: [
+            {
+              failed: "plan-deviates-from-request",
+              reason: "fit-scope-change",
+              detail: "the plan's recommendation is not Proceed",
+              quotes: ["**Reconsider scope** — narrower."],
+            },
+          ],
+        },
+      },
+    });
+
+    pass({ dailyBudgetUsd: 1 });
+
+    expect(state("plan-q")).toBe("refused");
+    expect(e.spawns).toHaveLength(0);
+    const open = openEscalations();
+    expect(open).toHaveLength(1);
+    expect(open[0].text).toContain("The judge could not run as advice");
+    expect(open[0].text).toContain("> **Reconsider scope** — narrower.");
   });
 });

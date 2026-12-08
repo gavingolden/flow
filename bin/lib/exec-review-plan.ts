@@ -17,32 +17,34 @@ import {
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
-import { computeDecisionHash } from "../flow-plan-review";
 import { readCharter } from "./exec-charter";
 import { judgedDigest, planPath, readOptional } from "./exec-review-docs";
 import { reapStale, startPrepared, startQueued } from "./exec-review-finish";
 import { existingDecision } from "./exec-review-existing";
 import { gateRefusal } from "./exec-review-gates";
 import { taskPaths } from "./exec-review-overlap";
-import { checkPlanPreconditions } from "./exec-review-preconditions";
+import {
+  checkPlanPreconditions,
+  type PreconditionFailure,
+} from "./exec-review-preconditions";
+import { MECHANICAL, OWNER_RULING_FIT } from "./exec-review-reasons";
 import { canStart } from "./exec-review-queue";
 import { dropIfInterrupted, dropIfPauseChanged } from "./exec-review-recheck";
 import {
   refuse,
-  reviewRequest,
+  screenRedirect,
   type RefusalContext,
 } from "./exec-review-refuse";
 import { makeDecisionId, type ExecReviewDeps } from "./exec-review-shared";
 import { refusalText } from "./exec-review-skip-text";
 import { snapshot, watchOnly } from "./exec-review-snapshot";
-import type { PrepareResult } from "./exec-review-types";
+import type { PrepareResult, RefusalId } from "./exec-review-types";
 import type { DecisionLogPayload } from "./manager-log";
 import { repoManagerHome } from "./manager-home";
 import { readOwnerWords } from "./manager-owner-words";
 import { readManagerRecord } from "./manager-record";
 import { repoNameForPath } from "./manager-scope";
 import { readThread } from "./manager-thread";
-import { MIN_LENSES_ENGAGED } from "./plan-review-engagement";
 import { planOneWayPaths } from "./one-way-paths";
 import { readState } from "./state";
 
@@ -60,25 +62,7 @@ export function evidenceKey(a: {
   ].join("|");
 }
 
-const REVIEW_MARKER = /<!--\s*flow-plan-review-hash:[^>]*-->/g;
-
-/** True when no check but the outside-model review would fail were it engaged and current; the checks are run again on a copy of the plan that carries its own hash, so nothing in checkPlanPreconditions is relaxed. */
-function onlyReviewMissing(
-  planText: string,
-  worktree: string,
-  deps: ExecReviewDeps,
-): boolean {
-  const current = `${planText.replace(REVIEW_MARKER, "")}\n<!-- flow-plan-review-hash: ${computeDecisionHash(planText)} -->\n`;
-  const runRecordText = JSON.stringify({
-    reviewers: [
-      { model: "outside", ran: true, lensesEngaged: MIN_LENSES_ENGAGED },
-    ],
-  });
-  return checkPlanPreconditions(
-    { planText: current, runRecordText, worktree },
-    deps.preconditions,
-  ).ok;
-}
+const ADVICE_FALLBACKS: RefusalId[] = ["budget-reached", "commitment-limit"];
 
 const FITS: Record<"plan" | "interview", PauseKey[]> = {
   plan: ["plan-approval"],
@@ -168,8 +152,14 @@ export function prepareDecision(
     stamp: ctx.stamp,
     deps,
   });
-  if (gate.failed !== null) return refuse(ctx, gate.failed, deps);
-  if (!readCharter({ homeDir: deps.homeDir, readFile: deps.readFile }).found) {
+  const blocked = gate.failed;
+  if (blocked !== null && !ADVICE_FALLBACKS.includes(blocked)) {
+    return refuse(ctx, blocked, deps);
+  }
+  if (
+    blocked === null &&
+    !readCharter({ homeDir: deps.homeDir, readFile: deps.readFile }).found
+  ) {
     return refuse(ctx, "charter", deps);
   }
 
@@ -182,44 +172,70 @@ export function prepareDecision(
   ctx.newestOwnerPromptId = newest?.id ?? null;
   let settle: string[] = [];
   let oneWay: DecisionLogPayload["oneWay"] = { words: [], paths: [] };
+  let advisory: PreconditionFailure[] | undefined;
   if (input.kind === "plan") {
+    let failures: PreconditionFailure[] = [];
     if (planText === null) {
-      return refuse(ctx, "plan-lint", deps, {
-        screen: true,
-        detail: "the plan file could not be read",
-      });
+      failures = [
+        {
+          failed: "plan-lint",
+          reason: "plan-unreadable",
+          detail: "the plan file could not be read",
+          quotes: [planPath(worktree)],
+        },
+      ];
+    } else {
+      const pre = checkPlanPreconditions(
+        {
+          planText,
+          runRecordText: readOptional(
+            deps,
+            path.join(worktree, ".flow-tmp", "plan-review.md.run.json"),
+          ),
+          worktree,
+        },
+        deps.preconditions,
+      );
+      oneWay = {
+        words: pre.oneWayHits,
+        paths: planOneWayPaths(ctx.taskPaths),
+      };
+      ctx.oneWay = oneWay;
+      if (pre.ok) settle = pre.settle;
+      else failures = pre.failures;
     }
-    const pre = checkPlanPreconditions(
-      {
-        planText,
-        runRecordText: readOptional(
-          deps,
-          path.join(worktree, ".flow-tmp", "plan-review.md.run.json"),
-        ),
-        worktree,
-      },
-      deps.preconditions,
-    );
-    oneWay = {
-      words: pre.oneWayHits,
-      paths: planOneWayPaths(ctx.taskPaths),
-    };
-    ctx.oneWay = oneWay;
-    if (!pre.ok) {
+    if (failures.length > 0) {
+      const redirectsSent = gate.screenRedirects;
+      const ruling = failures.every((f) => OWNER_RULING_FIT.has(f.reason));
+      if (blocked !== null) {
+        if (!ruling || watch) return refuse(ctx, blocked, deps);
+        return refuse(ctx, blocked, deps, {
+          screen: true,
+          detail: failures[0].detail,
+          failures,
+          redirectsSent,
+          advice: { ran: false, why: refusalText(blocked), spent: false },
+        });
+      }
       if (
         !watch &&
-        pre.failed === "cross-model-not-engaged" &&
-        onlyReviewMissing(planText, worktree, deps)
+        redirectsSent === 0 &&
+        failures.every((f) => MECHANICAL.has(f.reason))
       ) {
-        return reviewRequest(ctx, deps);
+        return screenRedirect(ctx, deps, failures);
       }
-      return refuse(ctx, pre.failed, deps, {
-        screen: true,
-        detail: pre.detail,
-      });
+      if (watch || !ruling) {
+        return refuse(ctx, failures[0].failed, deps, {
+          screen: true,
+          detail: failures[0].detail,
+          failures,
+          redirectsSent,
+        });
+      }
+      advisory = failures;
     }
-    settle = pre.settle;
   }
+  if (blocked !== null) return refuse(ctx, blocked, deps);
 
   const meta: DecisionMeta = {
     id,
@@ -234,7 +250,12 @@ export function prepareDecision(
     evidenceKey: key,
     preparePid: process.pid,
     screenedSha,
-    prep: { settle, finalExchange: gate.finalExchange, oneWay },
+    prep: {
+      settle,
+      finalExchange: gate.finalExchange,
+      oneWay,
+      ...(advisory ? { advisory: { failures: advisory } } : {}),
+    },
   };
   createDecision(home, meta);
   snapshot(home, id, state, deps);

@@ -12,6 +12,7 @@ import {
   type LimitEscalation,
   QUESTION_FIRST_WORDS,
   reservedSpendUsd,
+  screenRedirectCount,
   shouldReset,
 } from "./manager-limits";
 import type { DecisionLogPayload, ManagerLogEntry } from "./manager-log";
@@ -62,6 +63,24 @@ const decision = (
     ...(by ? { by } : {}),
   },
 });
+
+const screenLine = (
+  slug: string,
+  pauseKey: PauseKey,
+  n: number,
+  over: Partial<DecisionLogPayload> = {},
+): ManagerLogEntry => {
+  const base = decision(slug, pauseKey, "redirect", n);
+  return {
+    ...base,
+    decision: {
+      ...(base.decision as DecisionLogPayload),
+      stoppedBy: "screen",
+      costUsd: 0,
+      ...over,
+    },
+  };
+};
 
 const prompt = (id: string, text: string, n: number): OwnerWords => ({
   id,
@@ -394,6 +413,96 @@ describe("callCount", () => {
         pauseKey: "plan-approval",
       }),
     ).toBe(1);
+  });
+});
+
+describe("screen redirects", () => {
+  const args = (
+    log: ManagerLogEntry[],
+    ownerPrompts: OwnerWords[] = [],
+    escalations: LimitEscalation[] = [],
+  ) => ({
+    log,
+    ownerPrompts,
+    escalations,
+    state: state(),
+    pauseKey: "plan-approval" as PauseKey,
+  });
+
+  it("is zero before any redirect", () => {
+    expect(screenRedirectCount(args([]))).toBe(0);
+  });
+
+  it("is one after a screen redirect", () => {
+    expect(
+      screenRedirectCount(args([screenLine("alpha", "plan-approval", 3)])),
+    ).toBe(1);
+  });
+
+  it("stays one after an owner question naming the pipeline", () => {
+    const log = [screenLine("alpha", "plan-approval", 3)];
+    const asked = [prompt("p1", "what is happening with alpha", 5)];
+    expect(screenRedirectCount(args(log, asked))).toBe(1);
+    const withMark = [prompt("p1", "alpha status?", 5)];
+    expect(screenRedirectCount(args(log, withMark))).toBe(1);
+  });
+
+  it("is zero after an owner line that answers the pipeline's escalation", () => {
+    const log = [screenLine("alpha", "plan-approval", 3)];
+    expect(
+      screenRedirectCount(args(log, [prompt("p1", "alpha: carry on", 5)])),
+    ).toBe(0);
+    const open: LimitEscalation = {
+      id: "e1",
+      slug: "alpha",
+      shownAt: T(4),
+    } as LimitEscalation;
+    expect(
+      screenRedirectCount(args(log, [prompt("p2", "go ahead", 5)], [open])),
+    ).toBe(0);
+  });
+
+  it("is zero once the pipeline moved past the pause", () => {
+    const moved = {
+      ...args([screenLine("alpha", "plan-approval", 3)]),
+      state: state({
+        phase: "implementing",
+        phaseLog: [
+          { phase: "plan-pending-review", at: T(1) },
+          { phase: "implementing", at: T(6) },
+        ],
+      }),
+    };
+    expect(screenRedirectCount(moved)).toBe(0);
+  });
+
+  it("ignores another pipeline, another pause, an owner line and a paid line", () => {
+    const log = [
+      screenLine("beta", "plan-approval", 3),
+      screenLine("alpha", "gate", 3),
+      screenLine("alpha", "plan-approval", 3, { by: "owner" }),
+      screenLine("alpha", "plan-approval", 3, { costUsd: 0.22 }),
+    ];
+    expect(screenRedirectCount(args(log))).toBe(0);
+  });
+
+  it("adds nothing to callCount for a zero-cost screen redirect, but a judge line still adds one", () => {
+    const screen = screenLine("alpha", "plan-approval", 3);
+    expect(callCount(args([screen]))).toBe(0);
+    expect(
+      callCount(
+        args([screen, decision("alpha", "plan-approval", "redirect", 4)]),
+      ),
+    ).toBe(1);
+  });
+
+  it("counts an advisory escalate line as a paid call even when its cost is missing", () => {
+    const advisory = screenLine("alpha", "plan-approval", 3, {
+      action: "escalate",
+    });
+    delete advisory.decision?.costUsd;
+    expect(callCount(args([advisory]))).toBe(1);
+    expect(screenRedirectCount(args([advisory]))).toBe(0);
   });
 });
 

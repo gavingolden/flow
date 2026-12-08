@@ -7,6 +7,9 @@ import {
   type DecisionPrep,
 } from "./decision-store";
 import { finishDecision, reapStale } from "./exec-review-finish";
+import type { PreconditionFailure } from "./exec-review-preconditions";
+import { callCount, screenRedirectCount } from "./manager-limits";
+import { prepareDecision } from "./exec-review-plan";
 import {
   goodVerdict,
   makeEnv,
@@ -146,6 +149,26 @@ describe("the bar", () => {
     });
   });
 
+  it("ends a judge escalation with standalone head lines and the legal replies", () => {
+    const m = landed();
+    judgeJson(m.id);
+    verdictJson(m.id, goodVerdict({ confidence: "medium" }));
+
+    finish(m.id);
+
+    const text = read(m.id, "escalation.md");
+    const [h1, h2, h3] = text.split("\n");
+    expect(h1).toBe(`# Needs you: feat (plan, decision ${m.id})`);
+    expect(h2).toMatch(/^Stopped: .+/);
+    expect(h3).toMatch(/^No default: only you can rule on this plan/);
+    expect(text).toContain("Nothing was sent to the pipeline.");
+    expect(text).toContain("`ok feat`");
+    expect(text).toContain("`feat: <what to change>`");
+    expect(text).toContain("`cancel feat`");
+    expect(text).not.toContain("answer the pipeline yourself");
+    expect(text).not.toContain("fix what is named above");
+  });
+
   it("turns a final-exchange ask into an escalation stating both positions", () => {
     const m = landed({ prep: prep({ finalExchange: true }) });
     judgeJson(m.id);
@@ -160,6 +183,141 @@ describe("the bar", () => {
     const text = read(m.id, "escalation.md");
     expect(text).toContain("Both positions");
     expect(text).toContain("Which flag name?");
+  });
+});
+
+describe("an advisory decision", () => {
+  const fit = (
+    reason: PreconditionFailure["reason"],
+    quote: string,
+  ): PreconditionFailure => ({
+    failed: "plan-deviates-from-request",
+    reason,
+    detail: "the plan's recommendation is not Proceed",
+    quotes: [quote],
+  });
+  const advisoryMeta = (f: PreconditionFailure) =>
+    landed({ prep: prep({ advisory: { failures: [f] } }) });
+  const scope = () =>
+    fit("fit-scope-change", "**Reconsider scope** — narrow it.");
+
+  it("writes an escalation, never a message, and spends the judge's cost on the line", () => {
+    const m = advisoryMeta(scope());
+    judgeJson(m.id, { costUsd: 0.22 });
+    verdictJson(m.id, goodVerdict());
+
+    const r = finish(m.id);
+
+    expect(r.action).toBe("escalate");
+    expect(has(m.id, "message.md")).toBe(false);
+    const text = read(m.id, "escalation.md");
+    expect(text).toContain("advice only");
+    expect(text).toContain("> **Reconsider scope** — narrow it.");
+    expect(text.split("\n")[2]).toContain("(the judge agrees)");
+    expect(text).toContain("The judge ran as advice (about $0.22)");
+    expect(text).not.toContain("nothing was spent");
+    expect(log()[0].decision).toMatchObject({
+      action: "escalate",
+      stoppedBy: "screen",
+      failedCheck: "plan-deviates-from-request",
+      costUsd: 0.22,
+    });
+    expect(e.events.at(-1)).toMatchObject({
+      action: "escalate",
+      cost_usd: 0.22,
+    });
+    expect(readThread(e.repoHome, "feat", "plan-approval")).toEqual([]);
+  });
+
+  it("makes a redirecting judge's points the default on a scope change", () => {
+    const m = advisoryMeta(scope());
+    judgeJson(m.id);
+    verdictJson(
+      m.id,
+      goodVerdict({
+        decision: "redirect",
+        points: ["Cut the settings screen."],
+      }),
+    );
+
+    finish(m.id);
+
+    const line = read(m.id, "escalation.md").split("\n")[2];
+    expect(line).toContain("feat: Cut the settings screen.");
+    expect(line).toContain("restate the recommendation as Proceed");
+  });
+
+  it("keeps No default on a push-back plan even when the judge approves", () => {
+    const m = advisoryMeta(
+      fit("fit-push-back", "push back: do something else"),
+    );
+    judgeJson(m.id);
+    verdictJson(m.id, goodVerdict());
+
+    finish(m.id);
+
+    expect(read(m.id, "escalation.md").split("\n")[2]).toMatch(/^No default/);
+  });
+
+  it("a judge redirect on a Defer plan prints only as what the judge would send", () => {
+    const m = advisoryMeta(fit("fit-not-build", "**Defer** — later."));
+    judgeJson(m.id);
+    verdictJson(
+      m.id,
+      goodVerdict({ decision: "redirect", points: ["Build it now."] }),
+    );
+
+    finish(m.id);
+
+    const text = read(m.id, "escalation.md");
+    expect(text.split("\n")[2]).toMatch(/^No default/);
+    expect(text).toContain("The judge would send: Build it now.");
+  });
+
+  it("a judge that returned no verdict ends in the fixed fit text and says it could not finish", () => {
+    const m = advisoryMeta(scope());
+    judgeJson(m.id, { verdictReturned: false, costUsd: null });
+
+    const r = finish(m.id);
+
+    expect(r.action).toBe("escalate");
+    const text = read(m.id, "escalation.md");
+    expect(text).toContain("The judge could not finish as advice");
+    expect(text).toContain("> **Reconsider scope** — narrow it.");
+    expect(has(m.id, "message.md")).toBe(false);
+  });
+
+  it("does not use up the automatic redirect, but still counts as one paid call", () => {
+    e.addPipeline(
+      "feat",
+      {},
+      planWith(["src/feat.ts"], { hash: "0".repeat(64) }),
+    );
+    const m = advisoryMeta(scope());
+    judgeJson(m.id, { costUsd: 0.22 });
+    verdictJson(
+      m.id,
+      goodVerdict({
+        decision: "redirect",
+        points: ["Cut the settings screen."],
+      }),
+    );
+    finish(m.id);
+    const state = JSON.parse(
+      fs.readFileSync(path.join(e.stateDir, "feat.json"), "utf8"),
+    );
+    const counted = {
+      log: readManagerLog({ repo: e.repoName }, e.repoHome),
+      ownerPrompts: [],
+      escalations: [],
+      state,
+      pauseKey: "plan-approval" as const,
+    };
+
+    expect(screenRedirectCount(counted)).toBe(0);
+    expect(callCount(counted)).toBe(1);
+    const next = prepareDecision({ slug: "feat", kind: "plan" }, e.deps());
+    expect(next).toMatchObject({ state: "finished", action: "redirect" });
   });
 });
 

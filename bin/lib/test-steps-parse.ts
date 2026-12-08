@@ -108,12 +108,25 @@ function bodyLineLocator(body: string): (raw: string) => number {
   };
 }
 
+/** Where a step's continuation lines sit in the raw body: `bodyLines.slice(from, end)`; `from` is 0 when the step's line could not be located. */
+export type StepSpan = { from: number; end: number };
+
 export function parseTestSteps(body: string): {
   headingPresent: boolean;
   steps: ParsedStep[];
 } {
+  const { headingPresent, steps } = parseTestStepSpans(body);
+  return { headingPresent, steps };
+}
+
+/** `parseTestSteps` plus each step's raw span, so a reader never re-derives the bounds. */
+export function parseTestStepSpans(body: string): {
+  headingPresent: boolean;
+  steps: ParsedStep[];
+  spans: StepSpan[];
+} {
   const section = extractStrippedSection(body);
-  if (section === null) return { headingPresent: false, steps: [] };
+  if (section === null) return { headingPresent: false, steps: [], spans: [] };
 
   // The evidence marker is itself a comment, so the stripped section no
   // longer carries it; detect it from the raw lines between two items.
@@ -147,6 +160,7 @@ export function parseTestSteps(body: string): {
   const sectionEnd = testStepsSectionBounds(bodyLines)?.end ?? bodyLines.length;
   const fenced = fencedLineMask(bodyLines);
 
+  const spans: StepSpan[] = [];
   const steps = heads.map((head, i): ParsedStep => {
     const from = head.line;
     const next = heads[i + 1]?.line;
@@ -158,6 +172,7 @@ export function parseTestSteps(body: string): {
         break;
       }
     }
+    spans.push({ from, end: from > 0 ? end : 0 });
     const span = from > 0 ? bodyLines.slice(from, end).join("\n") : "";
     const readable =
       from > 0
@@ -189,7 +204,7 @@ export function parseTestSteps(body: string): {
       noScreenshot,
     };
   });
-  return { headingPresent: true, steps };
+  return { headingPresent: true, steps, spans };
 }
 
 const GENERIC_SUITE_RE =

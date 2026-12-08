@@ -14,6 +14,7 @@ import {
 import { judgedDigest } from "./exec-review-docs";
 import { alertBudgetReached, budgetReached } from "./exec-review-gates";
 import { refuse } from "./exec-review-refuse";
+import { refusalText } from "./exec-review-skip-text";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import type { RefusalId } from "./exec-review-types";
 import { readState, statePath, type PipelineState } from "./state";
@@ -69,6 +70,22 @@ export function screenedDocsUnchanged(
   );
 }
 
+/** A queued advisory judgment stopped by the day's budget still owes the owner the fixed request-fit text, with one line saying the judge could not run. */
+function advisoryFallback(
+  meta: DecisionMeta,
+  failed: RefusalId,
+): Parameters<typeof refuse>[3] {
+  const failures = meta.prep?.advisory?.failures;
+  if (failed !== "budget-reached" || !failures?.length) return {};
+  return {
+    screen: true,
+    detail: failures[0].detail,
+    failures,
+    redirectsSent: 0,
+    advice: { ran: false, why: refusalText(failed), spent: false },
+  };
+}
+
 export function refuseQueued(
   home: string,
   meta: DecisionMeta,
@@ -98,6 +115,7 @@ export function refuseQueued(
     },
     failed,
     deps,
+    advisoryFallback(meta, failed),
   );
   return true;
 }

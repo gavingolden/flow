@@ -75,7 +75,10 @@ const check = (
 ) => checkPlanPreconditions({ planText, runRecordText, worktree: "/wt" }, d);
 
 const failed = (r: ReturnType<typeof check>): PreconditionId | null =>
-  r.ok ? null : r.failed;
+  r.ok ? null : r.failures[0].failed;
+
+const reasons = (r: ReturnType<typeof check>): string[] =>
+  r.ok ? [] : r.failures.map((f) => f.reason);
 
 describe("checkPlanPreconditions", () => {
   it("passes a clean plan", () => {
@@ -356,6 +359,178 @@ describe("checkPlanPreconditions", () => {
     expect(failed(check(stamp(BASE_PLAN), RUN_OK, dir))).toBe(
       "anchor-unresolved",
     );
+  });
+});
+
+describe("checkPlanPreconditions: every failure at once", () => {
+  const swap = (plan: string, from: string, to: string) => {
+    expect(plan).toContain(from);
+    return plan.replace(from, to);
+  };
+  const lintMiss = { ...deps, lint: () => ["missing X"] };
+
+  it("lists a stale review, a lint miss and a scope change in code order", () => {
+    const plan = swap(
+      stamp(BASE_PLAN),
+      "**Proceed** — go.",
+      "**Reconsider scope** — narrower.",
+    ).replace("keep it small", "keep it tiny");
+    const r = check(plan, RUN_OK, lintMiss);
+    expect(reasons(r)).toEqual([
+      "review-stale",
+      "plan-checker",
+      "fit-scope-change",
+    ]);
+    expect(r.ok || r.failures.map((f) => f.failed)).toEqual([
+      "cross-model-stale",
+      "plan-lint",
+      "plan-deviates-from-request",
+    ]);
+  });
+
+  it("push back yields fit-push-back alone, whatever the recommendation", () => {
+    const plan = swap(
+      swap(BASE_PLAN, "**Proceed** — go.", "**Reject — do nothing** — no."),
+      "adopt-with-conditions: keep it small",
+      "push back: do something else",
+    );
+    const r = check(stamp(plan));
+    expect(reasons(r)).toEqual(["fit-push-back"]);
+    const quotes = r.ok ? [] : r.failures[0].quotes;
+    expect(quotes.join("\n")).toContain("Reject — do nothing");
+    expect(quotes.join("\n")).toContain("Request-vetting verdict: push back");
+  });
+
+  it("Reconsider scope with no vetting verdict lists the scope change and the missing part", () => {
+    const plan = swap(
+      swap(BASE_PLAN, "**Proceed** — go.", "**Reconsider scope** — wider."),
+      "adopt-with-conditions: keep it small",
+      "sure",
+    );
+    expect(reasons(check(stamp(plan)))).toEqual([
+      "fit-scope-change",
+      "fit-missing-section",
+    ]);
+  });
+
+  it("Defer and any other verdict word are fit-not-build", () => {
+    for (const word of ["Defer", "Revise"]) {
+      const plan = swap(BASE_PLAN, "**Proceed** — go.", `**${word}** — later.`);
+      expect(reasons(check(stamp(plan)))).toEqual(["fit-not-build"]);
+    }
+  });
+
+  it("a missing recommendation or leading verdict is fit-missing-section", () => {
+    const none = swap(BASE_PLAN, "## Recommendation", "## Notes");
+    expect(reasons(check(stamp(none)))).toEqual(["fit-missing-section"]);
+    const bare = swap(BASE_PLAN, "**Proceed** — go.", "go ahead.");
+    expect(reasons(check(stamp(bare)))).toEqual(["fit-missing-section"]);
+  });
+
+  it("an unstamped plan gets its own detail", () => {
+    const r = check(BASE_PLAN);
+    expect(reasons(r)).toEqual(["review-unstamped"]);
+    expect(!r.ok && r.failures[0].detail).toBe(
+      "the plan has no flow-plan-review-hash stamp",
+    );
+    expect(!r.ok && r.failures[0].failed).toBe("cross-model-stale");
+  });
+
+  it("splits review failures: missing, unreadable and not counted", () => {
+    expect(reasons(check(stamp(BASE_PLAN), null))).toEqual(["review-missing"]);
+    expect(reasons(check(stamp(BASE_PLAN), "{nope"))).toEqual([
+      "review-record-unreadable",
+    ]);
+    expect(reasons(check(stamp(BASE_PLAN), "{}"))).toEqual([
+      "review-not-counted",
+    ]);
+  });
+
+  it("a quota-limited outside reviewer is review-quota, with its reset text quoted", () => {
+    const rec = JSON.stringify({
+      reviewers: [
+        {
+          model: "Gemini 4 Carbon",
+          ran: false,
+          skipReason: "agy-error",
+          stderrTail: "Third-party quota reached. Resets in 3h 20m",
+        },
+        { model: "claude-opus", ran: true, lensesEngaged: 7 },
+      ],
+    });
+    const r = check(stamp(BASE_PLAN), rec);
+    expect(reasons(r)).toEqual(["review-quota"]);
+    expect(!r.ok && r.failures[0].quotes).toContain("Resets in 3h 20m");
+  });
+
+  it("a quota failure recorded under a Claude fallback entry is review-quota", () => {
+    const rec = JSON.stringify({
+      reviewers: [
+        {
+          model: "claude-opus",
+          ran: false,
+          fallbackFrom: {
+            skipReason: "agy-error",
+            failureClass: "quota-exhausted",
+          },
+        },
+      ],
+    });
+    expect(reasons(check(stamp(BASE_PLAN), rec))).toEqual(["review-quota"]);
+  });
+
+  it("a skip reason for a missing, signed-out or disabled outside model is review-cannot-run", () => {
+    for (const skipReason of [
+      "agy-not-found",
+      "agy-not-authenticated",
+      "agy-model-unavailable",
+      "plan-review-disabled",
+    ]) {
+      const top = JSON.stringify({ skipReason, reviewers: [] });
+      expect(reasons(check(stamp(BASE_PLAN), top))).toEqual([
+        "review-cannot-run",
+      ]);
+    }
+    const nested = JSON.stringify({
+      reviewers: [{ model: "Gemini", ran: false, skipReason: "agy-not-found" }],
+    });
+    expect(reasons(check(stamp(BASE_PLAN), nested))).toEqual([
+      "review-cannot-run",
+    ]);
+  });
+
+  it("collects every bad citation, lint miss, owner question and one-way line", () => {
+    const plan = BASE_PLAN.replace(
+      "- [ ] Q2 — system only",
+      "- [ ] Q2 — owner call\n  - **Needs user input:** pick a name\n  - **Stakes:** user\n- [ ] Q3 — another\n  - **Needs user input:** pick a color",
+    )
+      .replace(
+        "**Proceed** — go.",
+        "**Proceed** — go. [anchor: a/one.ts:5] [anchor: a/two.ts:6]",
+      )
+      .replace("edit state; ", "")
+      .replace(
+        "`bin/lib/state.ts`.",
+        "`bin/lib/state.ts`; `npm publish` and `gh pr merge 5`.",
+      );
+    const r = check(stamp(plan), RUN_OK, {
+      ...deps,
+      fileExists: () => false,
+      lint: () => ["miss one", "miss two"],
+    });
+    expect(reasons(r)).toEqual([
+      "bad-citation",
+      "plan-checker",
+      "owner-question",
+      "one-way-step",
+    ]);
+    const byReason = (reason: string) =>
+      (!r.ok && r.failures.find((f) => f.reason === reason)?.quotes) || [];
+    expect(byReason("bad-citation").length).toBeGreaterThanOrEqual(2);
+    expect(byReason("plan-checker")).toEqual(["miss one", "miss two"]);
+    expect(byReason("owner-question")).toHaveLength(2);
+    expect(byReason("owner-question")[1]).toContain("pick a color");
+    expect(byReason("one-way-step").length).toBeGreaterThanOrEqual(1);
   });
 });
 

@@ -15,6 +15,12 @@ import {
   parseEnvelope,
   type NormalizedDecision,
 } from "./exec-review-envelope";
+import {
+  headLines,
+  noDefaultLine,
+  repliesBlock,
+  stoppedLine,
+} from "./exec-review-escalation-text";
 import { evidenceAnchorResolves } from "./exec-review-preconditions";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import { readOptional } from "./exec-review-docs";
@@ -117,10 +123,16 @@ export function anchorCheck(
 export function escalationText(
   meta: DecisionMeta,
   i: Interpretation,
-  how: "judge" | "screen",
+  phase: string,
 ): string {
   const lines = [
-    `# Needs you: ${meta.slug} (${meta.kind}, decision ${meta.id})`,
+    ...headLines({
+      slug: meta.slug,
+      kind: meta.kind,
+      id: meta.id,
+      stopped: stoppedLine(i.reason),
+      defaultLine: noDefaultLine(meta.kind),
+    }),
     "",
     `**Why:** ${i.reason}`,
     "",
@@ -136,7 +148,9 @@ export function escalationText(
   }
   lines.push(
     "",
-    `**What to do:** ${how === "screen" ? "fix what is named above, then run the decision again" : "answer the pipeline yourself in its window; nothing was sent to it"}.`,
+    "Nothing was sent to the pipeline.",
+    "",
+    ...repliesBlock(meta.slug, phase),
   );
   return `${lines.join("\n")}\n`;
 }

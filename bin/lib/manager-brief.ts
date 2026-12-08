@@ -1,6 +1,6 @@
 /**
  * What the manager may read about one pipeline: a fixed list of PR body
- * sections, the plan's open questions and follow-ups, the saved pause block,
+ * sections, the open Test Steps, the plan's open questions and follow-ups, the saved pause block,
  * and the phase with its age. Never a diff, never a section outside the list.
  * A transcript tail is read only on request and only when no pause block was
  * saved. The caller (`flow-manager-ctl brief`) checks scope first.
@@ -9,6 +9,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { defaultExec, GH_TIMEOUT_MS, type ExecFn } from "./epic-manage-observe";
+import {
+  openTestSteps,
+  type OpenTestStep,
+  type TestStepCounts,
+} from "./manager-brief-test-steps";
 import { readLastPause, type PauseSlots } from "./pause-capture";
 import {
   defaultProjectsRoot,
@@ -29,7 +34,6 @@ export const BRIEF_PR_SECTIONS = [
   "User-facing changes",
   "System changes",
   "Deviations from plan",
-  "Test Steps",
 ] as const;
 
 export const BRIEF_PLAN_SECTIONS = [
@@ -85,6 +89,9 @@ export type PipelineBrief = {
   pr?: number;
   prUrl?: string;
   prSections?: Record<string, string>;
+  /** Every unticked Test Step with its own instructions and screenshot references, evidence stripped; `After merge:` steps are counted, not listed. */
+  openTestSteps?: OpenTestStep[];
+  testStepCounts?: TestStepCounts;
   planSections?: Record<string, string>;
   pause: PauseSlots | null;
   /** True when no saved pause block matches the current phase; the manager says so and never invents one. */
@@ -202,7 +209,10 @@ export async function buildBrief(
   };
   if (state.pr !== undefined) {
     const body = await prBody(state.pr, state.repo, deps.exec ?? defaultExec);
-    if (body) brief.prSections = extractPrSections(body, BRIEF_PR_SECTIONS);
+    if (body) {
+      brief.prSections = extractPrSections(body, BRIEF_PR_SECTIONS);
+      Object.assign(brief, openTestSteps(body));
+    }
   }
   if (state.worktree) {
     try {
