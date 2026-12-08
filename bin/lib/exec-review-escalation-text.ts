@@ -41,8 +41,12 @@ export function headLines(a: {
   ];
 }
 
+function noDefaultOn(subject: string): string {
+  return `No default: only you can rule on ${subject}`;
+}
+
 export function noDefaultLine(kind: "plan" | "interview"): string {
-  return `No default: only you can rule on ${kind === "plan" ? "this plan" : "these questions"}`;
+  return noDefaultOn(kind === "plan" ? "this plan" : "these questions");
 }
 
 /** The `Stopped:` text, one line, cut the way every quoted plan text is. */
@@ -142,7 +146,7 @@ export function defaultReply(
   });
   const ruling = failures.filter((_, i) => kinds[i] === "none");
   if (ruling.length > 0) {
-    return `No default: only you can rule on ${stoppedTitles(ruling)}`;
+    return noDefaultOn(stoppedTitles(ruling));
   }
   const points = fixPoints(failures);
   const parts = [kinds.includes("answer") ? "<your answer>" : "", points];
