@@ -131,4 +131,67 @@ describe("flow-coder-guidance", () => {
     expect(r.code).toBe(2);
     expect(r.err).toContain("unknown argument");
   });
+
+  describe("--plan auto and blank flags", () => {
+    const PLAN =
+      "# PRD\n\n**Platform:** gcp\n\n## Architecture Decisions\n\n### Runtime design\n\n| a | b |\n\n## Instrumentation\n\nmetrics here\n\n# Task breakdown\n";
+    const entries = [{ file: "src/x.ts", intent: "i" }];
+
+    function seedMetrics() {
+      fs.mkdirSync(path.join(dir, ".flow"), { recursive: true });
+      fs.writeFileSync(path.join(dir, ".flow", "metrics.md"), "m");
+    }
+
+    it("should merge --plan auto like the explicit path when the plan exists", () => {
+      seedMetrics();
+      fs.mkdirSync(path.join(dir, ".flow-tmp"));
+      const planFile = path.join(dir, ".flow-tmp", "plan.md");
+      fs.writeFileSync(planFile, PLAN);
+      const a = writeEditSet(entries);
+      const autoRun = exec(base(a, "auto"));
+      const autoSet = fs.readFileSync(a, "utf8");
+      const b = writeEditSet(entries);
+      const explicit = exec(base(b, planFile));
+      expect(autoRun.code).toBe(0);
+      expect(autoRun.out).toBe(explicit.out);
+      expect(autoSet).toBe(fs.readFileSync(b, "utf8"));
+      expect(JSON.parse(autoRun.out).added).toBeGreaterThan(0);
+    });
+
+    it("should merge as --plan none and note it on stderr when --plan auto finds no plan", () => {
+      const a = writeEditSet([{ file: "a.svelte" }]);
+      const autoRun = exec(base(a, "auto"));
+      const autoSet = fs.readFileSync(a, "utf8");
+      const b = writeEditSet([{ file: "a.svelte" }]);
+      const none = exec(base(b));
+      expect(autoRun.code).toBe(0);
+      expect(autoRun.out).toBe(none.out);
+      expect(autoSet).toBe(fs.readFileSync(b, "utf8"));
+      expect(autoRun.err).toContain("--plan auto:");
+    });
+
+    it.each(["", "  "])(
+      "should exit 2 on a blank --plan %j with the edit-set untouched",
+      (blank) => {
+        const f = writeEditSet(entries);
+        const before = fs.readFileSync(f, "utf8");
+        const r = exec(base(f, blank));
+        expect(r.code).toBe(2);
+        expect(r.err).toContain("--plan needs a non-empty value");
+        expect(fs.readFileSync(f, "utf8")).toBe(before);
+      },
+    );
+
+    it.each(["--worktree", "--edit-set-file"])(
+      "should exit 2 naming a blank %s",
+      (flag) => {
+        const f = writeEditSet(entries);
+        const argv = base(f);
+        argv[argv.indexOf(flag) + 1] = " ";
+        const r = exec(argv);
+        expect(r.code).toBe(2);
+        expect(r.err).toContain(`${flag} needs a non-empty value`);
+      },
+    );
+  });
 });
