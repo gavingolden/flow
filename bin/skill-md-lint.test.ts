@@ -13369,7 +13369,13 @@ describe("coder design-reading enforcement (#981)", () => {
     expect(nf).toContain("flow-coder-skills-check");
     expect(nf).toContain("--plan auto");
     expect(nf).not.toContain("--design");
+    expect(nf).toContain("GUIDANCE_PLAN: auto");
+    expect(nf).not.toContain(".flow-tmp/plan.md when that file exists");
     expect(coder).toContain("flow-coder-guidance");
+    expect(flat(coder)).toContain(
+      'flow-coder-guidance --worktree "$WORKTREE" --plan auto --edit-set-file',
+    );
+    expect(coder).not.toContain('--plan "$GUIDANCE_PLAN"');
     expect(coder).toContain("GUIDANCE_PLAN");
     expect(coder).toContain("appending `--plan auto` when `GUIDANCE_PLAN`");
     for (const s of [coder, nf]) {

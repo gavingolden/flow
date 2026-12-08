@@ -586,11 +586,11 @@ Decide whether to delegate edits to `/flow-coder` based on the **hybrid threshol
    EDIT_SET: [{...}, {...}]
    WORKTREE: <absolute path>
    DESIGN_CONTEXT: <optional — step 2's two-tier content, or omitted>
-   GUIDANCE_PLAN: <$WORKTREE/.flow-tmp/plan.md when that file exists, else none — always passed, mode:fix re-entries included>
+   GUIDANCE_PLAN: auto   (always passed, mode:fix re-entries included)
    ```
 
    `/flow-coder` merges the UI, metrics and system-design guidance paths into
-   each entry's `skill_docs` from `GUIDANCE_PLAN`; this step composes none.
+   each entry's `skill_docs` from the run's own plan; this step composes none.
 
 `/flow-coder` is itself a thin wrapper that spawns one **Independent
 Edit-Applier Subagent** via the Task tool (the sixth named Task-tool

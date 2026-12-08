@@ -59,12 +59,13 @@ subagent treats an entry without them exactly as before (see
 `flow-coder-instructions/SKILL.md` for how `contract` is honored as a
 strong prior via a mechanical pre-check).
 
-One more **optional** caller argument, `GUIDANCE_PLAN` (an absolute plan path
-or the literal `none`), is passed only by `/flow-new-feature` Step 5, on every
-wider-scope run including `mode:fix` re-entries. It makes this wrapper merge
-the UI, metrics and system-design rule paths into each entry's `skill_docs` via
-`flow-coder-guidance` before the spawn, so Step 5's paths arrive through that
-merge, not through the caller. Every other caller omits it and sees
+One more **optional** caller argument, `GUIDANCE_PLAN` (the literal `auto`; its
+presence opts in and its value is never forwarded), is passed only by
+`/flow-new-feature` Step 5, on every wider-scope run including `mode:fix`
+re-entries. It makes this wrapper merge the UI, metrics and system-design rule
+paths into each entry's `skill_docs` via `flow-coder-guidance` before the
+spawn, and the merge resolves the run's plan itself, so Step 5's paths arrive
+through that merge, not through the caller. Every other caller omits it and sees
 byte-identical behaviour.
 
 # When NOT to Use
@@ -213,13 +214,17 @@ spawn:
    ever sees this run's retry set and safeguards outcome.
 
    When the caller passed `GUIDANCE_PLAN`, in that same Bash step run
-   `flow-coder-guidance --worktree "$WORKTREE" --plan "$GUIDANCE_PLAN"
+   `flow-coder-guidance --worktree "$WORKTREE" --plan auto
 --edit-set-file "$WORKTREE/.flow-tmp/coder-edit-set.json"` (guard with
    `command -v flow-coder-guidance`). It rewrites the file in place with each
    entry's computed guidance paths appended to its `skill_docs` and prints
    `{"added":N,"skips":[...]}`. A missing helper, a non-zero exit or a
    non-empty `.skips[]` is a named skip line ("guidance merge skipped: ..."),
-   never a failure; the spawn proceeds on the edit-set as written.
+   never a failure; a non-zero exit's skip line quotes the helper's stderr
+   first line (e.g. "guidance merge skipped: flow-coder-guidance: --worktree
+   needs a non-empty value"). The spawn proceeds on the edit-set as written. A
+   `--plan auto:` stderr note (no plan found) is an informational named line,
+   not a skip: the merge still ran, with no plan-gated guidance.
 
 3. Resolve the subagent type. The `agents/flow-edit-applier.md` definition
    (Bash/Read/Edit/Write/Grep/Glob/NotebookEdit allowlist, no

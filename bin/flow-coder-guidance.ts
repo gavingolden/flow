@@ -5,7 +5,10 @@
  * coding agent a complete edit-set without the caller composing the paths.
  *
  * Usage:
- *   flow-coder-guidance --worktree <path> --plan <path|none> --edit-set-file <path>
+ *   flow-coder-guidance --worktree <path> --plan <path|none|auto> --edit-set-file <path>
+ *
+ * `--plan auto` resolves <worktree>/.flow-tmp/plan.md, merging as `--plan none`
+ * (one stderr note) when it is absent.
  *
  * Prints `{"added":N,"skips":[...]}` and exits 0. Exit 2 (file untouched) on a
  * bad argument, an unreadable plan, or an unreadable / non-array edit-set.
@@ -20,7 +23,7 @@ import {
 } from "./lib/coder-guidance";
 
 const USAGE =
-  "usage: flow-coder-guidance --worktree <path> --plan <path|none> --edit-set-file <path>";
+  "usage: flow-coder-guidance --worktree <path> --plan <path|none|auto> --edit-set-file <path>";
 
 const FLAGS = ["--worktree", "--plan", "--edit-set-file"] as const;
 
@@ -33,11 +36,30 @@ function parseArgs(argv: string[]): Record<string, string> | string {
     }
     const value = argv[i + 1];
     if (value === undefined) return `${flag} needs a value`;
+    if (value.trim() === "")
+      return flag === "--plan"
+        ? "--plan needs a non-empty value: a path, none, or auto"
+        : `${flag} needs a non-empty value`;
     args[flag] = value;
     i++;
   }
   for (const f of FLAGS) if (!args[f]) return `${f} is required`;
   return args;
+}
+
+function planPathFor(
+  plan: string,
+  worktree: string,
+  note: (s: string) => void,
+): string | null {
+  if (plan === "none") return null;
+  if (plan !== "auto") return plan;
+  const planPath = path.join(worktree, ".flow-tmp", "plan.md");
+  if (fs.existsSync(planPath)) return planPath;
+  note(
+    `flow-coder-guidance: --plan auto: no plan at ${planPath}; merging as --plan none (no plan-gated guidance)`,
+  );
+  return null;
 }
 
 export function run(
@@ -54,10 +76,12 @@ export function run(
     return 2;
   }
   try {
+    let planNote = "";
+    const planPath = planPathFor(args["--plan"], args["--worktree"], (s) => {
+      planNote = s;
+    });
     const planText =
-      args["--plan"] === "none"
-        ? null
-        : fs.readFileSync(args["--plan"], "utf8");
+      planPath === null ? null : fs.readFileSync(planPath, "utf8");
     const editSetFile = args["--edit-set-file"];
     const editSet: unknown = JSON.parse(fs.readFileSync(editSetFile, "utf8"));
     if (!Array.isArray(editSet))
@@ -92,6 +116,7 @@ export function run(
         e.skill_docs = merged;
     }
     fs.writeFileSync(editSetFile, `${JSON.stringify(editSet, null, 2)}\n`);
+    if (planNote) io.stderr(planNote);
     io.stdout(JSON.stringify({ added, skips }));
     return 0;
   } catch (e) {
