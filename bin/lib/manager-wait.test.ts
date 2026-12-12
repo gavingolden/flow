@@ -40,14 +40,65 @@ const baseline = (states: PipelineState[], s: ScopeFile | null = scope) =>
   diffSnapshot(null, states, NOW, opts(s)).next;
 
 describe("diffSnapshot", () => {
-  it("baselines silently, then never re-fires an already-gated pipeline", () => {
-    const gated = st({
-      phase: "gated",
-      phaseLog: [{ phase: "gated", at: T0 }],
+  it("raises a new event for an in-scope pause already waiting on the first pass", () => {
+    const plan = st({
+      phase: "plan-pending-review",
+      phaseLog: [{ phase: "plan-pending-review", at: T0 }],
     });
-    const first = diffSnapshot(null, [gated], NOW, opts());
-    expect(first.events).toEqual([]);
-    expect(kinds(diffSnapshot(first.next, [gated], NOW, opts()))).toEqual([]);
+    const first = diffSnapshot(null, [plan], NOW, opts());
+    expect(first.events).toEqual([
+      { kind: "new", slug: "a", repo: "flow", to: "plan-pending-review" },
+    ]);
+    expect(kinds(diffSnapshot(first.next, [plan], NOW, opts()))).toEqual([]);
+  });
+
+  it("raises nothing on the first pass for out-of-scope, finished, checkpoint or working pipelines", () => {
+    const states = [
+      other({
+        phase: "plan-pending-review",
+        phaseLog: [{ phase: "plan-pending-review", at: T0 }],
+      }),
+      st({
+        slug: "f",
+        phase: "merged",
+        phaseLog: [{ phase: "merged", at: T0 }],
+      }),
+      st({
+        slug: "c",
+        phase: "checkpoint-pending-clear",
+        phaseLog: [{ phase: "checkpoint-pending-clear", at: T0 }],
+      }),
+      st({ slug: "w" }),
+    ];
+    expect(diffSnapshot(null, states, NOW, opts()).events).toEqual([]);
+  });
+
+  it("raises a new event once when a paused pipeline enters scope", () => {
+    const plan = other({
+      phase: "plan-pending-review",
+      phaseLog: [{ phase: "plan-pending-review", at: T0 }],
+    });
+    const seen = baseline([plan]);
+    expect(seen.pipelines.o.scoped).toBe(false);
+    const widened: ScopeFile = {
+      ...scope,
+      scopes: ["repo:flow", "repo:other"],
+    };
+    const r = diffSnapshot(seen, [plan], NOW, opts(widened));
+    expect(r.events).toEqual([
+      { kind: "new", slug: "o", repo: "other", to: "plan-pending-review" },
+    ]);
+    expect(kinds(diffSnapshot(r.next, [plan], NOW, opts(widened)))).toEqual([]);
+  });
+
+  it("does not treat a store entry without a scoped flag as scope entry", () => {
+    const plan = st({
+      phase: "plan-pending-review",
+      phaseLog: [{ phase: "plan-pending-review", at: T0 }],
+    });
+    const seen = baseline([plan]);
+    delete seen.pipelines.a.scoped;
+    expect(kinds(diffSnapshot(seen, [plan], NOW, opts()))).toEqual([]);
   });
 
   it("wakes on a transition into a wake phase and stays silent on CI phases", () => {

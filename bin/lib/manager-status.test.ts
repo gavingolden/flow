@@ -76,15 +76,25 @@ describe("renderManagerStatus", () => {
     expect(out).not.toContain("#1 ");
   });
 
-  it("says a gated pipeline waited 7+ days on you, and only past 7 days", () => {
-    const row = (updatedAt: string) =>
+  it("flags a plan or gated pause waiting a day or more, and only then", () => {
+    const out = (phase: string, hoursAgo: number) =>
       renderManagerStatus(
-        [state({ slug: "old", phase: "gated", updatedAt })],
+        [
+          state({
+            slug: "old",
+            phase,
+            updatedAt: new Date(
+              NOW.getTime() - hoursAgo * 3_600_000,
+            ).toISOString(),
+          }),
+        ],
         NOW,
         extra,
       );
-    expect(row("2026-10-30T00:00:00.000Z")).toContain("waited 7+ days on you");
-    expect(row("2026-11-03T00:00:00.000Z")).not.toContain("7+ days");
+    expect(out("plan-pending-review", 25)).toContain("— waiting 1d on you");
+    expect(out("gated", 25)).toContain("— waiting 1d on you");
+    expect(out("gated", 23)).not.toContain("on you");
+    expect(out("gated", 25)).not.toContain("waited 7+");
   });
 
   it("names how many pipelines the scope filter hides when none are in scope", () => {
@@ -267,6 +277,12 @@ describe("writeManagerStatus", () => {
     expect(fs.existsSync(path.join(home, "handles.json"))).toBe(false);
   });
 
+  it("takes the mode line from the manager record", () => {
+    writeManagerRecord({ ...record, mode: "watch" }, home);
+    writeManagerStatus(states, NOW, {}, home);
+    expect(read()).toContain("Mode: watch — nothing is sent");
+  });
+
   it("writes the limits line and no run costs", () => {
     writeManagerStatus(states, NOW, {}, home);
     expect(read()).toMatch(/Limits: 0\/\d+ runs committed/);
@@ -434,6 +450,57 @@ describe("run costs", () => {
     expect(
       renderManagerStatus(rows, NOW, { ...extra, reversals: 2 }),
     ).toContain("Manager approvals later redirected or cancelled: 2");
+  });
+});
+
+describe("cost flag", () => {
+  const row = (usd: number) =>
+    renderManagerStatus([state({ slug: "a" })], NOW, {
+      ...extra,
+      costs: { a: { approvedBy: "owner", usd } },
+    });
+
+  it("shows how far a run is above a typical one", () => {
+    expect(row(75.68)).toContain("$75.68 (1.6x a typical run, $46.42)");
+  });
+
+  it("leaves a run below 1.5x the typical cost unflagged", () => {
+    expect(row(60)).toMatch(/\| \$60\.00 \|/);
+    expect(row(60)).not.toContain("typical run");
+  });
+});
+
+describe("head lines", () => {
+  const plan = state({ slug: "p", phase: "plan-pending-review" });
+  const gated = state({ slug: "g", phase: "gated" });
+  const busy = state({ slug: "b" });
+  const render = (mode: "drive" | "watch" | null) =>
+    renderManagerStatus([plan, gated, busy], NOW, { ...extra, mode });
+
+  it("opens with the watch mode line and the live count right after Generated", () => {
+    const lines = render("watch").split("\n");
+    const at = lines.findIndex((l) => l.startsWith("Generated"));
+    expect(lines.slice(at + 2, at + 4)).toEqual([
+      "Mode: watch — nothing is sent to pipelines except a note",
+      "Live pipelines: 3 · 2 need you",
+    ]);
+  });
+
+  it("in drive mode counts a plan pause as the manager's, and gated as the owner's", () => {
+    const out = render("drive");
+    expect(out).toContain(
+      "Mode: drive — prepared messages are sent to pipelines",
+    );
+    expect(out).toContain(
+      "Live pipelines: 3 · 1 need you · 1 awaiting the manager's decision",
+    );
+  });
+
+  it("says no manager is running without a record", () => {
+    expect(render(null)).toContain("Mode: no manager running");
+    expect(renderManagerStatus([busy], NOW, extra)).toContain(
+      "Mode: no manager running",
+    );
   });
 });
 

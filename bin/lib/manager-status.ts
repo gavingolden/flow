@@ -9,10 +9,16 @@
 import * as fs from "node:fs";
 import { OWNER_NEEDED_PHASES, REASON_BY_PHASE } from "./owner-needed-phases";
 import { managerFile, writeTextAtomic } from "./manager-home";
-import { money } from "./manager-limits";
-import { readManagerRecord } from "./manager-record";
+import { pauseKeyForPhase } from "./decision-store";
+import { MEDIAN_RUN_COST_USD, money } from "./manager-limits";
+import { readManagerRecord, type ManagerMode } from "./manager-record";
 import { readScope, repoNameForPath, stateInScope } from "./manager-scope";
-import { statusFacts, type LimitsView } from "./manager-status-facts";
+import {
+  medianLine,
+  statusFacts,
+  type LimitsView,
+  type RunCost,
+} from "./manager-status-facts";
 import { FINISHED_PHASE_SET, type PipelineState } from "./state";
 
 function waitingSince(s: PipelineState): number {
@@ -33,19 +39,17 @@ function waitingLabel(ms: number): string {
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s+/g, " ");
 
+export type { RunCost };
+
 export type StatusView = {
   /** List only the pipelines this accepts. */
   inScope?: (s: PipelineState) => boolean;
 };
 
-export type RunCost = {
-  approvedBy: "owner" | "manager" | "-";
-  /** Null when the run has no recorded spend. */
-  usd: number | null;
-};
-
 type StatusExtra = {
   limits: LimitsView;
+  /** The manager's mode, or null when no manager record exists. */
+  mode?: ManagerMode | null;
   /** Manager approvals the owner or the pipeline later undid. */
   reversals: number;
   /** Per-run cost by slug; only `flow-manager-ctl status` computes it, since it reads transcripts. */
@@ -63,33 +67,49 @@ export type WriteExtra = Pick<
   "aliveAt" | "budgetLine" | "unpicked"
 >;
 
-const SEVEN_DAYS_MS = 7 * 86_400_000;
+/** Named constants, not config keys: revisit if a week of prints flags more than one in four live rows. */
+export const AGE_FLAG_MS = 24 * 3_600_000;
+export const COST_FLAG_MULTIPLE = 1.5;
+
+export function costFlag(usd: number): string | null {
+  if (usd < COST_FLAG_MULTIPLE * MEDIAN_RUN_COST_USD) return null;
+  return `${money(usd)} (${(usd / MEDIAN_RUN_COST_USD).toFixed(1)}x a typical run, ${money(MEDIAN_RUN_COST_USD)})`;
+}
+
+export function ageFlag(waitedMs: number): string | null {
+  if (waitedMs < AGE_FLAG_MS) return null;
+  return `waiting ${Math.floor(waitedMs / AGE_FLAG_MS)}d on you`;
+}
+
+const MODE_LINE = {
+  drive: "Mode: drive — prepared messages are sent to pipelines",
+  watch: "Mode: watch — nothing is sent to pipelines except a note",
+  none: "Mode: no manager running",
+};
+
+/** The two lines every status print opens with: the mode, and how many live pipelines need whom. */
+export function statusHeadLines(
+  rows: PipelineState[],
+  mode: ManagerMode | null | undefined,
+): string[] {
+  const owned = rows.filter((s) => OWNER_NEEDED_PHASES.has(s.phase));
+  const managers = (s: PipelineState) =>
+    mode === "drive" &&
+    pauseKeyForPhase(s.phase) !== null &&
+    s.phase !== "gated";
+  const need = owned.filter((s) => !managers(s)).length;
+  const deciding = owned.length - need;
+  return [
+    MODE_LINE[mode ?? "none"],
+    `Live pipelines: ${rows.length} · ${need} need you${mode === "drive" ? ` · ${deciding} awaiting the manager's decision` : ""}`,
+  ];
+}
 
 export function limitsLine(a: LimitsView): string {
   const atLimit = a.atExchangeLimit.length
     ? a.atExchangeLimit.join(", ")
     : "none";
   return `Limits: ${a.commitments}/${a.commitmentCap} runs committed · ${money(a.spentUsd)} of ${money(a.budgetUsd)} decision calls today (window turns not included) · at exchange limit: ${atLimit}`;
-}
-
-function median(xs: number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
-}
-
-function medianLine(costs: Record<string, RunCost>, slugs: string[]): string {
-  const part = (who: "owner" | "manager") => {
-    const xs = slugs
-      .map((s) => costs[s])
-      .filter(
-        (c): c is RunCost & { usd: number } =>
-          c?.approvedBy === who && c.usd !== null,
-      )
-      .map((c) => c.usd);
-    return `${who} ${xs.length ? `${money(median(xs))} (${xs.length} run${xs.length === 1 ? "" : "s"})` : "none"}`;
-  };
-  return `Median run cost by who approved the plan: ${part("owner")} · ${part("manager")}`;
 }
 
 export function renderManagerStatus(
@@ -118,6 +138,10 @@ export function renderManagerStatus(
     "",
     `Generated ${now.toISOString()}${extra.aliveAt ? ` · watcher last alive at ${extra.aliveAt}` : ""}`,
     "",
+    ...statusHeadLines(
+      rows.map((r) => r.s),
+      extra.mode,
+    ),
     limitsLine(extra.limits),
     `Manager approvals later redirected or cancelled: ${extra.reversals}`,
     ...(extra.costs
@@ -151,16 +175,14 @@ export function renderManagerStatus(
       const reason = extra.unpicked?.includes(s.slug)
         ? `approval not picked up — answer in window ${s.slug}`
         : (REASON_BY_PHASE[s.phase] ?? s.phase);
-      const longWait =
-        needed && now.getTime() - since >= SEVEN_DAYS_MS
-          ? " — waited 7+ days on you"
-          : "";
+      const age = needed ? ageFlag(now.getTime() - since) : null;
+      const longWait = age ? ` — ${age}` : "";
       const action = needed
         ? `${s.pr !== undefined ? `#${s.pr} ` : ""}${cell(reason)}${longWait}`
         : "-";
       const c = costs?.[s.slug];
       const extraCells = costs
-        ? ` ${c?.approvedBy ?? "-"} | ${c?.usd == null ? "-" : money(c.usd)} |`
+        ? ` ${c?.approvedBy ?? "-"} | ${c?.usd == null ? "-" : (costFlag(c.usd) ?? money(c.usd))} |`
         : "";
       lines.push(
         `| ${cell(s.slug)} | ${cell(repoNameForPath(s.repo))} | ${cell(s.epic?.slug ?? "-")} | ${cell(s.phase)} | ${action} | ${waitingLabel(now.getTime() - since)} |${extraCells}`,
@@ -178,7 +200,7 @@ export function writeManagerStatus(
   home: string,
 ): { path: string; changed: boolean } {
   const scope = readScope(home);
-  const record = scope ? readManagerRecord(home) : null;
+  const record = readManagerRecord(home);
   const view: StatusView =
     scope && record
       ? { inScope: (s: PipelineState) => stateInScope(s, scope) }
@@ -187,7 +209,7 @@ export function writeManagerStatus(
   const text = renderManagerStatus(
     states,
     now,
-    { ...extra, ...statusFacts(shown, home, now) },
+    { ...extra, mode: record?.mode ?? null, ...statusFacts(shown, home, now) },
     view,
   );
   const file = managerFile("status.md", home);

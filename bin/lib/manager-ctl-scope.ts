@@ -22,7 +22,7 @@ import {
   type FocusNote,
   type ScopeFile,
 } from "./manager-scope";
-import { listStates } from "./state";
+import { FINISHED_PHASE_SET, listStates } from "./state";
 
 export type ScopeFlags = {
   scope: string[];
@@ -60,7 +60,12 @@ function describe(
             .map((f) => f.text),
         }
       : {}),
-    pipelines: inScope.map((s) => ({ slug: s.slug, phase: s.phase })),
+    pipelines: inScope
+      .filter((s) => !FINISHED_PHASE_SET.has(s.phase))
+      .map((s) => ({ slug: s.slug, phase: s.phase })),
+    finished: inScope
+      .filter((s) => FINISHED_PHASE_SET.has(s.phase))
+      .map((s) => ({ slug: s.slug, phase: s.phase })),
   };
 }
 
