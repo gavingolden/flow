@@ -200,7 +200,7 @@ describe("flow-review-model", () => {
     expect(JSON.parse(out[0])).toEqual({
       lens: "product",
       model: "opus",
-      source: "pinned (opus)",
+      source: "built-in (opus)",
     });
   });
 
@@ -250,6 +250,32 @@ describe("flow-review-model", () => {
     });
     expect(code).toBe(0);
     expect(out).toEqual(["opus"]);
+  });
+
+  it("product-critic resolves models.productCritic first, then the planning model", () => {
+    expect(
+      runWith(["product-critic"], {
+        config: { models: { productCritic: "haiku", planning: "sonnet" } },
+        state: st({ modelPlanning: "opus" }),
+      }).out,
+    ).toEqual(["haiku"]);
+    expect(
+      runWith(["product-critic"], {
+        config: { models: { planning: "sonnet" } },
+        state: st({ modelPlanning: "opus" }),
+      }).out,
+    ).toEqual(["opus"]);
+    expect(
+      runWith(["product-critic"], {
+        config: { models: { planning: "sonnet" } },
+      }).out,
+    ).toEqual(["sonnet"]);
+  });
+
+  it("product-critic with no config or state prints nothing and exits 0", () => {
+    const { code, out } = runWith(["product-critic"], {});
+    expect(code).toBe(0);
+    expect(out).toEqual([]);
   });
 
   it("consolidator with no config/state prints nothing and exits 0 (session-capped-opus fallback never fires sans a fable session model)", () => {

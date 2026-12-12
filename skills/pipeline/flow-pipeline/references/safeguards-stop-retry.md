@@ -62,7 +62,11 @@ route:
   `flow-safeguards map-paths --copies <file> "$WORKTREE"/.flow-tmp/agent-output-*.json`
   for `.flow-tmp/guidance-copies.json` and each `.flow-tmp/lens-retry-<lens>.json`.
 - `delegated` — run the lens on Gemini with
-  `flow-agy-lenses --force-route safeguards-retry --lenses <lens>`. The helper
+  `flow-agy-lenses --force-route safeguards-retry --lenses <lens>` as a
+  background Bash call (`run_in_background: true`, `timeout: 3600000`, stderr
+  to a file, never `2>&1`), and read its envelope on the completion
+  notification. The consolidator does not start until that notification has
+  arrived and the retried lens has an artifact or a skip record. The helper
   re-checks `review.gemini == true` (and honours a live Google-plan cooldown):
   a lens it returns in `fallback` becomes a skip record, never a Task spawn,
   because that Task would re-send the input that was just flagged.

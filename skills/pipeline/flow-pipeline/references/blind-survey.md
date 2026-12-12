@@ -72,15 +72,17 @@ user's proposed HOW.
 
 ## Run the survey
 
-The survey runs two serial agy judges at up to `JUDGE_A_TIMEOUT` +
-`JUDGE_B_TIMEOUT` (10m + 6m today), longer than one tool call lasts. So
-launch it detached and wait in re-armed steps — never as one blocking Bash
-call. Shell variables do not survive between Bash calls, so the recipe
-persists the pid, the start time and the description-file path under
-`.flow-tmp/`.
+The survey runs two serial agy judges at up to `delegate.timeouts.blindSurvey`
+plus `delegate.timeouts.blindSurveySecond` (`flow config models` shows both),
+longer than one tool call lasts. So launch it detached and wait in re-armed
+steps — never as one blocking Bash call. Shell variables do not survive between
+Bash calls, so the recipe persists the pid, the start time and the
+description-file path under `.flow-tmp/`.
 
 **1. Launch (one Bash call).** The `rm -f` of the envelope is load-bearing:
-a stale file from an earlier pass would satisfy the waiter instantly.
+a stale file from an earlier pass would satisfy the waiter instantly. The
+helper writes the limits it applied to `blind-survey.md.limits.json` before
+the judges start; the prior one is removed so a stale give-up is never read.
 
 ```bash
 BLIND_SURVEY_DESC=$(mktemp -t blind-survey-desc.XXXXXX)
@@ -91,6 +93,7 @@ cat > "$BLIND_SURVEY_DESC" <<'EOF'
 EOF
 SURVEY_ENV="$WORKTREE/.flow-tmp/blind-survey-envelope.json"
 rm -f "$SURVEY_ENV"
+rm -f "$WORKTREE/.flow-tmp/blind-survey.md.limits.json"
 echo "$BLIND_SURVEY_DESC" > "$WORKTREE/.flow-tmp/blind-survey.desc-path"
 date +%s > "$WORKTREE/.flow-tmp/blind-survey.start"
 PID=$(flow-spawn --detach --stdout "$SURVEY_ENV" \
@@ -123,8 +126,12 @@ The waiter prints one `{"outcome": …}` line:
   (`rm -f "$(cat "$WORKTREE/.flow-tmp/blind-survey.desc-path")"`), print the
   skip line `blind survey skipped — fanout-error` and proceed with no marker.
 - **`timeout`** (the 540 s step ran out) — re-run the wait, until the
-  **give-up time**: judge A + judge B + 5 minutes since the start time
-  (21 minutes today). Past it, kill the helper's process group
+  **give-up time**: the helper's own `giveUpSec` (judge A + judge B + 5
+  minutes), read after the first wait chunk returns with
+  `jq -r '(.giveUpSec | numbers | select(. > 0)) // 7500' "$WORKTREE/.flow-tmp/blind-survey.md.limits.json" 2>/dev/null || echo 7500`
+  (an absent or unreadable file reads as 125 minutes, the largest give-up the
+  60-minute bounds allow, so a missing write never gives up on a healthy
+  run), measured since the start time. Past it, kill the helper's process group
   (`kill -- -"$(cat "$WORKTREE/.flow-tmp/blind-survey.pid")"`; `$PID`
   is unset in a later Bash call), remove the description temp file
   (`rm -f "$(cat "$WORKTREE/.flow-tmp/blind-survey.desc-path")"`), print the

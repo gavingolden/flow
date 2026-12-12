@@ -30,7 +30,6 @@ import { EFFORT_CONFIG_KEYS, type ConfigEfforts } from "./efforts-config";
 export type Fallback =
   | "inherited"
   | "builtin-sonnet"
-  | "pinned-haiku"
   | "pinned-opus"
   | "session-capped-opus";
 
@@ -96,6 +95,15 @@ export const SPAWN_SITES: readonly SpawnSite[] = [
     phase: "planning",
     stateField: "modelPlanning",
     configKey: "planning",
+    fallback: "inherited",
+  },
+  // The blind product critic (step 3) follows the planning model unless
+  // `models.productCritic` / `efforts.productCritic` say otherwise.
+  {
+    phase: "product-critic",
+    stateField: "modelPlanning",
+    configKey: "planning",
+    fineGrainAbove: "productCritic",
     fallback: "inherited",
   },
   {
@@ -224,10 +232,8 @@ function fallbackRow(
   switch (fallback) {
     case "builtin-sonnet":
       return { model: "sonnet", source: "built-in (sonnet)" };
-    case "pinned-haiku":
-      return { model: "haiku", source: "pinned" };
     case "pinned-opus":
-      return { model: "opus", source: "pinned (opus)" };
+      return { model: "opus", source: "built-in (opus)" };
     case "inherited":
       return { model: "", source: "inherited" };
     case "session-capped-opus": {

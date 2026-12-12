@@ -33,6 +33,14 @@ export type AgyLensesEnvelope = {
   cooldownArmed: boolean;
 };
 
+// What `flow-agy-lenses` prints on stdout: the envelope plus the time plan it
+// ran under. The two extra fields are stdout-only, never part of the persisted
+// record that a widen re-pass merges.
+export type AgyLensesStdout = AgyLensesEnvelope & {
+  budgetSec: number;
+  limitsSec: { lens: number; reroute: number };
+};
+
 // `review_started_at` (review-scope.json's `started_at`, which a widen re-pass
 // keeps) identifies the review a record belongs to.
 export type AgyLensesRecord = AgyLensesEnvelope & {

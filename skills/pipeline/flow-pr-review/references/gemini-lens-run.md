@@ -5,14 +5,14 @@ review: the cross-model (Gemini) lens, `flow-gemini-lens`, and the cross-model
 intent guess, `flow-gemini-intent-guess` (see
 [intent-mismatch-resolution.md](intent-mismatch-resolution.md)). Each makes an
 agy call longer than one tool call lasts (`delegate.timeouts.reviewLens` /
-`intentGuess`, default 10m, 20m sanity bound — see `docs/configuration.md`'s
-"Delegate timeouts" section; the lens adds one fixed 2-minute diff-only retry
+`intentGuess`; `flow config models` shows the limit in force — see
+`docs/configuration.md`'s "Delegate timeouts" section; the lens adds one fixed 2-minute diff-only retry
 on a `gemini-tools-denied` or `gemini-token-exhausted` skip).
 
 You launch nothing and kill nothing. Setup (`flow-review-prep`) already ran
 `flow-review-bg start`, which gates on `review.gemini` (strictly `true`; the
 helpers re-gate internally) and starts both helpers on a diff snapshot, and a
-background watchdog enforces each give-up (17 minutes for the lens, 15 for the
+background watchdog enforces each give-up (27 minutes for the lens, 15 for the
 guess, at the default limits; derived from `delegate.timeouts`). Neither helper
 is one of the six mandatory Claude lenses, so a missing result never escalates
 `consolidator-missing-artifact`; a failure is a graceful skip and the review

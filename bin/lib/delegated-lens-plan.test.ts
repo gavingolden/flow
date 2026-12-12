@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DELEGATABLE_LENSES, type DelegatableLens } from "./delegate-models";
 import { DEADLINE_GRACE_MS, KILL_GRACE_MS } from "./agy-guard";
 import {
-  HELPER_BUDGET_MS,
+  HELPER_BUDGET_CAP_MS,
+  lensWaveBudget,
   MIN_REROUTE_MS,
   REROUTE_SLACK_MS,
   planLensRoutes,
@@ -107,7 +108,34 @@ describe("planLensRoutes", () => {
   });
 });
 
+describe("lensWaveBudget", () => {
+  it("sizes the default wave from the 8m lens and 20m re-run plus two slacks", () => {
+    const b = lensWaveBudget({ lensSec: 480, rerouteSec: 1200 });
+    expect(b).toEqual({
+      primaryMs: 480_000,
+      rerouteCapMs: 1_200_000,
+      budgetMs: 1_780_000,
+    });
+  });
+
+  it("caps two 60m limits at 58 minutes and cuts the primary to fit", () => {
+    const b = lensWaveBudget({ lensSec: 3600, rerouteSec: 3600 });
+    expect(HELPER_BUDGET_CAP_MS).toBe(3_480_000);
+    expect(b.budgetMs).toBe(HELPER_BUDGET_CAP_MS);
+    expect(b.primaryMs).toBe(HELPER_BUDGET_CAP_MS - REROUTE_SLACK_MS);
+    expect(b.rerouteCapMs).toBe(3_600_000);
+  });
+
+  it("leaves limits under the cap untouched", () => {
+    const b = lensWaveBudget({ lensSec: 1800, rerouteSec: 1200 });
+    expect(b.primaryMs).toBe(1_800_000);
+    expect(b.budgetMs).toBe(3_100_000);
+  });
+});
+
 describe("rerouteTimeout", () => {
+  const budget = lensWaveBudget({ lensSec: 480, rerouteSec: 1200 });
+
   it("slack covers the agy-guard grace constants plus margins", () => {
     expect(REROUTE_SLACK_MS).toBe(
       DEADLINE_GRACE_MS + KILL_GRACE_MS + 5_000 + 10_000,
@@ -115,22 +143,27 @@ describe("rerouteTimeout", () => {
     expect(REROUTE_SLACK_MS).toBe(50_000);
   });
 
-  it("caps at the 8 minute lens budget when the helper just started", () => {
-    expect(rerouteTimeout(0)).toBe("480s");
+  it("caps at the configured re-run limit when the helper just started", () => {
+    expect(rerouteTimeout(0, budget)).toBe("1200s");
   });
 
   it("shrinks as the helper budget is spent", () => {
-    expect(rerouteTimeout(100_000)).toBe("420s");
-    expect(rerouteTimeout(HELPER_BUDGET_MS - REROUTE_SLACK_MS - 240_000)).toBe(
-      "240s",
-    );
+    expect(rerouteTimeout(600_000, budget)).toBe("1130s");
+    expect(
+      rerouteTimeout(budget.budgetMs - REROUTE_SLACK_MS - 240_000, budget),
+    ).toBe("240s");
   });
 
   it("returns null once under the minimum remains after slack", () => {
-    const edge = HELPER_BUDGET_MS - REROUTE_SLACK_MS - MIN_REROUTE_MS;
-    expect(rerouteTimeout(edge)).toBe("180s");
-    expect(rerouteTimeout(edge + 1)).toBeNull();
-    expect(rerouteTimeout(HELPER_BUDGET_MS)).toBeNull();
+    const edge = budget.budgetMs - REROUTE_SLACK_MS - MIN_REROUTE_MS;
+    expect(rerouteTimeout(edge, budget)).toBe("180s");
+    expect(rerouteTimeout(edge + 1, budget)).toBeNull();
+    expect(rerouteTimeout(budget.budgetMs, budget)).toBeNull();
+  });
+
+  it("honours a re-run limit below what is left", () => {
+    const small = lensWaveBudget({ lensSec: 480, rerouteSec: 300 });
+    expect(rerouteTimeout(0, small)).toBe("300s");
   });
 });
 

@@ -53,6 +53,17 @@ function renderedKeys(): Set<string> {
   // EFFORT_CONFIG_KEYS holds bare role keys against the SINGLE doc row
   // `efforts.*` (the nested `reviewLenses.<lens>` grain is described in it).
   if (EFFORT_CONFIG_KEYS.length > 0) keys.add("efforts.*");
+  // The Google-plan model/limit keys render in `flow config models`'s second
+  // table (`config-models-steps.ts`), not in the settings section.
+  for (const key of [
+    "delegate.models.*",
+    "delegate.timeouts.*",
+    "research.model",
+    "research.refuteModel",
+    "research.timeout",
+  ]) {
+    keys.add(key);
+  }
   keys.add("launcher");
   return keys;
 }
