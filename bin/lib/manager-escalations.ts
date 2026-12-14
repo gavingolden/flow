@@ -19,6 +19,8 @@ export type ClassifiedEscalation = {
   record: StandingRecord;
   live: boolean;
   stateFound: boolean;
+  /** The state file exists but cannot be read (a write may be in progress). */
+  stateUnreadable?: boolean;
   supersededBy?: string;
 };
 
@@ -54,6 +56,7 @@ export function classifyEscalations(
 ): ClassifiedEscalation[] {
   const out: ClassifiedEscalation[] = [];
   const groups = new Map<string, StandingRecord[]>();
+  const torn = new Map<string, StandingRecord[]>();
   const all = readStandingRecords(home);
   const answered = new Map<string, StandingRecord>();
   for (const c of all) {
@@ -70,6 +73,15 @@ export function classifyEscalations(
     const stateFound = fs.existsSync(statePath(r.slug, stateDir));
     const state = readState(r.slug, stateDir);
     const meta = r.decisionId ? readDecisionMeta(home, r.decisionId) : null;
+    if (meta !== null && meta.slug !== r.slug) {
+      out.push({ record: r, live: false, stateFound });
+      continue;
+    }
+    if (state === null && stateFound && meta !== null) {
+      const tornKey = `${r.slug}\u0000${meta.stamp}`;
+      torn.set(tornKey, [...(torn.get(tornKey) ?? []), r]);
+      continue;
+    }
     if (state === null || meta === null || !atPause(state, meta)) {
       out.push({ record: r, live: false, stateFound });
       continue;
@@ -85,7 +97,26 @@ export function classifyEscalations(
       });
       continue;
     }
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    groups.set(r.slug, [...(groups.get(r.slug) ?? []), r]);
+  }
+  for (const group of torn.values()) {
+    group.sort(byAge);
+    const survivor = group[group.length - 1] as StandingRecord;
+    out.push({
+      record: survivor,
+      live: false,
+      stateFound: true,
+      stateUnreadable: true,
+    });
+    for (const g of group.slice(0, -1)) {
+      out.push({
+        record: g,
+        live: false,
+        stateFound: true,
+        stateUnreadable: true,
+        supersededBy: survivor.id,
+      });
+    }
   }
   for (const group of groups.values()) {
     group.sort(byAge);

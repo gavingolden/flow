@@ -125,6 +125,20 @@ function escalate(
 const log = () => readManagerLog({}, home);
 
 describe("ownerReply", () => {
+  it("should refuse a line naming two pipelines and name both", () => {
+    put("alpha", "plan-pending-review", 12);
+    put("beta", "plan-pending-review", 13);
+    escalate("alpha", 12);
+    escalate("beta", 13);
+    typed("w1", "alpha and beta are fine");
+    const r = ownerReply(home, { kind: "approve" }, deps());
+    expect(r).toMatchObject({ ok: false, reason: "names-several" });
+    if (!r.ok) {
+      expect(r.say).toContain("(alpha, beta)");
+      expect(r.say).not.toContain("<slugs>");
+    }
+  });
+
   it("should carry the owner's line byte for byte, log by owner and one disposition per one-way hit", () => {
     put("alpha", "plan-pending-review", 12);
     const e = escalate("alpha", 12, true);

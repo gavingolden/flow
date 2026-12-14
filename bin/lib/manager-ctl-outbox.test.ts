@@ -248,7 +248,8 @@ describe("outbox escalations", () => {
     expect(r.dropped).toEqual([
       {
         decisionId: "dup-1",
-        reason: "escalation e-1: replaced by e-2 for the same pause",
+        reason:
+          "escalation e-1: an older copy of alpha's question, replaced by the newer one for the same pause",
       },
     ]);
   });

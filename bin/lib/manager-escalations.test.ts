@@ -148,15 +148,39 @@ describe("classifyEscalations", () => {
     expect(find("e2")).toMatchObject({ live: false, stateFound: true });
   });
 
-  it("should fall back to the pause kind when the stamp is unparseable or the phase has no log row", () => {
+  it("should keep one open when the phase has no log row but the stamp is valid", () => {
     put("alpha", "plan-pending-review", []);
+    decide("d1", "alpha", `plan-pending-review@${T1}`);
+    record("e1", "alpha", "d1", T1);
+    expect(find("e1")?.live).toBe(true);
+  });
+
+  it("should fall back to the pause kind for a none stamp even with a log row", () => {
+    put("alpha", "plan-pending-review", [["plan-pending-review", T1]]);
     decide("d1", "alpha", "none");
     record("e1", "alpha", "d1", T1);
     expect(find("e1")?.live).toBe(true);
 
-    put("beta", "implementing", []);
+    put("beta", "implementing", [["implementing", T1]]);
     decide("d2", "beta", "none");
     record("e2", "beta", "d2", T1);
     expect(find("e2")?.live).toBe(false);
+  });
+
+  it("should collapse a none-stamp record and a stamped one at the same pause", () => {
+    put("alpha", "plan-pending-review", []);
+    decide("d1", "alpha", "none");
+    decide("d2", "alpha", `plan-pending-review@${T1}`);
+    record("e-old", "alpha", "d1", "2026-12-01T11:10:00.000Z");
+    record("e-new", "alpha", "d2", "2026-12-01T11:20:00.000Z");
+    expect(find("e-new")?.live).toBe(true);
+    expect(find("e-old")).toMatchObject({ live: false, supersededBy: "e-new" });
+  });
+
+  it("should not trust a decision that belongs to another pipeline", () => {
+    put("alpha", "plan-pending-review", [["plan-pending-review", T1]]);
+    decide("d1", "beta", `plan-pending-review@${T1}`);
+    record("e1", "alpha", "d1", T1);
+    expect(find("e1")?.live).toBe(false);
   });
 });

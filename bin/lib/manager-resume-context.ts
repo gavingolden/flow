@@ -11,7 +11,6 @@ import {
   readStandingRecords,
   type StandingRecord,
 } from "./manager-standing";
-import { readState } from "./state";
 
 const HEADINGS: Array<[StandingRecord["kind"], string]> = [
   ["standing", "Standing instructions"],
@@ -53,10 +52,7 @@ function tellableEscalations(
   return classifyEscalations(home, stateDir)
     .filter(
       (c) =>
-        c.live ||
-        (c.stateFound &&
-          c.supersededBy === undefined &&
-          readState(c.record.slug as string, stateDir) === null),
+        c.live || (c.stateUnreadable === true && c.supersededBy === undefined),
     )
     .map((c) => c.record);
 }

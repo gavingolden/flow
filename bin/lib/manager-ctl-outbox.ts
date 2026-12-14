@@ -115,7 +115,7 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
       reason:
         c.supersededBy === undefined
           ? `escalation ${r.id}: the pipeline moved past that pause`
-          : `escalation ${r.id}: replaced by ${c.supersededBy} for the same pause`,
+          : `escalation ${r.id}: an older copy of ${r.slug}'s question, replaced by the newer one for the same pause`,
     });
   }
   return out;

@@ -122,7 +122,7 @@ describe("renderResumeContext", () => {
 
   it("re-tells only the live escalation, not a collapsed duplicate or one for a removed pipeline", () => {
     paused("alpha", "d-1");
-    paused("alpha-again", "d-2");
+    paused("alpha", "d-2");
     const esc = (id: string, slug: string, decisionId: string, ts: string) =>
       rec({
         id,
@@ -157,6 +157,44 @@ describe("renderResumeContext", () => {
       }),
     );
     expect(renderResumeContext(home, 10_000, stateDir)).toContain("ask e");
+  });
+
+  it("does not re-tell an escalation whose pipeline moved past the pause", () => {
+    paused("alpha", "d-1", "implementing");
+    store(
+      rec({
+        id: "e",
+        kind: "escalation",
+        text: "ask e",
+        slug: "alpha",
+        decisionId: "d-1",
+      }),
+    );
+    expect(renderResumeContext(home, 10_000, stateDir) ?? "").not.toContain(
+      "ask e",
+    );
+  });
+
+  it("re-tells only the newer of two escalations when the state file is unreadable", () => {
+    paused("alpha", "d-1");
+    paused("alpha", "d-2");
+    fs.writeFileSync(path.join(stateDir, "alpha.json"), "{ torn");
+    const esc = (id: string, decisionId: string, ts: string) =>
+      rec({
+        id,
+        kind: "escalation",
+        text: `ask ${id}`,
+        slug: "alpha",
+        decisionId,
+        ts,
+      });
+    store(
+      esc("e-old", "d-1", "2026-12-01T02:00:00.000Z"),
+      esc("e-new", "d-2", "2026-12-01T03:00:00.000Z"),
+    );
+    const out = renderResumeContext(home, 10_000, stateDir) ?? "";
+    expect(out).toContain("ask e-new");
+    expect(out).not.toContain("ask e-old");
   });
 
   it("gives null when nothing is active", () => {
