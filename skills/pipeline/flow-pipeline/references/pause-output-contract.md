@@ -434,10 +434,11 @@ not cover (clarifying questions, feedback replies, post-render QA
 prose).
 
 `WHY:` is the diagnosis row. In both views it shows the site's diagnostic
-(`--why`), else the per-reason `WHY_BY_REASON` default, else nothing.
-Under `pm` it renders only on NEEDS HUMAN; gated/merged/cancelled `pm`
-renders stay why-free. It never shows a raw reason tag; the sentinel
-carries that. A needs-human `flow-notify` message leads with the same
+(`--why`), else the per-reason `WHY_BY_REASON` default, followed by the
+reason's detail in parentheses when it has one and the text does not
+already hold it. Under `pm` it renders only on NEEDS HUMAN;
+gated/merged/cancelled `pm` renders stay why-free. It never shows a raw
+reason tag; the sentinel carries the normalized one. A needs-human `flow-notify` message leads with the same
 headline (`Next: …`); a gated one leads with `GATED_NEXT_ACTION` in
 `bin/flow-notify.ts`.
 

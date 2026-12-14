@@ -38,9 +38,12 @@
  * adjacent punctuation and breaks the click target.
  *
  * The per-reason NEXT_ACTION_BY_REASON mapping is the single source of
- * truth for NEEDS HUMAN escalation responses; when adding a new
- * escalation tag to `references/failure-recovery.md`, add a matching
- * entry here.
+ * truth for NEEDS HUMAN escalation responses: a closed list of classes.
+ * `--reason` is `<class>` or `<class>: <detail>`; a name off the list (or
+ * none) renders under `unclassified` with its text kept as the detail, so
+ * the render never fails on the reason. A lint
+ * (`bin/escalation-reason-lint.test.ts`) keeps every name flow's skills
+ * and helpers emit on the list.
  *
  * Usage:
  *   flow-gate-summary --status <merged|gated|needs-human|awaiting-approval|cancelled>
@@ -260,13 +263,6 @@ const TERMINAL_PHASE_BY_STATUS: Record<Status, PipelinePhase | null> = {
   cancelled: "cancelled",
 };
 
-// The fallback NEXT ACTION line used when --reason is omitted or maps
-// to an unknown tag. Surfaced in tests so a new escalation tag added
-// to references/failure-recovery.md without a corresponding helper
-// entry still produces a printable (if generic) instruction.
-export const DEFAULT_NEXT_ACTION =
-  "Attach (flow attach <slug>); see scrollback above for context";
-
 // The recovery step every reason whose remediation is "wait/fix upstream,
 // then continue" resolves to. `flow feature resume <slug>` alone refuses
 // while the paused pipeline window is still open (bin/lib/feature.ts's
@@ -277,10 +273,11 @@ export const DEFAULT_NEXT_ACTION =
 export const CONTINUE_OR_RESUME_STEP =
   "reply done in the pipeline window (after a /clear if you like), or close the window first, then run flow feature resume <slug>";
 
-// Per-reason NEXT ACTION mapping. Keys are the canonical NEEDS HUMAN
-// reason tags documented in references/failure-recovery.md's cap table
-// (plus the inline ones across SKILL.md). New escalation tags added to
-// the cap table must also be added here.
+// Per-reason NEXT ACTION mapping: the closed list of NEEDS HUMAN classes.
+// Keys are the reason tags documented in references/failure-recovery.md's
+// cap table (plus the inline ones across SKILL.md) and the general classes
+// no flow step names. A new class is added only by promoting a recurring
+// `unclassified` detail (references/failure-recovery.md).
 // Multi-action recipes carry an embedded newline: `<header>\n  1. <step>\n  2.
 // <step>` — see `pushNextAction` below and `references/pause-output-contract.md`
 // `## Step contract` for the shape rule. A recipe with only one discrete
@@ -424,6 +421,71 @@ export const NEXT_ACTION_BY_REASON: Record<string, string> = {
   "state-file-missing-on-start": `Check whether this pipeline's saved state exists; relaunch it only if it is missing.
   1. Check ~/.flow/state/<slug>.json
   2. If it is missing, never work inline on the base branch — re-run flow feature create "<description>"`,
+  "agent-stalled": `Check what the stalled review agent finished, then re-run the review.
+  1. Attach (flow attach <slug>).
+  2. Inspect git log on the feature branch for the fixes that landed, and the PR body's Local Follow-ups section.
+  3. Re-invoke /flow-pr-review <PR>`,
+  "consolidator-missing-artifact": `Check the review's consolidation output, then re-run the review.
+  1. Attach (flow attach <slug>).
+  2. Inspect <worktree>/.flow-tmp/consolidator-result.json and the per-agent outputs beside it.
+  3. Re-invoke /flow-pr-review <PR>`,
+  "consolidator-schema-failure": `Check which review output is malformed, then re-run the review.
+  1. Attach (flow attach <slug>).
+  2. Inspect each per-agent output in <worktree>/.flow-tmp/ and the consolidator's candidate file for the malformed one.
+  3. Re-invoke /flow-pr-review <PR>`,
+  "gh-unavailable": `Fix GitHub access so CI status can be read, then reply done in the pipeline window.
+  1. Attach (flow attach <slug>).
+  2. Check gh auth status and network reachability.
+  3. ${CONTINUE_OR_RESUME_STEP}`,
+  "intent-drift": `Decide whether the change still matches your request, then reply in the pipeline window.
+  1. Attach (flow attach <slug>).
+  2. Read the guessed purpose and the actual request in the WHY line and the review summary.
+  3. Reply with a redirect that says what the change should do, or cancel to stop the pipeline.`,
+  "interview-loop": `Restate the request with the missing answers so planning can finish.
+  1. Attach (flow attach <slug>).
+  2. Read <worktree>/.flow-tmp/interview-questions.md for what planning still needs.
+  3. Reply with the answers, or restate the request with a more specific description.`,
+  "request-file-missing": `Relaunch the request; the launcher's request file did not arrive.
+  1. Run flow done <slug> to clean up this launch.
+  2. Re-launch with flow feature create "<description>"`,
+  "review-fix-verify-failed": `Read the verify failure, then reply in the pipeline window with a fix hint.
+  1. Attach (flow attach <slug>).
+  2. Inspect the failing checks in <worktree>/.flow-tmp/fix-applier-result.json (commits[].verify_status).
+  3. Redirect /flow-new-feature mode=fix with a targeted fix hint.`,
+  "review-setup-incomplete": `Check the review setup output, then re-run the review.
+  1. Attach (flow attach <slug>).
+  2. Read <worktree>/.flow-tmp/pr-review-result.json for what setup could not fetch (the PR metadata or the diff).
+  3. Fix the cause (GitHub access, a deleted branch), then re-invoke /flow-pr-review <PR>`,
+  "owner-pause": `Reply in the pipeline window when you are ready to continue; nothing failed.
+  1. Read the pause above: you asked the pipeline to stop here.
+  2. ${CONTINUE_OR_RESUME_STEP}`,
+  "owner-decision": `Read the question above, then reply with your decision in the pipeline window.
+  1. Read the question and the detail in the WHY line.
+  2. Reply with your decision; nothing is lost. Or close the window first, then run flow feature resume <slug>`,
+  "credentials-needed": `Make the missing credential available, then reply done in the pipeline window.
+  1. Read the WHY line for which key, token or secret is missing or was refused.
+  2. Set it in your shell environment or the worktree .env file.
+  3. ${CONTINUE_OR_RESUME_STEP}`,
+  "permission-denied": `Run the refused action yourself or adjust the rule, then reply done in the pipeline window.
+  1. Read the WHY line for the action a permission rule refused.
+  2. Run that action yourself, or change the rule in your Claude settings that refused it.
+  3. ${CONTINUE_OR_RESUME_STEP}`,
+  "local-environment-broken": `Fix what is broken on this machine, then reply done in the pipeline window.
+  1. Read the WHY line and the last failing command above to find it (a local database, git config, a sleeping machine).
+  2. Fix it and re-run that command.
+  3. ${CONTINUE_OR_RESUME_STEP}`,
+  "blocked-on-dependency": `Resolve the PR or pipeline this one waits on, then reply done in the pipeline window.
+  1. Read the WHY line for which PR or pipeline this one waits on.
+  2. Merge it or finish it.
+  3. ${CONTINUE_OR_RESUME_STEP}`,
+  "flow-install-broken": `Fix the install from the canonical checkout, then resume the pipeline.
+  1. In the canonical checkout, run flow install --upgrade from its root.
+  2. Confirm the missing skill or helper from the WHY line is back.
+  3. ${CONTINUE_OR_RESUME_STEP}`,
+  unclassified: `Read what happened in the WHY line, then fix it or reply with a direction.
+  1. Read the WHY line and the last failing command above.
+  2. Fix it, then ${CONTINUE_OR_RESUME_STEP}, or reply with a direction in the pipeline window.
+  3. If this kind of stop recurs, promote it to a class (see failure-recovery.md).`,
 };
 
 // One entry per NEXT_ACTION_BY_REASON key, listing the EXACT
@@ -502,6 +564,33 @@ export const RECIPE_COMMANDS: Record<string, readonly string[]> = {
   ],
   "smoketest-needs-creds": ["flow feature resume <slug>"],
   "state-file-missing-on-start": ['flow feature create "<description>"'],
+  "agent-stalled": ["flow attach <slug>", "git log"],
+  "consolidator-missing-artifact": ["flow attach <slug>"],
+  "consolidator-schema-failure": ["flow attach <slug>"],
+  "gh-unavailable": [
+    "flow attach <slug>",
+    "gh auth status",
+    "flow feature resume <slug>",
+  ],
+  "intent-drift": ["flow attach <slug>"],
+  "interview-loop": ["flow attach <slug>"],
+  "request-file-missing": [
+    "flow done <slug>",
+    'flow feature create "<description>"',
+  ],
+  "review-fix-verify-failed": ["flow attach <slug>"],
+  "review-setup-incomplete": ["flow attach <slug>"],
+  "owner-pause": ["flow feature resume <slug>"],
+  "owner-decision": ["flow feature resume <slug>"],
+  "credentials-needed": ["flow feature resume <slug>"],
+  "permission-denied": ["flow feature resume <slug>"],
+  "local-environment-broken": ["flow feature resume <slug>"],
+  "blocked-on-dependency": ["flow feature resume <slug>"],
+  "flow-install-broken": [
+    "flow install --upgrade",
+    "flow feature resume <slug>",
+  ],
+  unclassified: ["flow feature resume <slug>"],
 };
 
 // Rule-3 escape hatch: tags whose prose trips the high-recall
@@ -617,7 +706,95 @@ export const WHY_BY_REASON: Record<string, string> = {
     "The UI check could not use the test-user credentials: they were not found, or a permission check refused access.",
   "state-file-missing-on-start":
     "The launch likely stopped before it saved the pipeline's state.",
+  "agent-stalled":
+    "A helper agent stopped making progress and did not recover after one resume attempt.",
+  "consolidator-missing-artifact":
+    "The review's consolidation step ended without writing its result.",
+  "consolidator-schema-failure":
+    "The review's consolidation step found malformed output, so the review cannot continue.",
+  "gh-unavailable":
+    "CI status could not be read from GitHub for 20 minutes, so the pipeline cannot tell whether CI passed.",
+  "intent-drift":
+    "The review found the change contradicts what you asked for, so it needs your judgment before review continues.",
+  "interview-loop":
+    "Planning asked its questions twice and still wrote no plan.",
+  "request-file-missing":
+    "The launcher's request file did not arrive, so the pipeline has no request to work on.",
+  "review-fix-verify-failed":
+    "The checks still fail after the review's fixes were applied.",
+  "review-setup-incomplete":
+    "The review could not fetch the PR or its diff, so it did not start.",
+  "owner-pause":
+    "You asked the pipeline to stop here; nothing failed and nothing is lost.",
+  "owner-decision":
+    "The plan or build needs your decision before it can go on; nothing failed.",
+  "credentials-needed":
+    "A key, token or secret the pipeline needs is missing or was refused.",
+  "permission-denied":
+    "A permission rule refused an action the pipeline needed.",
+  "local-environment-broken":
+    "Something on this machine outside the change blocks the checks or the push.",
+  "blocked-on-dependency":
+    "This pipeline waits on another PR or pipeline to finish first.",
+  "flow-install-broken":
+    "A flow skill or helper this pipeline needs is missing from the install.",
+  unclassified: "This stop does not match a listed class",
 };
+
+// The class a reason falls under when it names none of NEXT_ACTION_BY_REASON's
+// keys (or none at all): it renders, is recorded, and is counted as unlisted.
+export const CATCH_ALL_REASON = "unclassified";
+
+// Classes for stops no flow step names; `references/phases/failure-paths.md`
+// ("Naming the stop") lists them for the model that writes `--reason`.
+export const GENERAL_REASON_CLASSES: readonly string[] = [
+  "owner-pause",
+  "owner-decision",
+  "credentials-needed",
+  "permission-denied",
+  "local-environment-broken",
+  "blocked-on-dependency",
+  "flow-install-broken",
+  CATCH_ALL_REASON,
+];
+
+export type ParsedReason = {
+  cls: string;
+  detail: string | null;
+  listed: boolean;
+};
+
+// Longest `reason_detail` written to telemetry (a stderr paste would
+// otherwise push the row past serializeEvent's soft cap).
+const REASON_DETAIL_MAX = 200;
+
+const collapseLines = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Resolves `--reason` (`<class>` or `<class>: <detail>`) to a listed class.
+ * The head before the first ':' is trimmed and lowercased; Object.hasOwn keeps
+ * prototype keys (`constructor`, `__proto__`) from resolving as listed. Any
+ * other text, or none, is `unclassified` with the text kept as the detail.
+ * Never throws: an escalation must land on the first call.
+ */
+export function parseReason(raw: string | undefined): ParsedReason {
+  const text = collapseLines(raw ?? "");
+  if (!text) return { cls: CATCH_ALL_REASON, detail: null, listed: false };
+  const colonIdx = text.indexOf(":");
+  const head = (colonIdx >= 0 ? text.slice(0, colonIdx) : text)
+    .trim()
+    .toLowerCase();
+  if (Object.hasOwn(NEXT_ACTION_BY_REASON, head)) {
+    const rest = colonIdx >= 0 ? text.slice(colonIdx + 1).trim() : "";
+    return { cls: head, detail: rest || null, listed: true };
+  }
+  return { cls: CATCH_ALL_REASON, detail: text, listed: false };
+}
+
+/** `cls` or `cls: detail` — the sentinel and history text. */
+export function formatReason(p: ParsedReason): string {
+  return p.detail ? `${p.cls}: ${p.detail}` : p.cls;
+}
 
 type Args = {
   status: Status;
@@ -747,18 +924,12 @@ export function parseArgs(argv: string[]): Args | { error: string } {
  *
  * `task-tool-unavailable:<site>` is a parameterised reason: the cap
  * table lists six sub-sites but the helper carries one entry, so the
- * head before the first ':' picks the mapping. The spawn-site suffix
- * is NOT part of the recipe — it is diagnosis, so `whyForReason`
- * appends it to the WHY default. Unmapped reasons fall back to
- * DEFAULT_NEXT_ACTION.
+ * head before the first ':' picks the mapping. The detail is NOT part
+ * of the recipe — it is diagnosis, so the WHY row carries it. Unlisted
+ * or missing reasons resolve to the `unclassified` recipe.
  */
 function nextActionForReason(reason: string | undefined): string {
-  if (!reason) return DEFAULT_NEXT_ACTION;
-  const colonIdx = reason.indexOf(":");
-  const head = colonIdx >= 0 ? reason.slice(0, colonIdx).trim() : reason.trim();
-  return Object.hasOwn(NEXT_ACTION_BY_REASON, head)
-    ? NEXT_ACTION_BY_REASON[head]
-    : DEFAULT_NEXT_ACTION;
+  return NEXT_ACTION_BY_REASON[parseReason(reason).cls];
 }
 
 /**
@@ -771,21 +942,20 @@ export function nextActionHeadline(reason: string | undefined): string {
 }
 
 /**
- * The per-reason WHY default, or "" for an absent / unknown reason or a
- * multi-line one (a reason carrying a newline or CR is never a real tag).
- * `task-tool-unavailable:<site>` gains a ` (spawn site: <site>)` suffix
- * only when the suffix is non-empty; the sentinel still carries it
- * byte-exactly.
+ * The per-reason WHY default for the reason's class (an unlisted or missing
+ * reason is `unclassified`). `task-tool-unavailable:<site>` gains a
+ * ` (spawn site: <site>)` suffix only when the detail is non-empty; an
+ * `unclassified` reason with no detail says so, since there is nothing else
+ * to read. The sentinel carries the normalized reason.
  */
 export function whyForReason(reason: string | undefined): string {
-  if (!reason || /[\r\n]/.test(reason)) return "";
-  const colonIdx = reason.indexOf(":");
-  const head = colonIdx >= 0 ? reason.slice(0, colonIdx).trim() : reason.trim();
-  const suffix = colonIdx >= 0 ? reason.slice(colonIdx + 1).trim() : "";
-  const why = Object.hasOwn(WHY_BY_REASON, head) ? WHY_BY_REASON[head] : "";
-  if (!why) return "";
-  if (head === "task-tool-unavailable" && suffix.length > 0) {
-    return `${why} (spawn site: ${suffix})`;
+  const { cls, detail } = parseReason(reason);
+  const why = WHY_BY_REASON[cls];
+  if (cls === "task-tool-unavailable" && detail) {
+    return `${why} (spawn site: ${detail})`;
+  }
+  if (cls === CATCH_ALL_REASON && !detail) {
+    return `${why}, and no detail was given; look at the last failing command above.`;
   }
   return why;
 }
@@ -1030,9 +1200,19 @@ function renderNeedsHuman(inputs: GateSummaryInputs): string {
   if (inputs.prUrl) lines.push(`PR: ${linkUrl(inputs.prUrl, mode)}`);
   const pm = effectiveLens(inputs) === "pm";
   // WHY is the diagnosis row, in both views: the site's --why, else the
-  // per-reason default, else omitted. Never the raw reason tag — the
-  // NEEDS HUMAN sentinel below already carries it.
-  const why = oneLine(inputs.why) || whyForReason(inputs.reason);
+  // per-reason default, then the reason's detail in parentheses unless the
+  // text already holds it. Never the raw reason tag — the NEEDS HUMAN
+  // sentinel below carries the normalized one.
+  const parsedReason = parseReason(inputs.reason);
+  let why = oneLine(inputs.why) || whyForReason(inputs.reason);
+  const { detail } = parsedReason;
+  if (detail && !why.toLowerCase().includes(detail.toLowerCase())) {
+    const shown =
+      parsedReason.cls === "task-tool-unavailable"
+        ? `spawn site: ${detail}`
+        : detail;
+    why = `${why} (${shown})`;
+  }
   if (why) lines.push(`WHY: ${why}`);
   if (pm) {
     lines.push(...buildUntracked(inputs.untrackedBlock));
@@ -1045,8 +1225,7 @@ function renderNeedsHuman(inputs: GateSummaryInputs): string {
   const hint = oneLine(inputs.mergeRuleHint);
   if (hint) lines.push(hint);
   pushTldr(lines, inputs.tldr);
-  const reasonText = inputs.reason ? oneLine(inputs.reason) : "<reason>";
-  lines.push(`NEEDS HUMAN: ${reasonText}`);
+  lines.push(`NEEDS HUMAN: ${formatReason(parsedReason)}`);
   return lines.join("\n");
 }
 
@@ -1300,7 +1479,7 @@ function mergeRuleHintFor(
   slug?: string | null,
   prUrl?: string,
 ): string | undefined {
-  if (!reason || reason.split(":")[0].trim() !== "merge-permission-denied") {
+  if (parseReason(reason).cls !== "merge-permission-denied") {
     return undefined;
   }
   const pr = (prUrl && extractPrNumber(prUrl)) || "<pr>";
@@ -1364,6 +1543,11 @@ export function run(
     );
     return 2;
   }
+  // Parsed once: the class, detail and listed flag feed the render, sentinel,
+  // history, checkpoint and telemetry. Other statuses keep the reason as given.
+  const needsHuman = parsed.status === "needs-human";
+  const parsedReason = parseReason(parsed.reason);
+  const reasonText = needsHuman ? formatReason(parsedReason) : parsed.reason;
   // Resolved ONCE for the whole run — threaded into both --cleanup and the
   // terminal phase write below, so a hand-run render from inside another
   // pipeline's pane can't have --cleanup read one slug's state while the
@@ -1413,7 +1597,7 @@ export function run(
     prUrl: parsed.prUrl,
     slug: resolvedSlug ?? undefined,
     why: parsed.why,
-    reason: parsed.reason,
+    reason: reasonText,
     tldr,
     validationItems,
     afterMergeItems: replyHintAfterMerge(afterMergeItems, verdictState),
@@ -1437,7 +1621,7 @@ export function run(
     countsLine: parsed.countsLine,
     linkMode: parsed.linkMode,
     mergeRuleHint: mergeRuleHintFor(
-      parsed.reason,
+      reasonText,
       opts?.env ?? process.env,
       opts?.homeDir ?? os.homedir(),
       resolvedSlug,
@@ -1505,7 +1689,7 @@ export function run(
           status: parsed.status as GateStatus,
           tldr,
           prUrl: parsed.prUrl,
-          reason: parsed.reason,
+          reason: reasonText,
         },
         readState(resolvedSlug, opts?.stateDir)?.worktree,
         opts?.stateDir,
@@ -1517,9 +1701,15 @@ export function run(
     // log a block the caller never saw). Never suppresses or reorders the
     // sentinel already written to stdout.
     try {
+      const detail = needsHuman ? parsedReason.detail : null;
       recordEvent("run.terminal", {
         status: parsed.status,
-        reason: parsed.reason ?? null,
+        reason: needsHuman ? parsedReason.cls : (parsed.reason ?? null),
+        reason_detail:
+          detail !== null && detail.length > REASON_DETAIL_MAX
+            ? `${detail.slice(0, REASON_DETAIL_MAX - 1)}…`
+            : detail,
+        ...(needsHuman ? { reason_listed: parsedReason.listed } : {}),
         pr_url: parsed.prUrl ?? null,
         cleanup: cleanup ?? null,
       });
@@ -1581,17 +1771,13 @@ export function run(
             opts?.stateDir,
           );
           if (freshness.verdict === "write") {
-            const reasonForBody = oneLine(parsed.reason) || "unspecified";
-            const why =
-              oneLine(parsed.why) ||
-              whyForReason(parsed.reason) ||
-              oneLine(parsed.reason) ||
-              "unspecified";
+            const reasonForBody = reasonText;
+            const why = oneLine(parsed.why) || whyForReason(reasonText);
             const body =
               [
                 `Pipeline escalated to NEEDS HUMAN (${reasonForBody}) at ${nowIso()}.`,
                 `Why: ${why}`,
-                `Next action: ${nextActionForReason(parsed.reason)}`,
+                `Next action: ${nextActionForReason(reasonText)}`,
                 `Paused at phase: ${pausedPhase(armState.phaseLog) ?? "unknown"}`,
               ].join("\n") + "\n";
             const bodyPath = checkpointBodyPath(resolvedSlug, opts?.stateDir);

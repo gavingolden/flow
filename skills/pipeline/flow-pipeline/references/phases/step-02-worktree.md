@@ -45,5 +45,5 @@ the worktree inside it.
 **End condition:** the worktree directory exists, is on a fresh
 branch, and `pwd` matches `$WORKTREE`.
 
-On non-zero exit: escalate `NEEDS HUMAN: worktree-create-failed
+On non-zero exit: escalate `NEEDS HUMAN: worktree-create-failed:
 <stderr>` and end.
