@@ -183,6 +183,30 @@ describe("escalationAnswered", () => {
     ).toEqual({ none: "not-shown-before" });
   });
 
+  it("should count a pipeline once and answer with the record shown before the line", () => {
+    const earlier = { ...a, id: "e-a1", shownAt: "2026-12-01T00:04:00.000Z" };
+    const later = { ...a, id: "e-a2", shownAt: "2026-12-01T00:20:00.000Z" };
+    expect(escalationAnswered(line("alpha-fix ok"), [later, earlier])).toEqual({
+      id: "e-a1",
+    });
+    expect(escalationAnswered(line("ok"), [earlier, later])).toEqual({
+      id: "e-a1",
+    });
+  });
+
+  it("should report a line naming two pipelines as names-several", () => {
+    expect(escalationAnswered(line("alpha-fix and beta-fix"), [a, b])).toEqual({
+      none: "names-several",
+      named: ["alpha-fix", "beta-fix"],
+    });
+  });
+
+  it("should say names-none-of-several for an unnamed line over two pipelines with several records", () => {
+    expect(
+      escalationAnswered(line("ok"), [a, { ...a, id: "e-a2" }, b]),
+    ).toEqual({ none: "names-none-of-several" });
+  });
+
   it("should say no-open when nothing is open", () => {
     expect(escalationAnswered(line("ok"), [])).toEqual({ none: "no-open" });
   });

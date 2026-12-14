@@ -60,8 +60,10 @@ export type OpenEscalation = {
 /**
  * Which open escalation an owner line answers. A line that names a pipeline
  * (slug or `#<pr>`) answers that one; a line naming none answers the only
- * open one; a question answers nothing. The escalation must have been shown
- * before the line was typed, or the owner may be replying to something else.
+ * open one; a question answers nothing. A pipeline with several open records
+ * counts once, by the one shown before the line (else the last). The
+ * escalation must have been shown before the line was typed, or the owner may
+ * be replying to something else.
  */
 export function escalationAnswered(
   line: OwnerWords,
@@ -73,19 +75,36 @@ export function escalationAnswered(
         | "question"
         | "no-open"
         | "names-none-of-several"
+        | "names-several"
         | "not-shown-before";
+      named?: string[];
     } {
   if (line.text.includes("?")) return { none: "question" };
   if (open.length === 0) return { none: "no-open" };
-  const named = open.filter(
+  const bySlug = new Map<string, OpenEscalation[]>();
+  for (const e of open) bySlug.set(e.slug, [...(bySlug.get(e.slug) ?? []), e]);
+  const lineAt = Date.parse(line.ts);
+  const one = [...bySlug.values()].map((group) => {
+    const before = group
+      .filter((e) => e.shownAt !== undefined && Date.parse(e.shownAt) <= lineAt)
+      .sort(
+        (a, b) =>
+          Date.parse(a.shownAt as string) - Date.parse(b.shownAt as string),
+      );
+    return before.at(-1) ?? (group.at(-1) as OpenEscalation);
+  });
+  const named = one.filter(
     (e) =>
       names(line.text, e.slug) ||
       (e.pr !== undefined && names(line.text, `#${e.pr}`)),
   );
-  const target = named.length > 0 ? named : open.length === 1 ? open : [];
+  if (named.length > 1) {
+    return { none: "names-several", named: named.map((e) => e.slug) };
+  }
+  const target = named.length > 0 ? named : one.length === 1 ? one : [];
   if (target.length !== 1) return { none: "names-none-of-several" };
   const shown = target[0].shownAt;
-  if (shown === undefined || Date.parse(shown) > Date.parse(line.ts)) {
+  if (shown === undefined || Date.parse(shown) > lineAt) {
     return { none: "not-shown-before" };
   }
   return { id: target[0].id };

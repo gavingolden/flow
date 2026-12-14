@@ -11,7 +11,7 @@ import {
   readMessage,
   type DecisionMeta,
 } from "./decision-store";
-import { splitEscalations } from "./manager-escalations";
+import { classifyEscalations } from "./manager-escalations";
 import { readManagerLog } from "./manager-log";
 import { parseMessageHead, type MessageKind } from "./manager-message";
 import { markShown } from "./manager-standing-write";
@@ -96,23 +96,26 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
       out.dropped.push({ decisionId: meta.id, reason: stale });
     }
   }
-  const { live, gone } = splitEscalations(home, deps.stateDir);
-  for (const r of live) {
+  for (const c of classifyEscalations(home, deps.stateDir)) {
+    const r = c.record;
     if (!deps.slugInScope(r.slug as string)) continue;
-    markShown(home, r.id, deps.now);
-    out.escalations.push({
-      id: r.id,
-      slug: r.slug as string,
-      ...(r.pr === undefined ? {} : { pr: r.pr }),
-      text: r.text,
-    });
-  }
-  for (const r of gone) {
-    if (!deps.slugInScope(r.slug as string)) continue;
+    if (c.live) {
+      if (r.shownAt === undefined) markShown(home, r.id, deps.now);
+      out.escalations.push({
+        id: r.id,
+        slug: r.slug as string,
+        ...(r.pr === undefined ? {} : { pr: r.pr }),
+        text: r.text,
+      });
+      continue;
+    }
     if (now - Date.parse(r.ts) >= DROPPED_LISTED_MS) continue;
     out.dropped.push({
       decisionId: r.decisionId ?? r.id,
-      reason: `escalation ${r.id}: the pipeline moved past that pause`,
+      reason:
+        c.supersededBy === undefined
+          ? `escalation ${r.id}: the pipeline moved past that pause`
+          : `escalation ${r.id}: replaced by ${c.supersededBy} for the same pause`,
     });
   }
   return out;

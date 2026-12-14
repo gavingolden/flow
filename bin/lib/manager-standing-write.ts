@@ -7,10 +7,12 @@
 
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
+import { readDecisionMeta } from "./decision-store";
 import { withFileLockSync } from "./lock";
 import { managerLockPath } from "./manager-home";
 import { readOwnerWords } from "./manager-owner-words";
 import {
+  activeRecords,
   readStandingRecords,
   standingPath,
   type StandingRecord,
@@ -63,17 +65,42 @@ export function addRecord(
   return rec;
 }
 
-/** One open escalation per decision: a second call returns the record the first wrote. */
+/**
+ * One open escalation per decision, and per pause instance: a second call for
+ * the same decision, or for a decision at the same pause stamp, returns the
+ * record refreshed with the new text instead of adding another.
+ */
 export function openEscalation(
   home: string,
   a: { decisionId: string; slug: string; pr?: number; text: string },
   now: Date,
 ): StandingRecord {
   return locked(home, () => {
-    const existing = readStandingRecords(home).find(
+    const records = readStandingRecords(home);
+    const existing = records.find(
       (r) => r.kind === "escalation" && r.decisionId === a.decisionId,
     );
     if (existing !== undefined) return existing;
+    const stamp = readDecisionMeta(home, a.decisionId)?.stamp;
+    if (typeof stamp === "string" && stamp !== "none") {
+      const samePause = activeRecords(records).find(
+        (r) =>
+          r.kind === "escalation" &&
+          r.slug === a.slug &&
+          r.decisionId !== undefined &&
+          readDecisionMeta(home, r.decisionId)?.stamp === stamp,
+      );
+      if (samePause !== undefined) {
+        const refreshed: StandingRecord = {
+          ...samePause,
+          text: a.text,
+          decisionId: a.decisionId,
+          ...(a.pr === undefined ? {} : { pr: a.pr }),
+        };
+        append(home, refreshed);
+        return refreshed;
+      }
+    }
     const rec: StandingRecord = {
       id: newId("e"),
       kind: "escalation",

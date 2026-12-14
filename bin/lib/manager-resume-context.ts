@@ -5,11 +5,13 @@
  * resumes from what the owner said and not from a model's note about it.
  */
 
+import { classifyEscalations } from "./manager-escalations";
 import {
   activeRecords,
   readStandingRecords,
   type StandingRecord,
 } from "./manager-standing";
+import { readState } from "./state";
 
 const HEADINGS: Array<[StandingRecord["kind"], string]> = [
   ["standing", "Standing instructions"],
@@ -39,14 +41,37 @@ function render(records: StandingRecord[], left: number): string {
   return parts.join("\n\n");
 }
 
+/**
+ * Open escalations to re-tell: the live ones, and those whose state file is
+ * present but unreadable (a write may be in progress). Superseded, ended and
+ * absent-state ones are left out.
+ */
+function tellableEscalations(
+  home: string,
+  stateDir?: string,
+): StandingRecord[] {
+  return classifyEscalations(home, stateDir)
+    .filter(
+      (c) =>
+        c.live ||
+        (c.stateFound &&
+          c.supersededBy === undefined &&
+          readState(c.record.slug as string, stateDir) === null),
+    )
+    .map((c) => c.record);
+}
+
 /** Null when nothing is active; over `maxChars`, whole records are dropped oldest first and the count is said. */
 export function renderResumeContext(
   home: string,
   maxChars: number,
+  stateDir?: string,
 ): string | null {
-  const records = activeRecords(readStandingRecords(home)).sort((a, b) =>
-    a.ts.localeCompare(b.ts),
-  );
+  const active = activeRecords(readStandingRecords(home));
+  const records = [
+    ...active.filter((r) => r.kind !== "escalation"),
+    ...tellableEscalations(home, stateDir),
+  ].sort((a, b) => a.ts.localeCompare(b.ts));
   if (records.length === 0) return null;
   for (let drop = 0; drop < records.length; drop++) {
     const text = render(records.slice(drop), drop);

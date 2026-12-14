@@ -211,6 +211,48 @@ describe("outbox escalations", () => {
     expect(readStandingRecords(home)[0]?.shownAt).toBe(shown);
   });
 
+  it("should list a pipeline once when two legacy records share its pause", () => {
+    put("alpha", "plan-pending-review", ENTERED, 12);
+    for (const [i, ts] of [
+      ["1", "2026-12-01T11:10:00.000Z"],
+      ["2", "2026-12-01T11:20:00.000Z"],
+    ] as const) {
+      createDecision(home, {
+        id: `dup-${i}`,
+        repo: "flow",
+        slug: "alpha",
+        kind: "plan",
+        pauseKey: "plan-approval",
+        stamp: `plan-pending-review@${ENTERED}`,
+        state: "finished",
+        createdAt: ENTERED,
+        taskPaths: [],
+        evidenceKey: "",
+      });
+      fs.appendFileSync(
+        path.join(home, "standing.jsonl"),
+        `${JSON.stringify({
+          id: `e-${i}`,
+          kind: "escalation",
+          label: "alpha",
+          text: `# Needs you ${i}`,
+          ownerPromptId: "",
+          ts,
+          slug: "alpha",
+          decisionId: `dup-${i}`,
+        })}\n`,
+      );
+    }
+    const r = outbox(home, deps());
+    expect(r.escalations.map((e) => e.id)).toEqual(["e-2"]);
+    expect(r.dropped).toEqual([
+      {
+        decisionId: "dup-1",
+        reason: "escalation e-1: replaced by e-2 for the same pause",
+      },
+    ]);
+  });
+
   it("should name an escalation whose pipeline left the pause as dropped", () => {
     put("alpha", "implementing", ENTERED, 12);
     const e = escalate("alpha", 12);

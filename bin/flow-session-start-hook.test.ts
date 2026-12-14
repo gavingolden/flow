@@ -24,6 +24,7 @@ import {
   type SeedMode,
 } from "./flow-session-start-hook";
 import { flowPipelineResumeSeed } from "./lib/feature";
+import { createDecision } from "./lib/decision-store";
 import { HOOK_CONTEXT_MAX_CHARS } from "./lib/hook-context-limit";
 import { writeManagerRecord } from "./lib/manager-record";
 import { REMAINDER_CHUNK_BYTES } from "./lib/seed-delivery";
@@ -2076,6 +2077,26 @@ describe("a manager window's /clear", () => {
     if (withRecord) {
       writeManagerRecord(record, home);
       const row = (r: object) => `${JSON.stringify(r)}\n`;
+      const enteredAt = "2026-12-01T02:30:00.000Z";
+      writeState({
+        slug: "plan-needs-call",
+        phase: "plan-pending-review",
+        repo: "/r/flow",
+        updatedAt: enteredAt,
+        phaseLog: [{ phase: "plan-pending-review", at: enteredAt }],
+      } as PipelineState);
+      createDecision(home, {
+        id: "d-esc",
+        repo: "flow",
+        slug: "plan-needs-call",
+        kind: "plan",
+        pauseKey: "plan-approval",
+        stamp: `plan-pending-review@${enteredAt}`,
+        state: "finished",
+        createdAt: enteredAt,
+        taskPaths: [],
+        evidenceKey: "",
+      });
       fs.writeFileSync(
         path.join(home, "standing.jsonl"),
         row({
@@ -2102,6 +2123,8 @@ describe("a manager window's /clear", () => {
             ownerPromptId: "w3",
             ts: "2026-12-01T03:00:00.000Z",
             pr: 12,
+            slug: "plan-needs-call",
+            decisionId: "d-esc",
           }),
       );
     }

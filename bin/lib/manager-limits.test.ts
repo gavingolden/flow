@@ -296,6 +296,16 @@ describe("exchangeCount", () => {
     expect(exchangeCount({ ...base, log, ownerPrompts, escalations })).toBe(1);
   });
 
+  it("should reset on an unnamed line after two escalations for one pipeline were shown", () => {
+    const log = [
+      send("alpha", "plan-approval", 2),
+      send("alpha", "plan-approval", 6),
+    ];
+    const ownerPrompts = [prompt("p1", "ok", 4)];
+    const escalations = [esc("e1", "alpha", 12, 3), esc("e2", "alpha", 12, 3)];
+    expect(exchangeCount({ ...base, log, ownerPrompts, escalations })).toBe(1);
+  });
+
   it("should still count the answer after the escalation is closed", () => {
     const log = [
       send("alpha", "plan-approval", 2),
