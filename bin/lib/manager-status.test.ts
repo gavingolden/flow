@@ -496,6 +496,31 @@ describe("head lines", () => {
     );
   });
 
+  it("counts a plan at the exchange limit or unpicked as the owner's, in the head line and the row", () => {
+    const limited = {
+      ...extra,
+      mode: "drive" as const,
+      limits: { ...extra.limits, atExchangeLimit: ["p"] },
+    };
+    const out = renderManagerStatus([plan, gated, busy], NOW, limited);
+    expect(out).toContain("Live pipelines: 3 · 2 need you · 0 awaiting");
+    expect(out).not.toContain("the manager is deciding");
+    const unpicked = renderManagerStatus([plan], NOW, {
+      ...extra,
+      mode: "drive",
+      unpicked: ["p"],
+    });
+    expect(unpicked).toContain("Live pipelines: 1 · 1 need you");
+  });
+
+  it("in drive mode a plan the manager decides is not worded as waiting on the owner", () => {
+    const row = render("drive")
+      .split("\n")
+      .find((l) => l.startsWith("| p |"))!;
+    expect(row).toContain("the manager is deciding");
+    expect(row).not.toContain("on you");
+  });
+
   it("says no manager is running without a record", () => {
     expect(render(null)).toContain("Mode: no manager running");
     expect(renderManagerStatus([busy], NOW, extra)).toContain(

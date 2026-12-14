@@ -10,9 +10,9 @@ import { computeCost, type CostBreakdown } from "./cost";
 import { readManagerRecord } from "./manager-record";
 import { readScope, stateInScope } from "./manager-scope";
 import {
+  handedBackSlugs,
   renderManagerStatus,
   statusHeadLines,
-  type RunCost,
 } from "./manager-status";
 import {
   departureBaseline,
@@ -20,7 +20,7 @@ import {
   readPrinted,
   writePrinted,
 } from "./manager-status-departures";
-import { approvedBy, statusFacts } from "./manager-status-facts";
+import { approvedBy, statusFacts, type RunCost } from "./manager-status-facts";
 import { readManagerLog } from "./manager-log";
 import { listStates, readState, FINISHED_PHASE_SET } from "./state";
 
@@ -52,10 +52,11 @@ export async function statusText(d: StatusDeps): Promise<string> {
     };
   }
   const mode = readManagerRecord(d.home)?.mode ?? null;
+  const facts = statusFacts(states, d.home, d.now);
   const table = renderManagerStatus(
     states,
     d.now,
-    { ...statusFacts(states, d.home, d.now), costs, mode },
+    { ...facts, costs, mode },
     { inScope },
   );
   const live = states.filter((s) => !FINISHED_PHASE_SET.has(s.phase));
@@ -84,7 +85,10 @@ export async function statusText(d: StatusDeps): Promise<string> {
         printedAt: d.now.toISOString(),
         mode,
         rows,
-        mustShow: [...statusHeadLines(live, mode), ...departures],
+        mustShow: [
+          ...statusHeadLines(live, mode, handedBackSlugs(facts)),
+          ...departures,
+        ],
         verified: false,
         since: base ?? { at: d.now.toISOString(), rows },
       },

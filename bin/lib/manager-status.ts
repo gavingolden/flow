@@ -39,8 +39,6 @@ function waitingLabel(ms: number): string {
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s+/g, " ");
 
-export type { RunCost };
-
 export type StatusView = {
   /** List only the pipelines this accepts. */
   inScope?: (s: PipelineState) => boolean;
@@ -87,16 +85,35 @@ const MODE_LINE = {
   none: "Mode: no manager running",
 };
 
+/** Slugs whose pause the manager has handed back to the owner: at the exchange limit, or a ruling nobody picked up. */
+export function handedBackSlugs(
+  extra: Pick<StatusExtra, "limits" | "unpicked">,
+): Set<string> {
+  return new Set([...extra.limits.atExchangeLimit, ...(extra.unpicked ?? [])]);
+}
+
+/** In drive mode, a pause the manager still decides: a decidable pause it has not handed back. */
+function managerDecides(
+  s: PipelineState,
+  mode: ManagerMode | null | undefined,
+  handedBack: ReadonlySet<string>,
+): boolean {
+  return (
+    mode === "drive" &&
+    pauseKeyForPhase(s.phase) !== null &&
+    s.phase !== "gated" &&
+    !handedBack.has(s.slug)
+  );
+}
+
 /** The two lines every status print opens with: the mode, and how many live pipelines need whom. */
 export function statusHeadLines(
   rows: PipelineState[],
   mode: ManagerMode | null | undefined,
+  handedBack: ReadonlySet<string> = new Set(),
 ): string[] {
   const owned = rows.filter((s) => OWNER_NEEDED_PHASES.has(s.phase));
-  const managers = (s: PipelineState) =>
-    mode === "drive" &&
-    pauseKeyForPhase(s.phase) !== null &&
-    s.phase !== "gated";
+  const managers = (s: PipelineState) => managerDecides(s, mode, handedBack);
   const need = owned.filter((s) => !managers(s)).length;
   const deciding = owned.length - need;
   return [
@@ -133,6 +150,7 @@ export function renderManagerStatus(
         a.s.slug.localeCompare(b.s.slug),
     );
 
+  const handedBack = handedBackSlugs(extra);
   const lines = [
     "# Manager status",
     "",
@@ -141,6 +159,7 @@ export function renderManagerStatus(
     ...statusHeadLines(
       rows.map((r) => r.s),
       extra.mode,
+      handedBack,
     ),
     limitsLine(extra.limits),
     `Manager approvals later redirected or cancelled: ${extra.reversals}`,
@@ -175,10 +194,12 @@ export function renderManagerStatus(
       const reason = extra.unpicked?.includes(s.slug)
         ? `approval not picked up — answer in window ${s.slug}`
         : (REASON_BY_PHASE[s.phase] ?? s.phase);
-      const age = needed ? ageFlag(now.getTime() - since) : null;
+      const deciding = managerDecides(s, extra.mode, handedBack);
+      const age = needed && !deciding ? ageFlag(now.getTime() - since) : null;
       const longWait = age ? ` — ${age}` : "";
+      const what = deciding ? "the manager is deciding" : cell(reason);
       const action = needed
-        ? `${s.pr !== undefined ? `#${s.pr} ` : ""}${cell(reason)}${longWait}`
+        ? `${s.pr !== undefined ? `#${s.pr} ` : ""}${what}${longWait}`
         : "-";
       const c = costs?.[s.slug];
       const extraCells = costs

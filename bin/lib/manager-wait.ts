@@ -1,9 +1,10 @@
 /**
  * Transition detection for a manager window's waiter: a pure diff of the
  * seen store (`<home>/waiter-seen.json`) against the current state
- * files. The first pass (no store) raises a `new` event for every in-scope
- * pipeline already paused on the owner, so a fresh manager works the pauses
- * already waiting; it raises nothing else. Only in-scope pipelines produce events; out-of-scope ones stay in the
+ * files. The first pass (no store), and a paused pipeline entering the scope,
+ * raise a `new` event for each in-scope pipeline paused on the owner other
+ * than checkpoint-pending-clear, so a fresh manager works the pauses already
+ * waiting; the first pass raises nothing else. Only in-scope pipelines produce events; out-of-scope ones stay in the
  * store so a later scope change never replays old transitions. The one
  * exception is `new-candidate`, a names-only event for a newly seen
  * out-of-scope pipeline while a focus note says the owner is still deciding
