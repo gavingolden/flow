@@ -56,6 +56,8 @@ type StatusExtra = {
   aliveAt?: string;
   /** One line shown under the header, e.g. the executive's daily limit being reached. */
   budgetLine?: string;
+  /** Pipelines the manager leaves to the owner: an active hold, or parked. */
+  ownerHeld?: string[];
   /** Pipelines whose manager ruling went unaccepted for 15 minutes: the owner answers in their window. */
   unpicked?: string[];
 };
@@ -85,11 +87,15 @@ const MODE_LINE = {
   none: "Mode: no manager running",
 };
 
-/** Slugs whose pause the manager has handed back to the owner: at the exchange limit, or a ruling nobody picked up. */
+/** Slugs whose pause the manager has handed back to the owner: at the exchange limit, held, parked, or a ruling nobody picked up. */
 export function handedBackSlugs(
-  extra: Pick<StatusExtra, "limits" | "unpicked">,
+  extra: Pick<StatusExtra, "limits" | "unpicked" | "ownerHeld">,
 ): Set<string> {
-  return new Set([...extra.limits.atExchangeLimit, ...(extra.unpicked ?? [])]);
+  return new Set([
+    ...extra.limits.atExchangeLimit,
+    ...(extra.unpicked ?? []),
+    ...(extra.ownerHeld ?? []),
+  ]);
 }
 
 /** In drive mode, a pause the manager still decides: a decidable pause it has not handed back. */

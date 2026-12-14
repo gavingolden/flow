@@ -40,7 +40,7 @@ function firstSeenFile(home: string): string {
   return path.join(home, "first-seen.json");
 }
 
-function readFirstSeen(home: string): FirstSeen {
+export function readFirstSeen(home: string): FirstSeen {
   try {
     const v: unknown = JSON.parse(fs.readFileSync(firstSeenFile(home), "utf8"));
     return typeof v === "object" && v !== null ? (v as FirstSeen) : {};

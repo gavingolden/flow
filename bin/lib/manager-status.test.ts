@@ -19,6 +19,7 @@ import {
   readManagerLog,
   type ManagerLogEntry,
 } from "./manager-log";
+import { pauseStamp } from "./decision-store";
 import { renderSamples } from "./manager-status-samples";
 import type { PipelineState } from "./state";
 
@@ -376,6 +377,31 @@ describe("status facts", () => {
     expect(
       statusFacts([idle], home, NOW, () => ({})).limits.atExchangeLimit,
     ).toEqual([]);
+  });
+
+  it("lists a held pause and a parked pause as the owner's, and a woken parked one not", () => {
+    const held = state({ slug: "held", phase: "plan-pending-review" });
+    const parked = state({ slug: "parked", phase: "plan-pending-review" });
+    const woken = state({ slug: "woken", phase: "plan-pending-review" });
+    fs.writeFileSync(
+      path.join(home, "standing.jsonl"),
+      `${JSON.stringify({ id: "h1", kind: "hold", label: "h", text: "wait", ownerPromptId: "o", ts: at(60), slug: "held" })}\n`,
+    );
+    const seen = (s: PipelineState) => [
+      `${s.slug}|${pauseStamp(s)}`,
+      { at: at(10), parked: true },
+    ];
+    fs.writeFileSync(
+      path.join(home, "first-seen.json"),
+      JSON.stringify(Object.fromEntries([seen(parked), seen(woken)])),
+    );
+    fs.writeFileSync(
+      path.join(home, "owner-words.jsonl"),
+      `${JSON.stringify({ id: "w1", ts: at(0), text: "go ahead with woken" })}\n`,
+    );
+    expect(
+      statusFacts([held, parked, woken], home, NOW, () => ({})).ownerHeld,
+    ).toEqual(["held", "parked"]);
   });
 
   it("counts an approve later reversed by a decision-reversed line once", () => {

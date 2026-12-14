@@ -5,7 +5,8 @@
  * none is stored.
  */
 
-import { pauseKeyForPhase } from "./decision-store";
+import { pauseKeyForPhase, pauseStamp } from "./decision-store";
+import { readFirstSeen } from "./exec-review-gates";
 import {
   callCount,
   commitmentCount,
@@ -15,12 +16,16 @@ import {
 } from "./manager-limits";
 import { readManagerConfig } from "./manager-config";
 import { readManagerLog, type ManagerLogEntry } from "./manager-log";
-import { readOwnerWords } from "./manager-owner-words";
+import { names, readOwnerWords } from "./manager-owner-words";
 import { limitEscalations } from "./manager-escalations";
-import { readStandingRecords } from "./manager-standing";
+import { activeRecords, readStandingRecords } from "./manager-standing";
 import { dailySpendFrom } from "./manager-spend";
 import type { ReadConfigFile } from "./modules-config";
-import { FINISHED_PHASE_SET, type PipelineState } from "./state";
+import {
+  FINISHED_PHASE_SET,
+  phaseEnteredAt,
+  type PipelineState,
+} from "./state";
 
 export type LimitsView = {
   atExchangeLimit: string[];
@@ -30,7 +35,12 @@ export type LimitsView = {
   budgetUsd: number;
 };
 
-export type StatusFacts = { limits: LimitsView; reversals: number };
+export type StatusFacts = {
+  limits: LimitsView;
+  reversals: number;
+  /** Pipelines whose pause the manager leaves to the owner: an active hold, or parked and not named by the owner since. */
+  ownerHeld: string[];
+};
 
 export type RunCost = {
   approvedBy: "owner" | "manager" | "-";
@@ -127,6 +137,13 @@ export function statusFacts(
   const ownerPrompts = readOwnerWords(home);
   const escalations = limitEscalations(readStandingRecords(home));
   const atExchangeLimit: string[] = [];
+  const ownerHeld: string[] = [];
+  const holds = new Set(
+    activeRecords(readStandingRecords(home))
+      .filter((r) => r.kind === "hold" && r.slug)
+      .map((r) => r.slug),
+  );
+  const firstSeen = readFirstSeen(home);
   for (const state of states) {
     const pauseKey = pauseKeyForPhase(state.phase);
     if (pauseKey === null || FINISHED_PHASE_SET.has(state.phase)) continue;
@@ -139,6 +156,13 @@ export function statusFacts(
     };
     const used = Math.max(exchangeCount(counted), callCount(counted));
     if (used >= cfg.maxExchangesPerPause) atExchangeLimit.push(state.slug);
+    const held = holds.has(state.slug);
+    const sight = firstSeen[`${state.slug}|${pauseStamp(state)}`];
+    const since = Date.parse(phaseEnteredAt(state));
+    const woken = ownerPrompts.some(
+      (p) => Date.parse(p.ts) >= since && names(p.text, state.slug),
+    );
+    if (held || (sight?.parked === true && !woken)) ownerHeld.push(state.slug);
   }
   return {
     limits: {
@@ -149,5 +173,6 @@ export function statusFacts(
       budgetUsd: cfg.dailyBudgetUsd,
     },
     reversals: reversedApprovals(log, states),
+    ownerHeld: ownerHeld.sort(),
   };
 }
