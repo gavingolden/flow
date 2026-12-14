@@ -162,8 +162,8 @@ single Google-plan quota window is not hit by six parallel agy sessions.
 **Production-limit column.** Cells keep the 15-minute cap, so recall is
 measured at full length (`recall_all`). `score.ts aggregate` also reports
 `recall_at_production_limit` per arm: the same recall with every cell slower
-than `DELEGATED_LENS_TIMEOUT` (8 minutes, the production limit of the
-`claudeLenses` surface) counted as zero. Read the two columns together: a model
+than the default of `delegate.timeouts.claudeLenses` (8 minutes, the
+production limit of the `claudeLenses` surface) counted as zero. Read the two columns together: a model
 that is accurate but slower than the limit is cut in production. This column is
 the delegated Claude-lens limit, not the Gemini `reviewLens` limit.
 

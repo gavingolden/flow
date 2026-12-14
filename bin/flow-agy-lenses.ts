@@ -21,7 +21,7 @@
  * the agy wave, then passes ONLY the agy-routed lenses to the full run. It
  * also records the routes (empty `delegated`/`fallback`) so a cooldown or
  * Fable keep reaches telemetry even when no lens goes to agy. The full run prints
- * `{model, routes, delegated, fallback, cooldownArmed}` and writes the same
+ * `{model, routes, delegated, fallback, cooldownArmed, budgetSec, limitsSec}` and writes the same
  * record (merged across waves of one review) to `.flow-tmp/agy-lenses-result.json`.
  *
  * Prompt inputs come from the on-disk review-prep artifacts. `paths.fetch` is
@@ -66,25 +66,29 @@ import { flowCacheDir } from "./lib/paths";
 import {
   mergeAgyLensesRecord,
   parseAgyLensesRecord,
-  type AgyLensesEnvelope,
   type AgyLensesRecord,
+  type AgyLensesStdout,
   type DelegatedLensResult,
   type FallbackLensResult,
 } from "./lib/agy-lenses-record";
 import {
   DELEGATABLE_LENSES,
-  DELEGATED_LENS_TIMEOUT,
   resolveDelegateModel,
   resolveDelegatedLenses,
   type DelegatableLens,
 } from "./lib/delegate-models";
 import { classifyDelegateSkip } from "./lib/delegate-skip-class";
+import { godurToSec, resolveDelegateTimeout } from "./lib/delegate-timeouts";
 import {
+  HELPER_BUDGET_CAP_MS,
+  lensWaveBudget,
   planLensRoutes,
+  REROUTE_SLACK_MS,
   rerouteTask,
   rerouteTimeout,
   shouldReroute,
   type LensRoute,
+  type LensWaveBudget,
 } from "./lib/delegated-lens-plan";
 import { buildDelegatedLensPrompt } from "./lib/lens-prompt";
 import {
@@ -453,6 +457,8 @@ async function runDelegated(
   variant: string,
   agyLenses: DelegatableLens[],
   helperStartMs: number,
+  budget: LensWaveBudget,
+  primaryTimeout: string,
 ): Promise<{
   delegated: DelegatedLensResult[];
   fallback: FallbackLensResult[];
@@ -596,7 +602,7 @@ async function runDelegated(
     const entry = await fanOne(
       task,
       variant,
-      DELEGATED_LENS_TIMEOUT,
+      primaryTimeout,
       schemaPath,
       promptPath,
       rawPath,
@@ -622,7 +628,7 @@ async function runDelegated(
       fallback: { ...primary.fallback!, rerouteOutcome },
     });
 
-    const timeout = rerouteTimeout(deps.now() - helperStartMs);
+    const timeout = rerouteTimeout(deps.now() - helperStartMs, budget);
     if (timeout === null) return stillFallback("skipped-no-time");
     const rerouteTaskName = rerouteTask(lens);
     const reroutePrompt = scratch(args.worktree, `${rerouteTaskName}.prompt`);
@@ -687,6 +693,54 @@ function isReviewGeminiOn(config: unknown): boolean {
   return (review as Record<string, unknown>).gemini === true;
 }
 
+// The wave's limits, resolved once from `delegate.timeouts.claudeLenses` and
+// `lensReroute`. A forced safeguards-retry makes ONE Gemini call whose limit
+// is `lensReroute`, capped like the wave so the helper ends inside its
+// background call.
+function resolveLensLimits(
+  deps: Deps,
+  forced: boolean,
+): { budget: LensWaveBudget; primaryTimeout: string } {
+  const lensStr = resolveDelegateTimeout("claudeLenses", deps.readConfig);
+  const rerouteStr = resolveDelegateTimeout("lensReroute", deps.readConfig);
+  const lensSec = godurToSec(lensStr);
+  const rerouteSec = godurToSec(rerouteStr);
+  const secs = (ms: number) => `${Math.floor(ms / 1000)}s`;
+  if (forced) {
+    const ms = Math.min(
+      rerouteSec * 1000,
+      HELPER_BUDGET_CAP_MS - REROUTE_SLACK_MS,
+    );
+    return {
+      budget: {
+        primaryMs: ms,
+        rerouteCapMs: rerouteSec * 1000,
+        budgetMs: ms + REROUTE_SLACK_MS,
+      },
+      primaryTimeout: ms === rerouteSec * 1000 ? rerouteStr : secs(ms),
+    };
+  }
+  const budget = lensWaveBudget({ lensSec, rerouteSec });
+  if (
+    lensSec * 1000 + rerouteSec * 1000 + 2 * REROUTE_SLACK_MS >
+    HELPER_BUDGET_CAP_MS
+  ) {
+    const capMin = HELPER_BUDGET_CAP_MS / 60000;
+    const outcome =
+      budget.primaryMs < lensSec * 1000
+        ? `the lens limit is cut to ${Math.floor(budget.primaryMs / 1000)}s and the re-run gets what is left.`
+        : `the lens limit stays ${lensStr}, but the re-run gets only what is left of the budget after the first call.`;
+    console.error(
+      `flow-agy-lenses: delegate.timeouts.claudeLenses (${lensStr}) + lensReroute (${rerouteStr}) exceed the ${capMin}-minute wave budget; ${outcome}`,
+    );
+  }
+  return {
+    budget,
+    primaryTimeout:
+      budget.primaryMs === lensSec * 1000 ? lensStr : secs(budget.primaryMs),
+  };
+}
+
 export async function run(argv: string[], deps: Deps): Promise<number> {
   const parsed = parseArgs(argv);
   if ("error" in parsed) {
@@ -744,6 +798,9 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     return 0;
   }
 
+  // Resolved after the --plan-only return: a plan-only call makes no wave, so it
+  // must not print wave-budget notices.
+  const limits = resolveLensLimits(deps, forced);
   const agyLenses = routes.filter((r) => r.route === "agy").map((r) => r.lens);
   // A requested lens that no longer routes to agy must reach the supervisor as
   // a fallback lens: it Task-spawns only `fallback`, so omitting it here would
@@ -776,6 +833,8 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
       variant,
       agyLenses,
       helperStartMs,
+      limits.budget,
+      limits.primaryTimeout,
     );
     delegated = r.delegated;
     fallback = [...rerouted, ...r.fallback];
@@ -808,12 +867,17 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     cooldownArmed,
   };
   persistRecord(parsed, deps, record);
-  const envelope: AgyLensesEnvelope = {
+  const envelope: AgyLensesStdout = {
     model: variant,
     routes,
     delegated,
     fallback,
     cooldownArmed,
+    budgetSec: limits.budget.budgetMs / 1000,
+    limitsSec: {
+      lens: limits.budget.primaryMs / 1000,
+      reroute: limits.budget.rerouteCapMs / 1000,
+    },
   };
   deps.writeOut(JSON.stringify(envelope));
   return 0;

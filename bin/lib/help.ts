@@ -83,9 +83,10 @@ Usage:
                                         timing-labelled sections (models, launch, settings);
                                         bare 'flow config' with no subcommand is a synonym for this
   flow config models [--slug <name>] [--json]
-                                        show the resolved model + effort + source for every
-                                        pipeline phase and fan-out sub-agent (--slug overlays a
-                                        pipeline's per-run overrides; --json emits machine-readable rows)
+                                        show the model, effort and time limit of every step —
+                                        Claude sub-agents, Google-plan steps and fixed steps
+                                        (--slug overlays a pipeline's per-run overrides; --json
+                                        emits machine-readable rows)
   flow config launcher [get | set <plain|tmux>]
                                         get/set the recorded launcher backend (flow install
                                         asks once on interactive installs)
@@ -307,19 +308,18 @@ Subcommands:
                         Bare 'flow config' (no subcommand) is a synonym for
                         this
 
-  models                print the effective Claude model + reasoning effort for
-                        every pipeline phase and fan-out sub-agent (session,
-                        planning, scout, coder, review, fix-applier,
-                        consolidator, merge-resolver),
-                        with a SOURCE column showing where each value resolved
+  models                print every step's model, effort and time limit in three
+                        tables: the Claude sub-agents, the Google-plan (agy)
+                        steps, and the fixed steps with the reason each is
+                        fixed. A SOURCE column shows where each value resolved
                         from (per-run flag/state, global config, built-in
-                        fallback, pinned, or inherited-session).
-                        A line above the table shows the resolved session
-                        effort and its source (this run's frozen state,
-                        config.json's launch.effort, or the built-in); every
-                        sub-agent row's EFFORT cell reads "= session" — effort
-                        is fixed once at launch, unlike MODEL which resolves
-                        at each spawn
+                        fallback, or inherited-session). A line above the
+                        Claude table shows the session's effort and its source;
+                        sub-agent EFFORT resolves at each spawn, like MODEL
+                        ("= session" follows the session). Google-plan rows
+                        show their limit, where it came from and when the
+                        waiter gives up; --json rows carry a kind field
+                        (claude, google, fixed)
 
   launcher              get/set the recorded launcher backend (plain or tmux).
                         flow install asks once on interactive installs and

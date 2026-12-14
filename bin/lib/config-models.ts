@@ -28,6 +28,13 @@ import { readLaunchDefaults } from "./launch-config";
 import { readState, EFFORT_LEVELS, type PipelineState } from "./state";
 import { friendlyName } from "./cost-pricing";
 import { dim } from "./color";
+import {
+  buildFixedStepRows,
+  buildGoogleStepRows,
+  collectStepWarnings,
+  type FixedStepRow,
+  type GoogleStepRow,
+} from "./config-models-steps";
 
 /**
  * The two dim footer lines that explain the models table's `= session`
@@ -151,9 +158,11 @@ export function runConfigModelsCli(
 
   const modelRows = buildModelRows(read, state, options.env);
   const { rows, effort } = modelRows;
+  const steps = buildStepRows(read);
 
   if (json) {
-    console.log(JSON.stringify(rows));
+    console.log(JSON.stringify(jsonRows(rows, steps)));
+    for (const w of steps.warnings) console.error(`flow config models: ${w}`);
     return 0;
   }
 
@@ -161,7 +170,108 @@ export function runConfigModelsCli(
   console.log(`effort: ${effort.value} — ${effort.source}`);
   console.log("");
   printTable(rows, isSessionEffortKnown(modelRows));
+  printStepTables(steps);
   return 0;
+}
+
+export type StepRows = {
+  google: GoogleStepRow[];
+  fixed: FixedStepRow[];
+  warnings: string[];
+};
+
+/**
+ * The Google-plan and fixed-step rows plus every config warning, over the one
+ * shared cached read. Config-less (absent or malformed) degrades to defaults.
+ */
+export function buildStepRows(read: ReadConfigFile): StepRows {
+  const config = read();
+  return {
+    google: buildGoogleStepRows(read, config),
+    fixed: buildFixedStepRows(read),
+    warnings: collectStepWarnings(read, config),
+  };
+}
+
+/**
+ * One uniform `--json` row shape for every kind: `kind`, `phase`, `model`,
+ * `source`, `effort`, `limit`, `giveUp` always present (`"none"` where a step
+ * has no limit or give-up), so a `jq` filter written for the Claude rows works
+ * on every row. Kind-specific extras (`limitKey`, `modelSource`, `reason`, ...)
+ * ride along.
+ */
+export function jsonRows(rows: ResolvedRow[], steps: StepRows) {
+  return [
+    ...rows.map((r) => ({
+      kind: "claude" as const,
+      ...r,
+      limit: "none",
+      giveUp: "none",
+    })),
+    ...steps.google.map((r) => ({
+      ...r,
+      source: r.modelSource,
+      giveUp: r.giveUpSec === null ? "none" : fmtGiveUp(r.giveUpSec),
+    })),
+    ...steps.fixed.map((r) => ({
+      ...r,
+      source: r.modelSource,
+      giveUp: "none",
+    })),
+  ];
+}
+
+const fmtGiveUp = (s: number | null): string =>
+  s === null
+    ? ""
+    : s % 60 === 0
+      ? `${s / 60}m`
+      : `${Math.floor(s / 60)}m ${s % 60}s`;
+
+function printAligned(headers: string[], body: string[][]): void {
+  const widths = headers.map((h, i) =>
+    Math.max(h.length, ...body.map((r) => r[i].length)),
+  );
+  const line = (cells: string[]) =>
+    cells
+      .map((c, i) => c.padEnd(widths[i]))
+      .join("  ")
+      .trimEnd();
+  console.log(line(headers));
+  for (const r of body) console.log(line(r));
+}
+
+/** The Google-plan table, the fixed-steps table, and any config warnings below them. */
+export function printStepTables(steps: StepRows): void {
+  console.log("");
+  console.log("Google plan (agy) steps — model and time limit are config keys");
+  printAligned(
+    ["STEP", "MODEL", "MODEL SOURCE", "LIMIT", "LIMIT SOURCE", "GIVES UP AT"],
+    steps.google.map((r) => [
+      r.phase,
+      r.model,
+      r.modelSource,
+      r.limit,
+      r.limitSource,
+      fmtGiveUp(r.giveUpSec),
+    ]),
+  );
+  console.log("");
+  console.log("Fixed steps — not configurable per step");
+  printAligned(
+    ["STEP", "MODEL", "EFFORT", "LIMIT", "WHY FIXED"],
+    steps.fixed.map((r) => [
+      r.phase,
+      `${r.model} · ${r.modelSource}`,
+      `${r.effort} · ${r.effortSource}`,
+      `${r.limit} · ${r.limitSource}`,
+      r.reason,
+    ]),
+  );
+  if (steps.warnings.length > 0) {
+    console.log("");
+    for (const w of steps.warnings) console.log(dim(`warning: ${w}`));
+  }
 }
 
 export type ModelRows = {

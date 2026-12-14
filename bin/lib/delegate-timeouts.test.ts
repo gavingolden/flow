@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  clampDelegateTimeout,
+  collectDelegateTimeoutWarnings,
   DELEGATE_TIMEOUT_DEFAULTS,
   DELEGATE_TIMEOUT_CEILING,
+  DELEGATE_TIMEOUT_FLOOR,
+  describeDelegateTimeout,
   godurToSec,
   isGoDuration,
   resolveDelegateTimeout,
@@ -107,10 +111,20 @@ describe("resolveDelegateTimeout", () => {
     expect(stderrSpy).not.toHaveBeenCalled();
   });
 
-  it("defaults sit at the 10-minute floor, under the ceiling", () => {
+  it("resolves each of the eight surfaces to its per-step default", () => {
+    expect(DELEGATE_TIMEOUT_DEFAULTS).toEqual({
+      reviewLens: "20m",
+      intentGuess: "10m",
+      planReview: "15m",
+      planReviewSecond: "15m",
+      blindSurvey: "10m",
+      blindSurveySecond: "6m",
+      claudeLenses: "8m",
+      lensReroute: "20m",
+    });
     for (const surface of ALL_SURFACES) {
       const sec = godurToSec(DELEGATE_TIMEOUT_DEFAULTS[surface]);
-      expect(sec).toBeGreaterThanOrEqual(600);
+      expect(sec).toBeGreaterThanOrEqual(godurToSec(DELEGATE_TIMEOUT_FLOOR));
       expect(sec).toBeLessThanOrEqual(godurToSec(DELEGATE_TIMEOUT_CEILING));
     }
   });
@@ -161,20 +175,41 @@ describe("resolveDelegateTimeout", () => {
     expect(stderrSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("warns and clamps to the 20-minute bound when the override exceeds it", () => {
+  it("passes a 25m override unclamped", () => {
+    expect(
+      resolveDelegateTimeout(
+        "planReview",
+        reader({ delegate: { timeouts: { planReview: "25m" } } }),
+      ),
+    ).toBe("25m");
+    expect(stderrSpy.mock.calls[0]![0]).toContain("config override active");
+  });
+
+  it("warns and clamps to the 60-minute bound when the override exceeds it", () => {
     expect(
       resolveDelegateTimeout(
         "reviewLens",
-        reader({ delegate: { timeouts: { reviewLens: "30m" } } }),
+        reader({ delegate: { timeouts: { reviewLens: "90m" } } }),
       ),
     ).toBe(DELEGATE_TIMEOUT_CEILING);
-    expect(DELEGATE_TIMEOUT_CEILING).toBe("20m");
+    expect(DELEGATE_TIMEOUT_CEILING).toBe("60m");
     expect(stderrSpy).toHaveBeenCalledTimes(1);
     expect(stderrSpy.mock.calls[0]![0]).toContain("sanity bound");
   });
 
-  // The remaining specs need a fresh module instance per test: only two
-  // surfaces exist (reviewLens, intentGuess) and the warn-once sets are
+  it("warns and clamps to the 1-minute floor when the override is under it", () => {
+    expect(
+      resolveDelegateTimeout(
+        "blindSurvey",
+        reader({ delegate: { timeouts: { blindSurvey: "30s" } } }),
+      ),
+    ).toBe(DELEGATE_TIMEOUT_FLOOR);
+    expect(DELEGATE_TIMEOUT_FLOOR).toBe("1m");
+    expect(stderrSpy).toHaveBeenCalledTimes(1);
+    expect(stderrSpy.mock.calls[0]![0]).toContain("floor");
+  });
+
+  // The remaining specs need a fresh module instance per test: the warn-once sets are
   // module-scoped singletons, so re-using either surface's override/clamp
   // slot across tests above would silently record zero further calls — a
   // false pass, not a real assertion. vi.resetModules() + a fresh dynamic
@@ -211,12 +246,107 @@ describe("resolveDelegateTimeout", () => {
   it("the clamp notice fires once per surface per process, even across repeated calls", async () => {
     vi.resetModules();
     const fresh = await import("./delegate-timeouts");
-    const cfg = reader({ delegate: { timeouts: { intentGuess: "30m" } } });
+    const cfg = reader({ delegate: { timeouts: { intentGuess: "90m" } } });
     fresh.resolveDelegateTimeout("intentGuess", cfg);
     fresh.resolveDelegateTimeout("intentGuess", cfg);
     const clampCalls = stderrSpy.mock.calls.filter((c: unknown[]) =>
       String(c[0]).includes("sanity bound"),
     );
     expect(clampCalls.length).toBe(1);
+  });
+});
+
+describe("clampDelegateTimeout", () => {
+  it("applies the same floor and ceiling as the config path", async () => {
+    vi.resetModules();
+    const fresh = await import("./delegate-timeouts");
+    expect(fresh.clampDelegateTimeout("30s", "reviewLens")).toBe("1m");
+    expect(fresh.clampDelegateTimeout("90m", "planReview")).toBe("60m");
+    expect(fresh.clampDelegateTimeout("25m", "intentGuess")).toBe("25m");
+    expect(stderrSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to the default on a malformed flag value", () => {
+    expect(clampDelegateTimeout("soon", "lensReroute")).toBe(
+      DELEGATE_TIMEOUT_DEFAULTS.lensReroute,
+    );
+  });
+});
+
+describe("describeDelegateTimeout", () => {
+  it("reports the built-in default with no warning", () => {
+    expect(describeDelegateTimeout("planReview", reader({}))).toEqual({
+      value: "15m",
+      source: "built-in (15m)",
+    });
+  });
+
+  it("reports a configured value and its key", () => {
+    expect(
+      describeDelegateTimeout(
+        "planReview",
+        reader({ delegate: { timeouts: { planReview: "25m" } } }),
+      ),
+    ).toEqual({
+      value: "25m",
+      source: "config (delegate.timeouts.planReview)",
+    });
+  });
+
+  it("reports a clamped value, where it came from and a warning", () => {
+    const d = describeDelegateTimeout(
+      "lensReroute",
+      reader({ delegate: { timeouts: { lensReroute: "90m" } } }),
+    );
+    expect(d.value).toBe("60m");
+    expect(d.source).toBe(
+      "config (delegate.timeouts.lensReroute, clamped from 90m)",
+    );
+    expect(d.warning).toContain("90m");
+  });
+
+  it("falls back to the default with a warning on a non-duration", () => {
+    const d = describeDelegateTimeout(
+      "blindSurveySecond",
+      reader({ delegate: { timeouts: { blindSurveySecond: "soon" } } }),
+    );
+    expect(d.value).toBe("6m");
+    expect(d.source).toBe("built-in (6m)");
+    expect(d.warning).toContain("'soon'");
+  });
+
+  it("never writes stderr", () => {
+    describeDelegateTimeout(
+      "reviewLens",
+      reader({ delegate: { timeouts: { reviewLens: "soon" } } }),
+    );
+    describeDelegateTimeout(
+      "reviewLens",
+      reader({ delegate: { timeouts: { reviewLens: "90m" } } }),
+    );
+    expect(stderrSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("collectDelegateTimeoutWarnings", () => {
+  it("is empty for an absent or clean table", () => {
+    expect(collectDelegateTimeoutWarnings(reader(undefined))).toEqual([]);
+    expect(
+      collectDelegateTimeoutWarnings(
+        reader({ delegate: { timeouts: { planReview: "25m" } } }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("names an unknown key and an invalid value, without printing", () => {
+    const warnings = collectDelegateTimeoutWarnings(
+      reader({
+        delegate: { timeouts: { planReveiw: "25m", blindSurvey: "soon" } },
+      }),
+    );
+    expect(warnings).toHaveLength(2);
+    expect(warnings.join("\n")).toContain("delegate.timeouts.planReveiw");
+    expect(warnings.join("\n")).toContain("delegate.timeouts.blindSurvey");
+    expect(stderrSpy).not.toHaveBeenCalled();
   });
 });

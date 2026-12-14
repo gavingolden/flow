@@ -12,8 +12,6 @@ import {
   normalizeDecisionBody,
   parseArgs,
   readPriorHash,
-  REVIEWER_1_TIMEOUT,
-  REVIEWER_2_TIMEOUT,
   run,
   stripReviewFootprint,
   type DelegateEnvelope,
@@ -21,6 +19,7 @@ import {
   type FanoutAggregate,
 } from "./flow-plan-review";
 import { DELEGATE_MODEL_DEFAULTS } from "./lib/delegate-models";
+import { DELEGATE_TIMEOUT_DEFAULTS } from "./lib/delegate-timeouts";
 import {
   FALLBACK_PROMPT_DIRECTIVE,
   buildFallbackArgv,
@@ -481,7 +480,47 @@ describe("run — happy path", () => {
     expect(argv[argv.indexOf("--model") + 1]).toBe(MODEL_1);
     expect(argv[argv.indexOf("--add-dir") + 1]).toBe(WORKTREE);
     expect(argv[argv.indexOf("--task") + 1]).toBe("plan-review");
-    expect(argv[argv.indexOf("--timeout") + 1]).toBe(REVIEWER_1_TIMEOUT);
+    expect(argv[argv.indexOf("--timeout") + 1]).toBe(
+      DELEGATE_TIMEOUT_DEFAULTS.planReview,
+    );
+  });
+});
+
+describe("run — configured reviewer limits", () => {
+  const LIMITS = JSON.stringify({
+    review: { gemini: true, planReviewClaudeFallback: false },
+    delegate: { timeouts: { planReview: "25m", planReviewSecond: "12m" } },
+  });
+
+  it("passes delegate.timeouts.planReview to the standard-tier agy call", () => {
+    const deps = makeDeps({ readConfig: () => LIMITS });
+    run(BASE_ARGV, deps);
+    const argv = deps.calls.delegate[0]!;
+    expect(argv[argv.indexOf("--timeout") + 1]).toBe("25m");
+  });
+
+  it("passes both configured limits into the deep-tier manifest", () => {
+    const deps = makeDeps({ readConfig: () => LIMITS });
+    run([...BASE_ARGV, "--depth", "deep"], deps);
+    const manifest = JSON.parse(
+      deps.calls.writes.find((w) => w.path === `${OUT}.fanout-manifest.json`)!
+        .contents,
+    );
+    expect(manifest[0].timeout).toBe("25m");
+    expect(manifest[1].timeout).toBe("12m");
+  });
+
+  it("resolves the reviewer model from the same --config text", () => {
+    const deps = makeDeps({
+      readConfig: () =>
+        JSON.stringify({
+          review: { gemini: true },
+          delegate: { models: { planReview: "Gemini 4 Test (Low)" } },
+        }),
+    });
+    run(BASE_ARGV, deps);
+    const argv = deps.calls.delegate[0]!;
+    expect(argv[argv.indexOf("--model") + 1]).toBe("Gemini 4 Test (Low)");
   });
 });
 
@@ -1076,8 +1115,10 @@ describe("run — deep tier happy path", () => {
     // Asymmetric split: reviewer 1 (Gemini) and reviewer 2 (Opus) each get
     // their own exported limit — no sum constraint (the async spine detaches
     // the worker).
-    expect(manifest[0].timeout).toBe(REVIEWER_1_TIMEOUT);
-    expect(manifest[1].timeout).toBe(REVIEWER_2_TIMEOUT);
+    expect(manifest[0].timeout).toBe(DELEGATE_TIMEOUT_DEFAULTS.planReview);
+    expect(manifest[1].timeout).toBe(
+      DELEGATE_TIMEOUT_DEFAULTS.planReviewSecond,
+    );
     // addDirs = [parsed.worktree] on BOTH manifest entries — this is the
     // exact line this PR exists to fix (the reviewer must be granted repo
     // access, not left to review in a vacuum).
@@ -1348,7 +1389,7 @@ describe("run — deep tier reviewer engagement demotion", () => {
 });
 
 describe("run — deep tier near-cap demotion (durationMs fallback)", () => {
-  // Reviewer 2's configured cap is 900s (REVIEWER_2_TIMEOUT = "15m"). A
+  // Reviewer 2's configured cap is 900s (planReviewSecond default 15m). A
   // fanout entry whose pool-observed durationMs lands within
   // NEAR_CAP_SLACK_SEC (10s) of that cap must be treated as
   // reviewer-timeout even on a clean exit:0 non-engaging demotion — the
@@ -1732,27 +1773,29 @@ describe("godurToSec", () => {
   // single-owner move) whose grammar is wider than this module's old
   // m/s-only regex — "3h" now parses instead of throwing. Deliberate
   // widening, not a behaviour change for the m/s inputs this module's own
-  // call sites (REVIEWER_1_TIMEOUT/REVIEWER_2_TIMEOUT) feed it.
+  // call sites (the planReview / planReviewSecond limits) feed it.
   it("parses hour units now that godurToSec is the wider-grammar lib owner", () => {
     expect(godurToSec("3h")).toBe(10800);
   });
 });
 
 describe("maxElapsedSec", () => {
-  it("keeps reviewer #1 at or above the 10-minute floor", () => {
-    expect(godurToSec(REVIEWER_1_TIMEOUT)).toBeGreaterThanOrEqual(600);
+  const limits = { r1: 900, r2: 900 };
+
+  it("keeps the default reviewer #1 limit at or above the 10-minute floor", () => {
+    expect(
+      godurToSec(DELEGATE_TIMEOUT_DEFAULTS.planReview),
+    ).toBeGreaterThanOrEqual(600);
   });
 
-  it("derives the deep-tier cap from REVIEWER_1_TIMEOUT + REVIEWER_2_TIMEOUT + slack", () => {
-    expect(maxElapsedSec("deep")).toBe(
-      godurToSec(REVIEWER_1_TIMEOUT) + godurToSec(REVIEWER_2_TIMEOUT) + 300,
-    );
+  it("derives the deep-tier cap from both reviewer limits + slack", () => {
+    expect(maxElapsedSec("deep", limits)).toBe(900 + 900 + 300);
+    expect(maxElapsedSec("deep", { r1: 1500, r2: 600 })).toBe(1500 + 600 + 300);
   });
 
-  it("derives the standard-tier cap from REVIEWER_1_TIMEOUT + slack only", () => {
-    expect(maxElapsedSec("standard")).toBe(
-      godurToSec(REVIEWER_1_TIMEOUT) + 300,
-    );
+  it("derives the standard-tier cap from reviewer 1's limit + slack only", () => {
+    expect(maxElapsedSec("standard", limits)).toBe(900 + 300);
+    expect(maxElapsedSec("standard", { r1: 1500, r2: 600 })).toBe(1500 + 300);
   });
 });
 
@@ -1760,8 +1803,12 @@ describe("maxElapsedSec — the minutes written in the docs", () => {
   // The source comment, the PR description and the docs state "20 minutes
   // standard, 35 deep"; re-sizing a reviewer limit must update them together.
   it("is 20 minutes on the standard tier and 35 on the deep tier", () => {
-    expect(maxElapsedSec("standard")).toBe(20 * 60);
-    expect(maxElapsedSec("deep")).toBe(35 * 60);
+    const defaults = {
+      r1: godurToSec(DELEGATE_TIMEOUT_DEFAULTS.planReview),
+      r2: godurToSec(DELEGATE_TIMEOUT_DEFAULTS.planReviewSecond),
+    };
+    expect(maxElapsedSec("standard", defaults)).toBe(20 * 60);
+    expect(maxElapsedSec("deep", defaults)).toBe(35 * 60);
   });
 });
 
@@ -1883,6 +1930,21 @@ describe("run --start", () => {
       planFile: PLAN_FILE,
       pid: 4242,
       resultPath: `${OUT}.run.json`,
+    });
+  });
+
+  it("records the reviewer limits it resolved so --check's give-up cannot drift", () => {
+    const deps = makeDeps({
+      readConfig: () =>
+        JSON.stringify({
+          review: { gemini: true },
+          delegate: { timeouts: { planReview: "25m" } },
+        }),
+    });
+    expect(run(START_ARGV, deps)).toBe(0);
+    expect(deps.stateRecords.get("test-slug")?.limitsSec).toEqual({
+      r1: 1500,
+      r2: 900,
     });
   });
 
@@ -2069,6 +2131,31 @@ describe("run --check", () => {
       skipReason: "review-timed-out",
     });
     expect(deps.calls.killed).toEqual([4242]);
+  });
+
+  it("uses the limits recorded at --start, not the config as it is now", () => {
+    // Elapsed 1400s: past the default standard cap (900 + 300 = 1200 s) but
+    // inside the recorded one (1500 + 300 = 1800 s).
+    const deps = makeDeps({
+      isAlive: () => true,
+      now: () => new Date("2026-08-26T23:23:20.000Z"),
+    });
+    seedRecord(deps, { depth: "standard", limitsSec: { r1: 1500, r2: 900 } });
+    expect(run(CHECK_ARGV, deps)).toBe(0);
+    expect(envelope(deps).status).toBe("waiting");
+  });
+
+  it("resolves the limits from config when an older record carries none", () => {
+    const deps = makeDeps({
+      isAlive: () => true,
+      now: () => new Date("2026-08-26T23:23:20.000Z"),
+    });
+    seedRecord(deps, { depth: "standard" });
+    expect(run(CHECK_ARGV, deps)).toBe(0);
+    expect(envelope(deps)).toMatchObject({
+      status: "decided",
+      skipReason: "review-timed-out",
+    });
   });
 
   it("keeps reporting waiting for a LIVE worker still inside the derived cap", () => {

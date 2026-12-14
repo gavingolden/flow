@@ -87,6 +87,15 @@ describe("flow-spawn-effort", () => {
     }
   });
 
+  it("reads efforts.productCritic for the product critic and follows the session otherwise", () => {
+    expect(runWith(["product-critic"]).out).toEqual([]);
+    expect(
+      runWith(["product-critic"], {
+        config: { efforts: { productCritic: "low" } },
+      }).out,
+    ).toEqual(["low"]);
+  });
+
   it("config wins over the built-in, including nested lens values", () => {
     const config = {
       efforts: {

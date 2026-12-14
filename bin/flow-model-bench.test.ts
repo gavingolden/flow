@@ -21,8 +21,6 @@ import {
 } from "./lib/model-bench-manifest";
 import type { EntryResult, FanoutResult } from "./flow-delegate-fanout";
 import { BLIND_FRAMING } from "./lib/blind-survey-prompt";
-import { JUDGE_A_TIMEOUT } from "./flow-blind-survey";
-import { REVIEWER_1_TIMEOUT } from "./flow-plan-review";
 import {
   buildManifest as buildGatherManifest,
   DEFAULT_TIMEOUT as RESEARCH_TIMEOUT,
@@ -1552,11 +1550,11 @@ describe("committed fixtures — production limit and prompt drift", () => {
     ["c2-planted-defects", DELEGATED_SCOUT_TIMEOUT],
     ["c2b-real-defect", DELEGATED_SCOUT_TIMEOUT],
     ["c4-intent-json", DELEGATE_TIMEOUT_DEFAULTS.intentGuess],
-    ["c6-plan-review", REVIEWER_1_TIMEOUT],
+    ["c6-plan-review", DELEGATE_TIMEOUT_DEFAULTS.planReview],
     ["c7-review-lens", DELEGATE_TIMEOUT_DEFAULTS.reviewLens],
     ["c8-research-refute", RESEARCH_TIMEOUT],
     ["c11-research-gather", RESEARCH_TIMEOUT],
-    ["c12-blind-survey", JUDGE_A_TIMEOUT],
+    ["c12-blind-survey", DELEGATE_TIMEOUT_DEFAULTS.blindSurvey],
   ])("%s carries its step's production limit", (id, limit) => {
     expect(caseOf(id).productionTimeout).toBe(limit);
   });

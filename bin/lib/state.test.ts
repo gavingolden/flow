@@ -1198,6 +1198,64 @@ describe("state", () => {
     expect(readState("plan-review-malformed", dir)).toBeNull();
   });
 
+  it("readState round-trips a planReview record carrying limitsSec", () => {
+    const withLimits: PipelineState = {
+      slug: "plan-review-limits",
+      phase: "plan-review-pending",
+      repo: "/tmp/repo",
+      updatedAt: "2026-05-17T00:00:00Z",
+      planReview: {
+        planFile: ".flow-tmp/plan.md",
+        decisionHash: "abc123",
+        depth: "deep",
+        startedAt: "2026-05-17T00:00:00Z",
+        pid: 4242,
+        startEpoch: 1000,
+        resultPath: ".flow-tmp/plan-review.md.run.json",
+        stderrPath: ".flow-tmp/plan-review.md.worker-stderr.log",
+        lastObservedAt: null,
+        checks: 0,
+        limitsSec: { r1: 1500, r2: 900 },
+      },
+    };
+    writeState(withLimits, dir);
+    expect(readState("plan-review-limits", dir)).toEqual(withLimits);
+  });
+
+  it.each([
+    ["a string", "soon"],
+    ["a missing r2", { r1: 900 }],
+    ["a non-numeric r1", { r1: "900", r2: 900 }],
+  ])(
+    "readState returns null when planReview.limitsSec is %s",
+    (_name, limitsSec) => {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "plan-review-bad-limits.json"),
+        JSON.stringify({
+          slug: "plan-review-bad-limits",
+          phase: "plan-review-pending",
+          repo: "/tmp/repo",
+          updatedAt: "2026-05-17T00:00:00Z",
+          planReview: {
+            planFile: ".flow-tmp/plan.md",
+            decisionHash: "abc123",
+            depth: "standard",
+            startedAt: "2026-05-17T00:00:00Z",
+            pid: 4242,
+            startEpoch: null,
+            resultPath: ".flow-tmp/plan-review.md.run.json",
+            stderrPath: ".flow-tmp/plan-review.md.worker-stderr.log",
+            lastObservedAt: null,
+            checks: 0,
+            limitsSec,
+          },
+        }),
+      );
+      expect(readState("plan-review-bad-limits", dir)).toBeNull();
+    },
+  );
+
   it("readState round-trips a valid untracked list through writeState", () => {
     const withUntracked: PipelineState = {
       slug: "with-untracked",

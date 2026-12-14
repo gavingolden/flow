@@ -18,7 +18,7 @@
  * spine that file carries: the caller launches it detached
  * (`flow-spawn --detach`) and waits on its stdout envelope (see
  * `skills/pipeline/flow-pipeline/references/blind-survey.md`), so the call is
- * bounded by its own limits (JUDGE_A_TIMEOUT/JUDGE_B_TIMEOUT below), one shot.
+ * bounded by its own limits (delegate.timeouts.blindSurvey/blindSurveySecond), one shot.
  *
  * Skip vocabulary: `brief-unreadable` / `description-unreadable` (the two
  * input files), `brief-not-blind` (the blindness guard fired — no fanout
@@ -43,6 +43,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
@@ -52,24 +53,30 @@ import {
   DELEGATE_MODEL_DEFAULTS,
   resolveDelegateModel,
 } from "./lib/delegate-models";
+import { judgeGiveUpSec, resolveJudgeLimits } from "./lib/delegate-step-limits";
+import { godurToSec } from "./lib/delegate-timeouts";
+import {
+  defaultReadConfigFile,
+  type ReadConfigFile,
+} from "./lib/models-config";
+import { writeRunLimits } from "./lib/run-limits";
+
+export { judgeGiveUpSec, resolveJudgeLimits };
 
 // Both judges read the repository (their sole `--add-dir`), so each call is
 // an AGENTIC run, not a single completion — bounded explicitly rather than
 // relying on flow-delegate's own default. The caller detaches this helper, so
-// the caps are not bounded above by any Bash-tool ceiling; they are bounded
+// the limits are not bounded above by any Bash-tool ceiling; they are bounded
 // only below, by what an agentic repo-reading answer needs.
 //
-// JUDGE_A_TIMEOUT is `10m`, the floor of the Argon latency sizing rule
-// (docs/eval/argon-latency-probe/README.md): the 3-minute limit it replaces
-// cut an Argon 4 High judge that returned nothing. JUDGE_B_TIMEOUT stays `6m`:
-// `flow-plan-review`'s own deep-tier second (Opus) reviewer measured 4m30-4m50
-// engaged with repo reads on a full PRD — a heavier prompt than this survey's
-// goal-only brief, but the same "reads the repo" shape, so 6m keeps margin over
-// that measured ceiling. The judges run SERIALLY, so the survey's worst case is
-// judge A's limit + judge B's limit (16m at the floor).
-export const JUDGE_A_TIMEOUT = "10m";
-export const JUDGE_B_TIMEOUT = "6m";
-
+// The limits are `delegate.timeouts.blindSurvey` (judge A) and
+// `blindSurveySecond` (judge B). The per-step rule (docs/eval/
+// carbon-4-smoke-2026-11.md, 2026-12-06 addendum) keeps today's 10m / 6m: the
+// slowest recorded judges took 483 s and 73 s, and the 3-minute limit they
+// replaced cut an Argon judge that returned nothing. The judges run SERIALLY,
+// so the survey's worst case is judge A's limit + judge B's limit; the
+// helper writes that give-up (plus slack) to `<out>.limits.json` before the
+// judges start, and the supervisor's waiter reads it from there.
 export const SKIP_REASONS = [
   "brief-unreadable",
   "description-unreadable",
@@ -267,8 +274,10 @@ export type Deps = {
     outPath: string;
     concurrency: number;
   }) => FanoutAggregate;
+  readConfig: ReadConfigFile;
   readFile: (path: string) => string;
   writeFile: (path: string, contents: string) => void;
+  rename: (from: string, to: string) => void;
   removeFile: (path: string) => void;
   mkdirp: (dir: string) => void;
   writeOut: (line: string) => void;
@@ -362,8 +371,12 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
   // never at module load: a module-load read hits the real
   // ~/.flow/config.json before any test can inject an override, defeating
   // the injectable-config-reader seam.
-  const first = resolveDelegateModel("blindSurvey") as string;
-  let second = resolveDelegateModel("blindSurveySecond") as string;
+  const first = resolveDelegateModel("blindSurvey", deps.readConfig) as string;
+  let second = resolveDelegateModel(
+    "blindSurveySecond",
+    deps.readConfig,
+  ) as string;
+  const limits = resolveJudgeLimits(deps.readConfig);
 
   // Cross-model diversity guard, mirroring flow-research-run.ts's
   // resolveModels: a config override that collapses judge B onto judge A's
@@ -392,7 +405,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
       task: "blind-survey-judge-a",
       model: first,
       promptFile: promptA,
-      timeout: JUDGE_A_TIMEOUT,
+      timeout: limits.judgeA,
       addDirs: [parsed.worktree],
       out: judgeAOut,
     },
@@ -400,7 +413,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
       task: "blind-survey-judge-b",
       model: second,
       promptFile: promptB,
-      timeout: JUDGE_B_TIMEOUT,
+      timeout: limits.judgeB,
       addDirs: [parsed.worktree],
       out: judgeBOut,
     },
@@ -410,6 +423,24 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
     deps.writeFile(manifestPath, JSON.stringify(manifest));
   } catch {
     return skip("survey-prep-failed");
+  }
+
+  // The give-up the supervisor's waiter follows. Best-effort: a missing file
+  // makes the waiter fall back to its own default, never fail the survey.
+  try {
+    writeRunLimits(
+      `${parsed.out}.limits.json`,
+      {
+        limitsSec: {
+          judgeA: godurToSec(limits.judgeA),
+          judgeB: godurToSec(limits.judgeB),
+        },
+        giveUpSec: limits.giveUpSec,
+      },
+      deps,
+    );
+  } catch {
+    // see above
   }
 
   // concurrency 1 — SERIAL, and load-bearing: flow-plan-review.ts measured
@@ -567,8 +598,10 @@ function resolveDeps(o?: Partial<Deps>): Deps {
           return { allSkipped: true, entries: [] };
         }
       }),
+    readConfig: o?.readConfig ?? defaultReadConfigFile,
     readFile: o?.readFile ?? ((p) => readFileSync(p, "utf8")),
     writeFile: o?.writeFile ?? ((p, c) => writeFileSync(p, c)),
+    rename: o?.rename ?? ((from, to) => renameSync(from, to)),
     removeFile: o?.removeFile ?? ((p) => void rmSync(p, { force: true })),
     mkdirp: o?.mkdirp ?? ((d) => void mkdirSync(d, { recursive: true })),
     writeOut: o?.writeOut ?? ((line) => console.log(line)),

@@ -38,6 +38,7 @@ export const EFFORT_CONFIG_KEYS: readonly string[] = [
   "fixApplier",
   "uiDriver",
   "consolidator",
+  "productCritic",
   "mergeResolver",
   "manager",
 ];

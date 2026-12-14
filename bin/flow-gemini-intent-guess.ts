@@ -19,8 +19,8 @@
  *     blindness contract) and delegate ONE bounded agy call via
  *     `flow-delegate` (model `delegate.models.intentGuess`, `--timeout` from
  *     `resolveDelegateTimeout("intentGuess", configReader)` —
- *     `delegate.timeouts.intentGuess` from that same `--config`, default 10m,
- *     20m sanity bound).
+ *     `delegate.timeouts.intentGuess` from that same `--config`; the default and
+ *     the 1m-60m bounds are in `flow config models`).
  *  3. Branch on the flow-delegate envelope's `ran` field (NEVER the exit
  *     code): `ran:false` → propagate the skipReason, finalize nothing.
  *  4. `ran:true` → read the raw agy artifact and decode it through the

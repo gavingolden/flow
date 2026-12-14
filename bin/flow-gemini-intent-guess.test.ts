@@ -571,9 +571,9 @@ describe("run — conformant output", () => {
     expect(argv[argv.indexOf("--timeout") + 1]).toBe("3m");
   });
 
-  it("clamps an explicit --timeout flag above the 20m sanity bound", () => {
+  it("clamps an explicit --timeout flag above the 60m sanity bound", () => {
     const deps = makeDeps();
-    run([...BASE_ARGV, "--timeout", "30m"], deps);
+    run([...BASE_ARGV, "--timeout", "90m"], deps);
     const argv = deps.calls.delegate[0]!;
     expect(argv[argv.indexOf("--timeout") + 1]).toBe(DELEGATE_TIMEOUT_CEILING);
   });

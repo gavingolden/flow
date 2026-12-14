@@ -62,18 +62,22 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 import { homedir } from "node:os";
-import {
-  DELEGATE_MODEL_DEFAULTS,
-  extractDelegateModelsKey,
-} from "./lib/delegate-models";
 import { redactSecrets } from "./lib/redact-secrets";
-import { DEFAULT_TIMEOUT } from "./lib/research-defaults";
+import {
+  DEFAULT_TIMEOUT,
+  readResearchObject,
+  researchGiveUpSec,
+  resolveModels,
+  resolveTimeout,
+} from "./lib/research-defaults";
+import { godurToSec } from "./lib/delegate-timeouts";
+import { writeRunLimits } from "./lib/run-limits";
 
 // Frozen to match discovery Step 1.5's budget defaults
 // (skills/pipeline/flow-product-planning/references/discovery-research.md, the
 // `read_budget` block). Keep these byte-identical to that source of truth.
 const DEFAULT_MAX_CALLS = 12;
-export { DEFAULT_TIMEOUT };
+export { DEFAULT_TIMEOUT, resolveModels, resolveTimeout };
 
 const GATHER_TASK = "research-gather";
 const REFUTE_TASK = "research-refute";
@@ -88,15 +92,21 @@ export type Args = {
   statusFile: string;
   config: string;
   printModels: boolean;
+  printTimeout: boolean;
 };
 
 export function parseArgs(argv: string[]): Args | { error: string } {
   const out: Partial<Args> = {};
   let printModels = false;
+  let printTimeout = false;
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     if (flag === "--print-models") {
       printModels = true;
+      continue;
+    }
+    if (flag === "--print-timeout") {
+      printTimeout = true;
       continue;
     }
     const value = argv[i + 1];
@@ -127,7 +137,7 @@ export function parseArgs(argv: string[]): Args | { error: string } {
     statusFile: "--status-file",
   } as const;
   for (const k of ["task", "out", "statusFile"] as const) {
-    if (!printModels && out[k] === undefined)
+    if (!printModels && !printTimeout && out[k] === undefined)
       return { error: `${REQUIRED_FLAG[k]} is required` };
   }
   return {
@@ -136,6 +146,7 @@ export function parseArgs(argv: string[]): Args | { error: string } {
     statusFile: out.statusFile ?? "",
     config: out.config ?? `${homedir()}/.flow/config.json`,
     printModels,
+    printTimeout,
   };
 }
 
@@ -150,90 +161,12 @@ export type ResearchManifestEntry = {
   outputFormat?: "text" | "json";
 };
 
-// Tolerant read of `.research` from a parsed config; any non-object yields {}.
-function readResearchObject(config: unknown): Record<string, unknown> {
-  if (typeof config !== "object" || config === null) return {};
-  const research = (config as Record<string, unknown>).research;
-  if (typeof research !== "object" || research === null) return {};
-  return research as Record<string, unknown>;
-}
-
-const nonEmpty = (v: unknown): v is string =>
-  typeof v === "string" && v.trim() !== "";
-
-// Resolve the gather/refute/refute-fallback models from ONE injected config.
-// Precedence per model: legacy `research.model` / `research.refuteModel`, then
-// `delegate.models.<surface>`, then the DELEGATE_MODEL_DEFAULTS table. Reads
-// the config through extractDelegateModelsKey, never resolveDelegateModel,
-// whose override notice would pollute stderr and which reads the global file
-// instead of the injected config.
-//
-// Diversity guard: a refute equal to gather takes the fallback; when the
-// fallback also equals gather, the refute default is used, so the refute
-// pass never runs on the same model as gather.
-export function resolveModels(
-  config: unknown,
-  warn: (line: string) => void = console.error,
-): {
-  gatherModel: string;
-  refuteModel: string;
-  refuteFallbackModel: string;
-} {
-  const research = readResearchObject(config);
-  const pick = (
-    legacyKey: "model" | "refuteModel" | null,
-    surface: "researchGather" | "researchRefute" | "researchRefuteFallback",
-  ): string => {
-    const legacy = legacyKey === null ? undefined : research[legacyKey];
-    const twin = extractDelegateModelsKey(config, surface);
-    const present = (v: unknown) => v !== undefined && v !== null;
-    if (legacyKey !== null && present(legacy) && !nonEmpty(legacy)) {
-      warn(
-        `flow-research-run: research.${legacyKey} is present but not a string; ignoring it`,
-      );
-    }
-    if (present(twin) && !nonEmpty(twin)) {
-      warn(
-        `flow-research-run: delegate.models.${surface} is present but not a string; ignoring it`,
-      );
-    }
-    if (nonEmpty(legacy)) {
-      if (nonEmpty(twin)) {
-        warn(
-          `flow-research-run: research.${legacyKey} and delegate.models.${surface} are both set; research.${legacyKey} wins.`,
-        );
-      }
-      return legacy;
-    }
-    return nonEmpty(twin) ? twin : (DELEGATE_MODEL_DEFAULTS[surface] as string);
-  };
-  const gatherModel = pick("model", "researchGather");
-  let refuteModel = pick("refuteModel", "researchRefute");
-  const refuteFallbackModel = pick(null, "researchRefuteFallback");
-  if (refuteModel === gatherModel) {
-    refuteModel =
-      refuteFallbackModel !== gatherModel
-        ? refuteFallbackModel
-        : (DELEGATE_MODEL_DEFAULTS.researchRefute as string);
-    warn(
-      `flow-research-run: the refute model matched the gather model; using ${refuteModel} for the refute pass.`,
-    );
-  }
-  return { gatherModel, refuteModel, refuteFallbackModel };
-}
-
 export function resolveMaxCalls(config: unknown): number {
   const research = readResearchObject(config);
   const v = research.maxCalls;
   return typeof v === "number" && Number.isInteger(v) && v > 0
     ? v
     : DEFAULT_MAX_CALLS;
-}
-
-export function resolveTimeout(config: unknown): string {
-  const research = readResearchObject(config);
-  const v = research.timeout;
-  return typeof v === "string" && v.trim() ? v : DEFAULT_TIMEOUT;
 }
 
 // The deterministic 2-entry manifest: a GATHER entry that frames the task as a
@@ -576,11 +509,18 @@ function printModels(parsed: Args, deps: Deps): number {
   return 0;
 }
 
+function printTimeout(parsed: Args, deps: Deps): number {
+  deps.writeOut(
+    resolveTimeout(readConfigTolerant(parsed, deps, true), deps.writeErr),
+  );
+  return 0;
+}
+
 function execute(parsed: Args, deps: Deps): number {
   const config = readConfigTolerant(parsed, deps, false);
 
   const { gatherModel, refuteModel } = resolveModels(config, deps.writeErr);
-  const timeout = resolveTimeout(config);
+  const timeout = resolveTimeout(config, deps.writeErr);
   const maxCalls = resolveMaxCalls(config);
 
   const manifest = buildManifest(parsed.task, {
@@ -610,6 +550,19 @@ function execute(parsed: Args, deps: Deps): number {
 
   try {
     deps.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+    const limitSec = godurToSec(timeout);
+    try {
+      writeRunLimits(
+        `${parsed.statusFile}.limits.json`,
+        {
+          limitsSec: { research: limitSec },
+          giveUpSec: researchGiveUpSec(limitSec),
+        },
+        deps,
+      );
+    } catch {
+      // the supervisor's waiter falls back to its default give-up
+    }
 
     const aggregate = deps.runFanout({
       manifestPath,
@@ -666,12 +619,13 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
   if ("error" in parsed) {
     deps.writeErr(`flow-research-run: ${parsed.error}`);
     deps.writeErr(
-      "usage: flow-research-run --task <description> --out <findings-md-path> --status-file <status-json-path> [--config <path>] | flow-research-run --print-models [--config <path>]",
+      "usage: flow-research-run --task <description> --out <findings-md-path> --status-file <status-json-path> [--config <path>] | flow-research-run --print-models [--config <path>] | flow-research-run --print-timeout [--config <path>]",
     );
     return 2;
   }
 
   if (parsed.printModels) return printModels(parsed, deps);
+  if (parsed.printTimeout) return printTimeout(parsed, deps);
 
   // Defensive outer catch: any unexpected error past arg-parse degrades to a
   // graceful agy-unavailable skip with exit 0. Research must NEVER block planning.

@@ -39,15 +39,22 @@ import {
   type Confidence,
 } from "./lib/deliberate-prompt";
 import { briefLeaksCorpus as briefLeaksCorpusImpl } from "./lib/blind-survey-prompt";
+import {
+  DEFAULT_EFFORT,
+  DEFAULT_MODEL,
+  DEFAULT_TIMEOUT_SEC,
+} from "./lib/deliberate-defaults";
 import { readDefaultModel } from "./lib/models-config";
 import { recordEvent } from "./lib/telemetry";
 import { resolveProductBrief } from "./flow-product-brief";
 
-export const DEFAULT_MODEL = "opus";
-export const DEFAULT_EFFORT = "high";
+export {
+  DEFAULT_MODEL,
+  DEFAULT_EFFORT,
+  DEFAULT_TIMEOUT_SEC,
+} from "./lib/deliberate-defaults";
 export const DEFAULT_MAX_BUDGET_USD = 2;
 export const DEFAULT_MAX_TURNS = 15;
-export const DEFAULT_TIMEOUT_SEC = 300;
 export const DEFAULT_TASK = "deliberate";
 
 /**

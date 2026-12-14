@@ -9,12 +9,7 @@
  */
 
 import { DEADLINE_GRACE_MS, KILL_GRACE_MS } from "./agy-guard";
-import {
-  DELEGATED_LENS_TIMEOUT,
-  isClaudeModel,
-  type DelegatableLens,
-} from "./delegate-models";
-import { godurToSec } from "./delegate-timeouts";
+import { isClaudeModel, type DelegatableLens } from "./delegate-models";
 
 export type LensRoute =
   | { lens: DelegatableLens; route: "agy" }
@@ -58,21 +53,52 @@ export function planLensRoutes(o: {
   });
 }
 
-// The helper's whole-run ceiling (9.5 min) and the least time worth spending
-// on a Gemini re-run.
-export const HELPER_BUDGET_MS = 570_000;
+// The least time worth spending on a Gemini re-run.
 export const MIN_REROUTE_MS = 180_000;
 const BACKSTOP_MARGIN_MS = 5_000;
 const SAFETY_MARGIN_MS = 10_000;
 export const REROUTE_SLACK_MS =
   DEADLINE_GRACE_MS + KILL_GRACE_MS + BACKSTOP_MARGIN_MS + SAFETY_MARGIN_MS;
-const REROUTE_CAP_MS = godurToSec(DELEGATED_LENS_TIMEOUT) * 1000;
+
+// The helper runs inside one 60-minute background Bash call; ending 2 minutes
+// early keeps it from ever being killed mid-envelope.
+export const HELPER_BUDGET_CAP_MS = 3_480_000;
+
+export type LensWaveBudget = {
+  primaryMs: number;
+  rerouteCapMs: number;
+  budgetMs: number;
+};
+
+/**
+ * The wave's time plan from the two configured limits: the budget is both
+ * limits plus one slack each (a hung lens, then a re-run), capped so the
+ * helper always ends inside its background call. When the cap bites, the
+ * primary limit is cut so the re-run keeps room.
+ */
+export function lensWaveBudget(v: {
+  lensSec: number;
+  rerouteSec: number;
+}): LensWaveBudget {
+  const budgetMs = Math.min(
+    v.lensSec * 1000 + v.rerouteSec * 1000 + 2 * REROUTE_SLACK_MS,
+    HELPER_BUDGET_CAP_MS,
+  );
+  return {
+    primaryMs: Math.min(v.lensSec * 1000, budgetMs - REROUTE_SLACK_MS),
+    rerouteCapMs: v.rerouteSec * 1000,
+    budgetMs,
+  };
+}
 
 /** `--timeout` for the re-run, or null when too little of the budget is left. */
-export function rerouteTimeout(elapsedMs: number): string | null {
-  const remaining = HELPER_BUDGET_MS - elapsedMs - REROUTE_SLACK_MS;
+export function rerouteTimeout(
+  elapsedMs: number,
+  b: LensWaveBudget,
+): string | null {
+  const remaining = b.budgetMs - elapsedMs - REROUTE_SLACK_MS;
   if (remaining < MIN_REROUTE_MS) return null;
-  return `${Math.floor(Math.min(remaining, REROUTE_CAP_MS) / 1000)}s`;
+  return `${Math.floor(Math.min(remaining, b.rerouteCapMs) / 1000)}s`;
 }
 
 // Only a Claude primary re-runs: a Gemini content-filter refusal on a Gemini
