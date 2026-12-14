@@ -45,7 +45,8 @@ const byAge = (a: StandingRecord, b: StandingRecord) =>
 /**
  * Every active escalation with a slug, judged open only at its own pause
  * instance. Records of one pipeline at one pause stamp collapse to the newest,
- * which carries the earliest shown mark; nothing is written.
+ * which carries the earliest shown mark; a copy no newer than an already
+ * closed record at that stamp belongs to an answered pause. Nothing is written.
  */
 export function classifyEscalations(
   home: string,
@@ -53,7 +54,18 @@ export function classifyEscalations(
 ): ClassifiedEscalation[] {
   const out: ClassifiedEscalation[] = [];
   const groups = new Map<string, StandingRecord[]>();
-  for (const r of activeRecords(readStandingRecords(home))) {
+  const all = readStandingRecords(home);
+  const answered = new Map<string, StandingRecord>();
+  for (const c of all) {
+    if (c.kind !== "escalation" || c.closedAt === undefined) continue;
+    if (c.slug === undefined || !c.decisionId) continue;
+    const stamp = readDecisionMeta(home, c.decisionId)?.stamp;
+    if (stamp === undefined) continue;
+    const key = `${c.slug}\u0000${stamp}`;
+    const prior = answered.get(key);
+    if (prior === undefined || byAge(prior, c) < 0) answered.set(key, c);
+  }
+  for (const r of activeRecords(all)) {
     if (r.kind !== "escalation" || r.slug === undefined) continue;
     const stateFound = fs.existsSync(statePath(r.slug, stateDir));
     const state = readState(r.slug, stateDir);
@@ -63,6 +75,16 @@ export function classifyEscalations(
       continue;
     }
     const key = `${r.slug}\u0000${meta.stamp}`;
+    const done = answered.get(key);
+    if (done !== undefined && done.ts >= r.ts) {
+      out.push({
+        record: r,
+        live: false,
+        stateFound: true,
+        supersededBy: done.id,
+      });
+      continue;
+    }
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   for (const group of groups.values()) {

@@ -83,13 +83,26 @@ export function openEscalation(
     if (existing !== undefined) return existing;
     const stamp = readDecisionMeta(home, a.decisionId)?.stamp;
     if (typeof stamp === "string" && stamp !== "none") {
-      const samePause = activeRecords(records).find(
-        (r) =>
-          r.kind === "escalation" &&
-          r.slug === a.slug &&
-          r.decisionId !== undefined &&
-          readDecisionMeta(home, r.decisionId)?.stamp === stamp,
-      );
+      const samePause = activeRecords(records)
+        .filter(
+          (r) =>
+            r.kind === "escalation" &&
+            r.slug === a.slug &&
+            r.decisionId !== undefined &&
+            readDecisionMeta(home, r.decisionId)?.stamp === stamp,
+        )
+        .sort((x, y) =>
+          x.ts < y.ts
+            ? -1
+            : x.ts > y.ts
+              ? 1
+              : x.id < y.id
+                ? -1
+                : x.id > y.id
+                  ? 1
+                  : 0,
+        )
+        .at(-1);
       if (samePause !== undefined) {
         const refreshed: StandingRecord = {
           ...samePause,

@@ -168,6 +168,23 @@ describe("escalations at one pause", () => {
     });
   });
 
+  it("should refresh the newest of several same-stamp records", () => {
+    decide("d-1", "plan-pending-review@T1");
+    decide("d-2", "plan-pending-review@T1");
+    decide("d-3", "plan-pending-review@T1");
+    const old = openEscalation(home, at("d-1"), NOW);
+    fs.appendFileSync(
+      path.join(home, "standing.jsonl"),
+      `${JSON.stringify({ ...old, id: "e-newer", decisionId: "d-2", ts: LATER.toISOString() })}\n`,
+    );
+    const r = openEscalation(home, at("d-3", "latest"), LATER);
+    expect(r).toMatchObject({
+      id: "e-newer",
+      text: "latest",
+      decisionId: "d-3",
+    });
+  });
+
   it("should open a new record at a different stamp", () => {
     decide("d-1", "plan-pending-review@T1");
     decide("d-2", "plan-pending-review@T2");

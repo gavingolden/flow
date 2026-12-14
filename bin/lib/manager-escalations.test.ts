@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDecision } from "./decision-store";
+import { closeRecord } from "./manager-standing-write";
 import { classifyEscalations, splitEscalations } from "./manager-escalations";
 import { statePath, writeState, type PipelineState } from "./state";
 
@@ -93,6 +94,30 @@ describe("classifyEscalations", () => {
     expect(
       fs.readFileSync(path.join(home, "standing.jsonl"), "utf8").split("\n"),
     ).toHaveLength(3);
+  });
+
+  it("should keep the older copy superseded once the survivor is answered", () => {
+    put("alpha", "plan-pending-review", [["plan-pending-review", T1]]);
+    decide("d1", "alpha", `plan-pending-review@${T1}`);
+    decide("d2", "alpha", `plan-pending-review@${T1}`);
+    record("e-old", "alpha", "d1", "2026-12-01T11:10:00.000Z");
+    record("e-new", "alpha", "d2", "2026-12-01T11:20:00.000Z");
+    closeRecord(home, "e-new", new Date(T2));
+    expect(find("e-old")).toMatchObject({
+      live: false,
+      supersededBy: "e-new",
+    });
+    expect(splitEscalations(home, stateDir).live).toEqual([]);
+  });
+
+  it("should keep a record created after the answer live at the same stamp", () => {
+    put("alpha", "plan-pending-review", [["plan-pending-review", T1]]);
+    decide("d1", "alpha", `plan-pending-review@${T1}`);
+    decide("d2", "alpha", `plan-pending-review@${T1}`);
+    record("e-old", "alpha", "d1", "2026-12-01T11:10:00.000Z");
+    closeRecord(home, "e-old", new Date(T2));
+    record("e-later", "alpha", "d2", "2026-12-01T11:40:00.000Z");
+    expect(find("e-later")?.live).toBe(true);
   });
 
   it("should not keep an escalation open after the pause is re-entered", () => {
