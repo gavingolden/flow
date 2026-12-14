@@ -561,8 +561,8 @@ Options:
   --repo <name>       the repo to cover (default: the repo you are in)
   --watch             start in watch mode, or switch a running window to it
   --scope <scope>     cover only this scope (repeatable; this repo's pipelines only)
-  --model <alias>     manager model (default: config models.manager, then opus)
-  --effort <level>    manager effort (default: config efforts.manager, then high)
+  --model <alias>     manager model at start (default: config models.manager, then opus); reported, not applied, on an open manager
+  --effort <level>    manager effort at start (default: config efforts.manager, then high); reported, not applied, on an open manager
   --heartbeat <dur>   how often the watcher checks GitHub, e.g. 900, 15m, 1h (min 60s)
   --stop-when-idle    wake the manager to wind down once only you can move any pipeline
   --stop              remove this repo's record and close its window (and an old global 'manager' window)`,

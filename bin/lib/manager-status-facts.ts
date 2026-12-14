@@ -5,21 +5,27 @@
  * none is stored.
  */
 
-import { pauseKeyForPhase } from "./decision-store";
+import { pauseKeyForPhase, pauseStamp } from "./decision-store";
+import { readFirstSeen } from "./exec-review-gates";
 import {
   callCount,
   commitmentCount,
   exchangeCount,
+  money,
   type CountArgs,
 } from "./manager-limits";
 import { readManagerConfig } from "./manager-config";
 import { readManagerLog, type ManagerLogEntry } from "./manager-log";
-import { readOwnerWords } from "./manager-owner-words";
+import { names, readOwnerWords } from "./manager-owner-words";
 import { limitEscalations } from "./manager-escalations";
-import { readStandingRecords } from "./manager-standing";
+import { activeRecords, readStandingRecords } from "./manager-standing";
 import { dailySpendFrom } from "./manager-spend";
 import type { ReadConfigFile } from "./modules-config";
-import { FINISHED_PHASE_SET, type PipelineState } from "./state";
+import {
+  FINISHED_PHASE_SET,
+  phaseEnteredAt,
+  type PipelineState,
+} from "./state";
 
 export type LimitsView = {
   atExchangeLimit: string[];
@@ -29,7 +35,41 @@ export type LimitsView = {
   budgetUsd: number;
 };
 
-export type StatusFacts = { limits: LimitsView; reversals: number };
+export type StatusFacts = {
+  limits: LimitsView;
+  reversals: number;
+  /** Pipelines whose pause the manager leaves to the owner: an active hold, or parked and not named by the owner since. */
+  ownerHeld: string[];
+};
+
+export type RunCost = {
+  approvedBy: "owner" | "manager" | "-";
+  /** Null when the run has no recorded spend. */
+  usd: number | null;
+};
+
+export function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+export function medianLine(
+  costs: Record<string, RunCost>,
+  slugs: string[],
+): string {
+  const part = (who: "owner" | "manager") => {
+    const xs = slugs
+      .map((s) => costs[s])
+      .filter(
+        (c): c is RunCost & { usd: number } =>
+          c?.approvedBy === who && c.usd !== null,
+      )
+      .map((c) => c.usd);
+    return `${who} ${xs.length ? `${money(median(xs))} (${xs.length} run${xs.length === 1 ? "" : "s"})` : "none"}`;
+  };
+  return `Median run cost by who approved the plan: ${part("owner")} · ${part("manager")}`;
+}
 
 type Approval = { id: string; slug: string; ts: string };
 
@@ -97,6 +137,13 @@ export function statusFacts(
   const ownerPrompts = readOwnerWords(home);
   const escalations = limitEscalations(readStandingRecords(home));
   const atExchangeLimit: string[] = [];
+  const ownerHeld: string[] = [];
+  const holds = new Set(
+    activeRecords(readStandingRecords(home))
+      .filter((r) => r.kind === "hold" && r.slug)
+      .map((r) => r.slug),
+  );
+  const firstSeen = readFirstSeen(home);
   for (const state of states) {
     const pauseKey = pauseKeyForPhase(state.phase);
     if (pauseKey === null || FINISHED_PHASE_SET.has(state.phase)) continue;
@@ -109,6 +156,13 @@ export function statusFacts(
     };
     const used = Math.max(exchangeCount(counted), callCount(counted));
     if (used >= cfg.maxExchangesPerPause) atExchangeLimit.push(state.slug);
+    const held = holds.has(state.slug);
+    const sight = firstSeen[`${state.slug}|${pauseStamp(state)}`];
+    const since = Date.parse(phaseEnteredAt(state));
+    const woken = ownerPrompts.some(
+      (p) => Date.parse(p.ts) >= since && names(p.text, state.slug),
+    );
+    if (held || (sight?.parked === true && !woken)) ownerHeld.push(state.slug);
   }
   return {
     limits: {
@@ -119,5 +173,6 @@ export function statusFacts(
       budgetUsd: cfg.dailyBudgetUsd,
     },
     reversals: reversedApprovals(log, states),
+    ownerHeld: ownerHeld.sort(),
   };
 }

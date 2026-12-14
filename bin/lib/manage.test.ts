@@ -198,8 +198,10 @@ describe("a first start", () => {
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, "waiter-seen.json"), "{}");
     fs.writeFileSync(path.join(home, "wake.json"), "{}");
+    fs.writeFileSync(path.join(home, "status-printed.json"), "{}");
     runManageCli(REPO, opts());
     expect(fs.existsSync(path.join(home, "waiter-seen.json"))).toBe(false);
+    expect(fs.existsSync(path.join(home, "status-printed.json"))).toBe(false);
     expect(fs.existsSync(path.join(home, "wake.json"))).toBe(false);
   });
 
@@ -254,6 +256,33 @@ describe("a re-run with the window open", () => {
     expect(launches).toEqual([]);
     expect(readManagerRecord(home)?.words).toBe("new words");
     expect(logs.join("\n")).toContain("manager updated: words");
+  });
+
+  it("--model on an open window says it was not applied, names both ways to switch, and changes nothing", () => {
+    running({ model: "opus" });
+    const before = fs.readFileSync(path.join(home, "manager.json"), "utf8");
+    expect(runManageCli([...REPO, "--model", "sonnet"], open())).toBe(0);
+    const err = errs.join("\n");
+    expect(err).toContain("--model sonnet was not applied");
+    expect(err).toContain("(opus)");
+    expect(err).toContain("type /model sonnet in its window");
+    expect(err).toContain(
+      "flow manage --stop, then flow manage --model sonnet",
+    );
+    expect(launches).toEqual([]);
+    expect(fs.readFileSync(path.join(home, "manager.json"), "utf8")).toBe(
+      before,
+    );
+  });
+
+  it("--effort on an open window names only the restart route", () => {
+    running({ effort: "high" });
+    expect(runManageCli([...REPO, "--effort", "low"], open())).toBe(0);
+    const err = errs.join("\n");
+    expect(err).toContain("--effort low was not applied");
+    expect(err).toContain("flow manage --stop, then flow manage --effort low");
+    expect(err).not.toContain("/model");
+    expect(launches).toEqual([]);
   });
 
   it("--watch switches a drive window to watch", () => {

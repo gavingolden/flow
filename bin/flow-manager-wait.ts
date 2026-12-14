@@ -282,6 +282,9 @@ export async function run(
         inScope,
         scope,
         stopWhenIdle: args.stopWhenIdle || stopWhenIdle,
+        outstanding: (readWake(home)?.events ?? []).some(
+          (e) => e.kind !== "idle",
+        ),
       });
       const bySlug = new Map(states.map((s) => [s.slug, s]));
       const events: WakeEvent[] = [];

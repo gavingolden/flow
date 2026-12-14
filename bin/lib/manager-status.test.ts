@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeManagerRecord, type ManagerRecord } from "./manager-record";
 import { stateInScope, updateScope } from "./manager-scope";
 import {
+  AGE_FLAG_MS,
+  ageFlag,
+  costFlag,
   limitsLine,
   renderManagerStatus,
   writeManagerStatus,
@@ -19,6 +22,7 @@ import {
   readManagerLog,
   type ManagerLogEntry,
 } from "./manager-log";
+import { pauseStamp } from "./decision-store";
 import { renderSamples } from "./manager-status-samples";
 import type { PipelineState } from "./state";
 
@@ -76,15 +80,25 @@ describe("renderManagerStatus", () => {
     expect(out).not.toContain("#1 ");
   });
 
-  it("says a gated pipeline waited 7+ days on you, and only past 7 days", () => {
-    const row = (updatedAt: string) =>
+  it("flags a plan or gated pause waiting a day or more, and only then", () => {
+    const out = (phase: string, hoursAgo: number) =>
       renderManagerStatus(
-        [state({ slug: "old", phase: "gated", updatedAt })],
+        [
+          state({
+            slug: "old",
+            phase,
+            updatedAt: new Date(
+              NOW.getTime() - hoursAgo * 3_600_000,
+            ).toISOString(),
+          }),
+        ],
         NOW,
         extra,
       );
-    expect(row("2026-10-30T00:00:00.000Z")).toContain("waited 7+ days on you");
-    expect(row("2026-11-03T00:00:00.000Z")).not.toContain("7+ days");
+    expect(out("plan-pending-review", 25)).toContain("— waiting 1d on you");
+    expect(out("gated", 25)).toContain("— waiting 1d on you");
+    expect(out("gated", 23)).not.toContain("on you");
+    expect(out("gated", 25)).not.toContain("waited 7+");
   });
 
   it("names how many pipelines the scope filter hides when none are in scope", () => {
@@ -267,6 +281,12 @@ describe("writeManagerStatus", () => {
     expect(fs.existsSync(path.join(home, "handles.json"))).toBe(false);
   });
 
+  it("takes the mode line from the manager record", () => {
+    writeManagerRecord({ ...record, mode: "watch" }, home);
+    writeManagerStatus(states, NOW, {}, home);
+    expect(read()).toContain("Mode: watch — nothing is sent");
+  });
+
   it("writes the limits line and no run costs", () => {
     writeManagerStatus(states, NOW, {}, home);
     expect(read()).toMatch(/Limits: 0\/\d+ runs committed/);
@@ -362,6 +382,31 @@ describe("status facts", () => {
     ).toEqual([]);
   });
 
+  it("lists a held pause and a parked pause as the owner's, and a woken parked one not", () => {
+    const held = state({ slug: "held", phase: "plan-pending-review" });
+    const parked = state({ slug: "parked", phase: "plan-pending-review" });
+    const woken = state({ slug: "woken", phase: "plan-pending-review" });
+    fs.writeFileSync(
+      path.join(home, "standing.jsonl"),
+      `${JSON.stringify({ id: "h1", kind: "hold", label: "h", text: "wait", ownerPromptId: "o", ts: at(60), slug: "held" })}\n`,
+    );
+    const seen = (s: PipelineState) => [
+      `${s.slug}|${pauseStamp(s)}`,
+      { at: at(10), parked: true },
+    ];
+    fs.writeFileSync(
+      path.join(home, "first-seen.json"),
+      JSON.stringify(Object.fromEntries([seen(parked), seen(woken)])),
+    );
+    fs.writeFileSync(
+      path.join(home, "owner-words.jsonl"),
+      `${JSON.stringify({ id: "w1", ts: at(0), text: "go ahead with woken" })}\n`,
+    );
+    expect(
+      statusFacts([held, parked, woken], home, NOW, () => ({})).ownerHeld,
+    ).toEqual(["held", "parked"]);
+  });
+
   it("counts an approve later reversed by a decision-reversed line once", () => {
     approve("a", "d1");
     log({ kind: "decision-reversed", slug: "a", decisionId: "d1" });
@@ -434,6 +479,95 @@ describe("run costs", () => {
     expect(
       renderManagerStatus(rows, NOW, { ...extra, reversals: 2 }),
     ).toContain("Manager approvals later redirected or cancelled: 2");
+  });
+});
+
+describe("cost flag", () => {
+  const row = (usd: number) =>
+    renderManagerStatus([state({ slug: "a" })], NOW, {
+      ...extra,
+      costs: { a: { approvedBy: "owner", usd } },
+    });
+
+  it("shows how far a run is above a typical one", () => {
+    expect(row(75.68)).toContain("$75.68 (1.6x a typical run, $46.42)");
+  });
+
+  it("leaves a run below 1.5x the typical cost unflagged", () => {
+    expect(row(60)).toMatch(/\| \$60\.00 \|/);
+    expect(row(60)).not.toContain("typical run");
+  });
+});
+
+describe("flag thresholds at their edges", () => {
+  it("flags a cost at 1.5x the $46.42 median and not a cent below", () => {
+    expect(costFlag(69.63)).toBe("$69.63 (1.5x a typical run, $46.42)");
+    expect(costFlag(69.62)).toBeNull();
+  });
+
+  it("flags a pause at exactly 24 h and not a millisecond before", () => {
+    expect(AGE_FLAG_MS).toBe(24 * 3_600_000);
+    expect(ageFlag(AGE_FLAG_MS)).toBe("waiting 1d on you");
+    expect(ageFlag(AGE_FLAG_MS - 1)).toBeNull();
+  });
+});
+
+describe("head lines", () => {
+  const plan = state({ slug: "p", phase: "plan-pending-review" });
+  const gated = state({ slug: "g", phase: "gated" });
+  const busy = state({ slug: "b" });
+  const render = (mode: "drive" | "watch" | null) =>
+    renderManagerStatus([plan, gated, busy], NOW, { ...extra, mode });
+
+  it("opens with the watch mode line and the live count right after Generated", () => {
+    const lines = render("watch").split("\n");
+    const at = lines.findIndex((l) => l.startsWith("Generated"));
+    expect(lines.slice(at + 2, at + 4)).toEqual([
+      "Mode: watch — nothing is sent to pipelines except a note",
+      "Live pipelines: 3 · 2 need you",
+    ]);
+  });
+
+  it("in drive mode counts a plan pause as the manager's, and gated as the owner's", () => {
+    const out = render("drive");
+    expect(out).toContain(
+      "Mode: drive — prepared messages are sent to pipelines",
+    );
+    expect(out).toContain(
+      "Live pipelines: 3 · 1 need you · 1 awaiting the manager's decision",
+    );
+  });
+
+  it("counts a plan at the exchange limit or unpicked as the owner's, in the head line and the row", () => {
+    const limited = {
+      ...extra,
+      mode: "drive" as const,
+      limits: { ...extra.limits, atExchangeLimit: ["p"] },
+    };
+    const out = renderManagerStatus([plan, gated, busy], NOW, limited);
+    expect(out).toContain("Live pipelines: 3 · 2 need you · 0 awaiting");
+    expect(out).not.toContain("the manager is deciding");
+    const unpicked = renderManagerStatus([plan], NOW, {
+      ...extra,
+      mode: "drive",
+      unpicked: ["p"],
+    });
+    expect(unpicked).toContain("Live pipelines: 1 · 1 need you");
+  });
+
+  it("in drive mode a plan the manager decides is not worded as waiting on the owner", () => {
+    const row = render("drive")
+      .split("\n")
+      .find((l) => l.startsWith("| p |"))!;
+    expect(row).toContain("the manager is deciding");
+    expect(row).not.toContain("on you");
+  });
+
+  it("says no manager is running without a record", () => {
+    expect(render(null)).toContain("Mode: no manager running");
+    expect(renderManagerStatus([busy], NOW, extra)).toContain(
+      "Mode: no manager running",
+    );
   });
 });
 

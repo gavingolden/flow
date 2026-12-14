@@ -70,6 +70,18 @@ export function rerun(c: RerunCtx): number {
       "switching to drive or widening the scope has to come from you, in a plain terminal outside any Claude session. Nothing was changed.",
     );
   }
+  const restart = (flag: string) =>
+    `flow manage --stop, then flow manage${mode === "watch" ? " --watch" : ""} ${flag}`;
+  if (p.model) {
+    console.error(
+      `flow manage: --model ${p.model} was not applied: a running manager keeps the model it started with (${open.model}). To switch now, type /model ${p.model} in its window (flow attach ${window}); to restart on it, run ${restart(`--model ${p.model}`)}; a restart raises every pause still waiting once more, answering ones already judged from their stored decision.`,
+    );
+  }
+  if (p.effort) {
+    console.error(
+      `flow manage: --effort ${p.effort} was not applied: a running manager keeps the effort it started with (${open.effort}). To change it, run ${restart(`--effort ${p.effort}`)}; a restart raises every pause still waiting once more, answering ones already judged from their stored decision.`,
+    );
+  }
   const changes: string[] = [];
   if (p.scopes.length > 0) {
     updateScope(

@@ -54,6 +54,7 @@ import {
   updateScope,
 } from "./manager-scope";
 import { ensureManagerSettings } from "./manager-settings";
+import { printedPath } from "./manager-status-departures";
 import { wakePath } from "./manager-waiter";
 import {
   pluginBinPath,
@@ -251,8 +252,9 @@ export function runManageCli(
     stopWhenIdle: p.stopWhenIdle,
   };
   fs.mkdirSync(home, { recursive: true });
-  // A new session must not replay the last one's baseline or unacked wake.
+  // A new session drops the last one's unacked wake and print snapshot; deleting the seen store makes the waiter raise the pauses already waiting.
   fs.rmSync(managerFile("waiter-seen.json", home), { force: true });
+  fs.rmSync(printedPath(home), { force: true });
   fs.rmSync(wakePath(home), { force: true });
   writeManagerRecord(record, home);
 
