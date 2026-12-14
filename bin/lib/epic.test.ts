@@ -947,6 +947,33 @@ describe("runEpicCli create — launch concurrency semaphore", () => {
 });
 
 describe("runEpicCli create — --effort / --model flags", () => {
+  it("starts the epic-design window on a launch-settings file with no feature switch", () => {
+    spawnSync("git", ["init", "-b", "main"], { cwd: repoDir });
+    freshWindowOk();
+    const code = runEpicCli(["create", "design the thing"], {
+      stateDir,
+      cwd: repoDir,
+      // Even a config that lists feature switches must not reach an epic window.
+      readConfig: () => ({ launch: { disabledFeatures: ["artifact"] } }),
+    });
+    expect(code).toBe(0);
+    const [, , command] = tmuxMock.createWindowVerified.mock.calls[0]!;
+    const settingsFile = path.join(semDir, "launch-settings.json");
+    expect((command as string[]).slice(-2)).toEqual([
+      "--settings",
+      settingsFile,
+    ]);
+    const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+    for (const key of [
+      "enableArtifact",
+      "enableWorkflows",
+      "disableClaudeAiConnectors",
+      "syncClaudeAiSkills",
+    ]) {
+      expect(settings).not.toHaveProperty(key);
+    }
+  });
+
   it("--effort high threads --effort before the prompt and persists effort", () => {
     spawnSync("git", ["init", "-b", "main"], { cwd: repoDir });
     freshWindowOk();

@@ -12,6 +12,7 @@ import * as path from "node:path";
 import * as fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { LEAN_FEATURES, type LeanFeature } from "./lean-session-settings";
 
 /**
  * Every home-derived path below resolves at call time through this one
@@ -149,10 +150,16 @@ export function flowLaunchSemDir(): string {
  * launch argv. Registers the UserPromptSubmit seed-ingested hook for
  * flow-launched sessions only — `--settings` is ADDITIVE (the user's global
  * ~/.claude/settings.json still applies), so this file NEVER mutates global
- * settings.
+ * settings. Each distinct switch list has its own file, named for the
+ * disabled features in LEAN_FEATURES order; none (or an empty list) is the
+ * plain `launch-settings.json`.
  */
-export function flowLaunchSettingsPath(): string {
-  return path.join(flowDir(), "launch-settings.json");
+export function flowLaunchSettingsPath(
+  disabled: readonly LeanFeature[] = [],
+): string {
+  const names = LEAN_FEATURES.filter((f) => disabled.includes(f));
+  const suffix = names.length > 0 ? `-${names.join("-")}` : "";
+  return path.join(flowDir(), `launch-settings${suffix}.json`);
 }
 
 /**

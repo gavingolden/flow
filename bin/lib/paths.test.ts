@@ -104,6 +104,54 @@ describe("agent-memory constants (rename tripwire)", () => {
   });
 });
 
+describe("flowLaunchSettingsPath", () => {
+  const base = () => path.join(os.homedir(), ".flow");
+
+  it("returns today's launch-settings.json when the list is omitted or empty", () => {
+    expect(paths.flowLaunchSettingsPath()).toBe(
+      path.join(base(), "launch-settings.json"),
+    );
+    expect(paths.flowLaunchSettingsPath([])).toBe(
+      path.join(base(), "launch-settings.json"),
+    );
+  });
+
+  it("names the file for a one-name list", () => {
+    expect(paths.flowLaunchSettingsPath(["connectors"])).toBe(
+      path.join(base(), "launch-settings-connectors.json"),
+    );
+  });
+
+  it("orders names by LEAN_FEATURES regardless of the given order", () => {
+    expect(paths.flowLaunchSettingsPath(["syncedSkills", "artifact"])).toBe(
+      path.join(base(), "launch-settings-artifact-syncedSkills.json"),
+    );
+  });
+
+  it("collapses duplicates and ignores unknown names", () => {
+    const list = ["workflows", "workflows", "bogus"] as never;
+    expect(paths.flowLaunchSettingsPath(list)).toBe(
+      path.join(base(), "launch-settings-workflows.json"),
+    );
+  });
+
+  it("joins all four names", () => {
+    expect(
+      paths.flowLaunchSettingsPath([
+        "syncedSkills",
+        "connectors",
+        "workflows",
+        "artifact",
+      ]),
+    ).toBe(
+      path.join(
+        base(),
+        "launch-settings-artifact-workflows-connectors-syncedSkills.json",
+      ),
+    );
+  });
+});
+
 describe("flowTelemetryLogPath", () => {
   it("resolves under the passed homeDir, not the real HOME", () => {
     const tmpHome = fs.mkdtempSync(

@@ -246,6 +246,7 @@ import {
   type PipelineState,
 } from "./state";
 import { materializeSkillOverlay } from "./skill-overlay";
+import { LEAN_FEATURES } from "./lean-session-settings";
 import * as grantsModule from "./manager-grants";
 import { readManagerLog } from "./manager-log";
 import { tildePath } from "./trust-dialog";
@@ -685,6 +686,9 @@ describe("runNew --resume", () => {
       launchOutcome: "started",
       // Additive: this resume attempt's own seed, recorded before delivery.
       seed: flowPipelineResumeSeed("preserve"),
+      // Additive: a pipeline saved before the switch list existed takes the
+      // current setting (all four by default) and saves it.
+      disabledFeatures: [...LEAN_FEATURES],
     });
   });
 
@@ -858,6 +862,7 @@ describe("runNew --resume", () => {
     expect(after).toEqual({
       ...before,
       seed: flowPipelineResumeSeed("resume-timeout"),
+      disabledFeatures: [...LEAN_FEATURES],
     });
   });
 
@@ -5705,5 +5710,309 @@ describe("runFresh — withdraws a reused slug's pipeline grant (#1047)", () => 
 
     expect(scopes()).toEqual([`pipeline:${SLUG}`]);
     expect(withdrawn()).toEqual([]);
+  });
+});
+
+describe("runFeatureCli — lean session switches and the auto-compact window", () => {
+  let home!: string;
+
+  beforeEach(() => {
+    // Neither seam set: the file name is derived from the switch list under a
+    // temp HOME, so nothing touches the real ~/.flow.
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "flow-lean-home-"));
+    vi.stubEnv("HOME", home);
+    delete process.env.FLOW_LAUNCH_SETTINGS_PATH;
+    spawnSync("git", ["init", "-b", "main"], { cwd: repoDir });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  const flowFile = (name: string) => path.join(home, ".flow", name);
+  const readJson = (file: string) =>
+    JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+  const stateOf = (slug: string) =>
+    JSON.parse(
+      fs.readFileSync(path.join(stateDir, `${slug}.json`), "utf8"),
+    ) as Record<string, unknown>;
+  const create = (
+    args: string[],
+    launch?: Record<string, unknown>,
+    extra: FeatureOptions = {},
+  ) => {
+    freshWindowOk();
+    return runFeatureCli(["create", ...args], {
+      stateDir,
+      cwd: repoDir,
+      readConfig: () => (launch ? { launch } : {}),
+      ...extra,
+    });
+  };
+  const launchedCommand = (): string[] =>
+    tmuxMock.createWindowVerified.mock.calls[0]![2] as string[];
+  const SWITCH_KEYS = [
+    "enableArtifact",
+    "enableWorkflows",
+    "disableClaudeAiConnectors",
+    "syncClaudeAiSkills",
+  ];
+  const ALL_FOUR =
+    "launch-settings-artifact-workflows-connectors-syncedSkills.json";
+
+  it("switches all four features off by default, in the file named for the set", () => {
+    expect(create(["do", "thing"])).toBe(0);
+    expect(stateOf("do-thing").disabledFeatures).toEqual([...LEAN_FEATURES]);
+    const file = flowFile(ALL_FOUR);
+    expect(launchedCommand().slice(-2)).toEqual(["--settings", file]);
+    const settings = readJson(file);
+    expect(settings).toMatchObject({
+      enableArtifact: false,
+      enableWorkflows: false,
+      disableClaudeAiConnectors: true,
+      syncClaudeAiSkills: false,
+    });
+    expect(settings.hooks).toBeDefined();
+    expect(settings.permissions).toBeDefined();
+  });
+
+  it("writes only the named switch for a one-name list, in the file named for it", () => {
+    expect(create(["do", "thing"], { disabledFeatures: ["connectors"] })).toBe(
+      0,
+    );
+    const file = flowFile("launch-settings-connectors.json");
+    expect(launchedCommand().slice(-2)).toEqual(["--settings", file]);
+    const settings = readJson(file);
+    expect(settings.disableClaudeAiConnectors).toBe(true);
+    for (const key of SWITCH_KEYS.filter(
+      (k) => k !== "disableClaudeAiConnectors",
+    )) {
+      expect(settings).not.toHaveProperty(key);
+    }
+    expect(stateOf("do-thing").disabledFeatures).toEqual(["connectors"]);
+  });
+
+  it("uses the existing launch-settings.json, with no switch key, for an empty list", () => {
+    expect(create(["do", "thing"], { disabledFeatures: [] })).toBe(0);
+    const file = flowFile("launch-settings.json");
+    expect(launchedCommand().slice(-2)).toEqual(["--settings", file]);
+    const settings = readJson(file);
+    for (const key of SWITCH_KEYS) expect(settings).not.toHaveProperty(key);
+    expect(stateOf("do-thing").disabledFeatures).toEqual([]);
+    expect(
+      fs
+        .readdirSync(path.join(home, ".flow"))
+        .filter((f) => f.startsWith("launch-settings")),
+    ).toEqual(["launch-settings.json"]);
+  });
+
+  it("leaves the first pipeline's file unchanged when a second launch uses a different list", () => {
+    expect(create(["first", "one"], { disabledFeatures: ["artifact"] })).toBe(
+      0,
+    );
+    const firstFile = flowFile("launch-settings-artifact.json");
+    const before = fs.readFileSync(firstFile, "utf8");
+    tmuxMock.createWindowVerified.mockClear();
+    expect(create(["second", "two"], { disabledFeatures: ["workflows"] })).toBe(
+      0,
+    );
+    expect(fs.readFileSync(firstFile, "utf8")).toBe(before);
+    expect(fs.existsSync(flowFile("launch-settings-workflows.json"))).toBe(
+      true,
+    );
+  });
+
+  it("keeps connectors on and says so when the request links a Google Docs file", () => {
+    expect(
+      create(["read", "https://docs.google.com/document/d/abc", "now"]),
+    ).toBe(0);
+    const [stateFile] = fs
+      .readdirSync(stateDir)
+      .filter((f) => f.endsWith(".json"));
+    expect(readJson(path.join(stateDir, stateFile!)).disabledFeatures).toEqual([
+      "artifact",
+      "workflows",
+      "syncedSkills",
+    ]);
+    expect(errors.join("\n")).toContain(
+      "flow feature create: kept connectors on for this pipeline — the request links a Google Docs or Drive file",
+    );
+    const settings = readJson(
+      flowFile("launch-settings-artifact-workflows-syncedSkills.json"),
+    );
+    expect(settings).not.toHaveProperty("disableClaudeAiConnectors");
+  });
+
+  it("leaves a request with no Google link unaffected", () => {
+    expect(create(["do", "thing"])).toBe(0);
+    expect(errors.join("\n")).not.toContain("kept connectors on");
+  });
+
+  it("resume uses the saved list after the setting changed", () => {
+    writeState(
+      {
+        slug: "saved-list",
+        phase: "verifying",
+        repo: repoDir,
+        disabledFeatures: ["artifact"],
+        updatedAt: new Date().toISOString(),
+      },
+      stateDir,
+    );
+    tmuxMock.windowExists.mockReturnValue(true);
+    const code = runNew("saved-list", {
+      resume: true,
+      stateDir,
+      readConfig: () => ({ launch: { disabledFeatures: ["workflows"] } }),
+    });
+    expect(code).toBe(0);
+    const [, , command] = tmuxMock.respawnWindowVerified.mock.calls[0]!;
+    expect((command as string[]).slice(-2)).toEqual([
+      "--settings",
+      flowFile("launch-settings-artifact.json"),
+    ]);
+    expect(stateOf("saved-list").disabledFeatures).toEqual(["artifact"]);
+  });
+
+  it("resume of a pipeline with no saved list takes the current setting and saves it", () => {
+    seedState("old-pipeline");
+    tmuxMock.windowExists.mockReturnValue(true);
+    const code = runNew("old-pipeline", {
+      resume: true,
+      stateDir,
+      readConfig: () => ({ launch: { disabledFeatures: ["workflows"] } }),
+    });
+    expect(code).toBe(0);
+    expect(stateOf("old-pipeline").disabledFeatures).toEqual(["workflows"]);
+    expect(fs.existsSync(flowFile("launch-settings-workflows.json"))).toBe(
+      true,
+    );
+  });
+
+  it("resume sanitizes a malformed saved list", () => {
+    writeState(
+      {
+        slug: "bad-list",
+        phase: "verifying",
+        repo: repoDir,
+        disabledFeatures: ["bogus", "connectors"],
+        updatedAt: new Date().toISOString(),
+      } as unknown as PipelineState,
+      stateDir,
+    );
+    tmuxMock.windowExists.mockReturnValue(true);
+    expect(
+      runNew("bad-list", { resume: true, stateDir, readConfig: () => ({}) }),
+    ).toBe(0);
+    expect(stateOf("bad-list").disabledFeatures).toEqual(["connectors"]);
+    expect(fs.existsSync(flowFile("launch-settings-connectors.json"))).toBe(
+      true,
+    );
+  });
+
+  it("passes no --autocompact and saves no window when neither flag nor setting is given", () => {
+    expect(create(["do", "thing"])).toBe(0);
+    expect(launchedCommand()).not.toContain("--autocompact");
+    expect(stateOf("do-thing")).not.toHaveProperty("autoCompactWindow");
+  });
+
+  it("--autocompact 600k goes after --effort and before --settings, and is saved", () => {
+    expect(
+      create(["--effort", "high", "--autocompact", "600k", "do", "thing"]),
+    ).toBe(0);
+    const command = launchedCommand();
+    const i = command.indexOf("--autocompact");
+    expect(command.slice(i - 2, i + 4)).toEqual([
+      "--effort",
+      "high",
+      "--autocompact",
+      "600k",
+      "--settings",
+      flowFile(ALL_FOUR),
+    ]);
+    expect(stateOf("do-thing").autoCompactWindow).toBe("600k");
+    expect(fs.existsSync(path.join(stateDir, "600k.json"))).toBe(false);
+  });
+
+  it("takes the window from launch.autoCompactWindow, and the flag wins over it", () => {
+    expect(create(["do", "thing"], { autoCompactWindow: "1M" })).toBe(0);
+    expect(launchedCommand()).toContain("1M");
+    expect(stateOf("do-thing").autoCompactWindow).toBe("1M");
+    tmuxMock.createWindowVerified.mockClear();
+    expect(
+      create(["--autocompact", "600k", "other", "task"], {
+        autoCompactWindow: "1M",
+      }),
+    ).toBe(0);
+    const command = launchedCommand();
+    expect(command[command.indexOf("--autocompact") + 1]).toBe("600k");
+    expect(stateOf("other-task").autoCompactWindow).toBe("600k");
+  });
+
+  it("resume re-applies the saved window after the setting changed", () => {
+    writeState(
+      {
+        slug: "saved-window",
+        phase: "verifying",
+        repo: repoDir,
+        autoCompactWindow: "600k",
+        updatedAt: new Date().toISOString(),
+      },
+      stateDir,
+    );
+    tmuxMock.windowExists.mockReturnValue(true);
+    expect(
+      runNew("saved-window", {
+        resume: true,
+        stateDir,
+        readConfig: () => ({ launch: { autoCompactWindow: "1M" } }),
+      }),
+    ).toBe(0);
+    const command = tmuxMock.respawnWindowVerified.mock
+      .calls[0]![2] as string[];
+    expect(command[command.indexOf("--autocompact") + 1]).toBe("600k");
+  });
+
+  it("resume warns and relaunches with no window when the saved one is refused", () => {
+    writeState(
+      {
+        slug: "refused-window",
+        phase: "verifying",
+        repo: repoDir,
+        autoCompactWindow: "50k",
+        updatedAt: new Date().toISOString(),
+      },
+      stateDir,
+    );
+    tmuxMock.windowExists.mockReturnValue(true);
+    expect(runNew("refused-window", { resume: true, stateDir })).toBe(0);
+    const command = tmuxMock.respawnWindowVerified.mock
+      .calls[0]![2] as string[];
+    expect(command).not.toContain("--autocompact");
+    expect(errors.join("\n")).toContain("'50k'");
+  });
+
+  it.each([["50k"], ["5000"], ["big"]])(
+    "--autocompact %s exits 1 with the expected sizes and writes no state",
+    (value) => {
+      expect(create(["--autocompact", value, "do", "thing"])).toBe(1);
+      expect(fs.readdirSync(stateDir)).toEqual([]);
+      expect(tmuxMock.createWindowVerified).not.toHaveBeenCalled();
+      expect(errors.join("\n")).toContain(
+        `flow feature create: invalid --autocompact value '${value}'.`,
+      );
+      expect(errors.join("\n")).toContain(
+        "  expected: auto, or a size of at least 100k",
+      );
+    },
+  );
+
+  it("--autocompact with no value exits 1 and writes no state", () => {
+    expect(create(["--autocompact"])).toBe(1);
+    expect(fs.readdirSync(stateDir)).toEqual([]);
+    expect(errors.join("\n")).toContain(
+      "flow feature create: --autocompact requires a value.",
+    );
   });
 });

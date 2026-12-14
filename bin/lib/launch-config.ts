@@ -15,6 +15,11 @@
 
 import { EFFORT_LEVELS, type EffortLevel, type PipelineState } from "./state";
 import { defaultReadConfigFile, type ReadConfigFile } from "./models-config";
+import {
+  AUTO_COMPACT_EXPECTED,
+  parseAutoCompactWindow,
+} from "./autocompact-window";
+import { LEAN_FEATURES, type LeanFeature } from "./lean-session-settings";
 
 export type { ReadConfigFile } from "./models-config";
 
@@ -24,12 +29,14 @@ export type LaunchDefaults = {
   waitForCopilot?: boolean;
   forceResearch?: boolean;
   interviewMode?: "force" | "skip";
+  disabledFeatures?: LeanFeature[];
+  autoCompactWindow?: string;
 };
 
 type LaunchConfigKey = {
   key: keyof LaunchDefaults;
   stateField: keyof PipelineState & string;
-  kind: "enum" | "boolean";
+  kind: "enum" | "boolean" | "list" | "size";
   values?: readonly string[];
 };
 
@@ -44,6 +51,13 @@ export const LAUNCH_CONFIG_KEYS = [
     kind: "enum",
     values: ["force", "skip"],
   },
+  {
+    key: "disabledFeatures",
+    stateField: "disabledFeatures",
+    kind: "list",
+    values: LEAN_FEATURES,
+  },
+  { key: "autoCompactWindow", stateField: "autoCompactWindow", kind: "size" },
 ] as const satisfies readonly LaunchConfigKey[];
 
 type LaunchTableResult =
@@ -79,13 +93,37 @@ function readValue(
   entry: (typeof LAUNCH_CONFIG_KEYS)[number],
 ): unknown {
   const v = launch[entry.key];
-  if (entry.kind === "boolean") {
-    return typeof v === "boolean" ? v : undefined;
+  const values = (entry as LaunchConfigKey).values ?? [];
+  switch (entry.kind) {
+    case "boolean":
+      return typeof v === "boolean" ? v : undefined;
+    case "enum":
+      return typeof v === "string" && values.includes(v) ? v : undefined;
+    case "list":
+      return Array.isArray(v)
+        ? [
+            ...new Set(
+              v.filter((x) => typeof x === "string" && values.includes(x)),
+            ),
+          ]
+        : undefined;
+    case "size":
+      return parseAutoCompactWindow(v);
   }
-  return typeof v === "string" &&
-    (entry.values as readonly string[]).includes(v)
-    ? v
-    : undefined;
+}
+
+function expectedText(entry: (typeof LAUNCH_CONFIG_KEYS)[number]): string {
+  const values = ((entry as LaunchConfigKey).values ?? []).join(", ");
+  switch (entry.kind) {
+    case "boolean":
+      return "a boolean";
+    case "enum":
+      return `one of: ${values}`;
+    case "list":
+      return `a list drawn from: ${values}`;
+    case "size":
+      return AUTO_COMPACT_EXPECTED;
+  }
 }
 
 /**
@@ -165,13 +203,17 @@ export function collectLaunchConfigWarnings(
     const rawValue = launch[entry.key];
     if (rawValue === undefined) continue;
     if (readValue(launch, entry) === undefined) {
-      const expected =
-        entry.kind === "boolean"
-          ? "a boolean"
-          : `one of: ${(entry.values as readonly string[]).join(", ")}`;
       warnings.push(
-        `launch.${entry.key}: '${String(rawValue)}' is not valid (expected ${expected}); ignoring.`,
+        `launch.${entry.key}: '${String(rawValue)}' is not valid (expected ${expectedText(entry)}); ignoring.`,
       );
+    } else if (entry.kind === "list" && Array.isArray(rawValue)) {
+      const accepted = (entry as LaunchConfigKey).values ?? [];
+      for (const item of rawValue) {
+        if (typeof item === "string" && accepted.includes(item)) continue;
+        warnings.push(
+          `launch.${entry.key}: '${String(item)}' is not valid (expected ${expectedText(entry)}); dropping it and keeping the rest.`,
+        );
+      }
     }
   }
   // A typo'd key (`launch.autoMerg`) is otherwise silently ignored — no

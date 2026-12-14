@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runConfigLaunchCli } from "./config-launch";
+import { AUTOCOMPACT_UNSET_SOURCE, runConfigLaunchCli } from "./config-launch";
 import type { ReadConfigFile } from "./launch-config";
 import type { PipelineState } from "./state";
 
@@ -127,13 +127,94 @@ describe("runConfigLaunchCli", () => {
     expect(out.length).toBe(1);
     const rows = JSON.parse(out[0]);
     expect(Array.isArray(rows)).toBe(true);
-    // 5 launch keys + 1 read-only model cross-reference row
-    expect(rows.length).toBe(6);
+    // 7 launch keys + 1 read-only model cross-reference row
+    expect(rows.length).toBe(8);
     for (const r of rows) {
       expect(r).toHaveProperty("setting");
       expect(r).toHaveProperty("value");
       expect(r).toHaveProperty("source");
     }
+  });
+
+  describe("disabledFeatures and autoCompactWindow rows", () => {
+    const rowsFor = (
+      raw: unknown,
+      slugState?: Partial<PipelineState>,
+    ): Record<string, { value: string; source: string }> => {
+      out.length = 0;
+      const args = slugState ? ["--slug", "feat", "--json"] : ["--json"];
+      runConfigLaunchCli(args, {
+        read: reader(raw),
+        loadState: () => st(slugState ?? {}),
+      });
+      return Object.fromEntries(
+        JSON.parse(out[0]).map(
+          (r: { setting: string; value: string; source: string }) => [
+            r.setting,
+            r,
+          ],
+        ),
+      );
+    };
+
+    it("shows both settings from config with their value and source", () => {
+      const rows = rowsFor({
+        launch: { disabledFeatures: ["artifact"], autoCompactWindow: "600k" },
+      });
+      expect(rows.disabledFeatures).toEqual({
+        setting: "disabledFeatures",
+        value: "artifact",
+        source: "config (launch.disabledFeatures)",
+      });
+      expect(rows.autoCompactWindow).toEqual({
+        setting: "autoCompactWindow",
+        value: "600k",
+        source: "config (launch.autoCompactWindow)",
+      });
+    });
+
+    it("shows built-in rows when unset", () => {
+      const rows = rowsFor({});
+      expect(rows.disabledFeatures.value).toBe(
+        "artifact, workflows, connectors, syncedSkills",
+      );
+      expect(rows.disabledFeatures.source).toBe("built-in (all four off)");
+      expect(rows.autoCompactWindow.value).toBe("(none)");
+      expect(rows.autoCompactWindow.source).toBe(AUTOCOMPACT_UNSET_SOURCE);
+    });
+
+    it("renders a saved list comma-space joined and a saved empty list as (none)", () => {
+      expect(
+        rowsFor({ launch: { disabledFeatures: ["artifact", "workflows"] } })
+          .disabledFeatures.value,
+      ).toBe("artifact, workflows");
+      expect(
+        rowsFor({ launch: { disabledFeatures: [] } }).disabledFeatures.value,
+      ).toBe("(none)");
+    });
+
+    it("--slug renders the saved list as fixed at launch", () => {
+      const rows = rowsFor({}, { disabledFeatures: ["connectors"] });
+      expect(rows.disabledFeatures).toMatchObject({
+        value: "connectors",
+        source: "this run (fixed at launch)",
+      });
+    });
+
+    it("--slug with no saved disabledFeatures says the pipeline predates the setting", () => {
+      const rows = rowsFor({ launch: { disabledFeatures: ["artifact"] } }, {});
+      expect(rows.disabledFeatures.value).toBe("(none)");
+      expect(rows.disabledFeatures.source).toMatch(
+        /launched before this setting existed.*next `flow feature resume`/,
+      );
+    });
+
+    it("prints the autoCompactWindow footer", () => {
+      runConfigLaunchCli([], { read: reader({}) });
+      expect(out.join("\n")).toContain(
+        "autoCompactWindow covers feature pipelines",
+      );
+    });
   });
 
   it("an unknown --slug exits 1 and prints no table", () => {

@@ -275,6 +275,7 @@ describe("HELP_TEXT", () => {
   it("Options (create) documents each config-backed flag's launch.<key> counterpart", () => {
     const pairs: Array<[string, string]> = [
       ["--effort", "launch.effort"],
+      ["--autocompact", "launch.autoCompactWindow"],
       ["--auto-merge", "launch.autoMerge"],
       ["--wait-for-copilot", "launch.waitForCopilot"],
       ["--research", "launch.forceResearch"],

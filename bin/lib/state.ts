@@ -13,6 +13,7 @@ import * as path from "node:path";
 import { flowStateDir } from "./paths";
 import { CHECKPOINT_SITES } from "./checkpoint-freshness";
 import { isSeedIngest, type SeedIngest } from "./seed-ingest";
+import type { LeanFeature } from "./lean-session-settings";
 
 /** Re-exported for consumer convenience — the type is owned by `./seed-ingest`. */
 export type { SeedIngest };
@@ -137,6 +138,10 @@ export type PipelineState = {
    * default (no `--effort` flag passed).
    */
   effort?: EffortLevel;
+  /** Features switched off for this pipeline's session at launch; absent on a pipeline saved before the setting existed. */
+  disabledFeatures?: LeanFeature[];
+  /** `claude --autocompact` size this pipeline launched with; absent means none is passed. */
+  autoCompactWindow?: string;
   /**
    * Claude Code model alias for this pipeline's claude session. Set via
    * `flow feature create --model <opus|haiku|sonnet|fable>` (or `flow epic create
@@ -1069,6 +1074,11 @@ function isPipelineState(x: unknown): x is PipelineState {
   if (
     o.effort !== undefined &&
     !(EFFORT_LEVELS as readonly string[]).includes(o.effort as string)
+  )
+    return false;
+  if (
+    o.autoCompactWindow !== undefined &&
+    typeof o.autoCompactWindow !== "string"
   )
     return false;
   if (

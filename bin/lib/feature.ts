@@ -111,6 +111,16 @@ import {
 } from "./paths";
 import { installBaseBranchGuard } from "./base-branch-guard";
 import {
+  AUTO_COMPACT_EXPECTED,
+  parseAutoCompactWindow,
+} from "./autocompact-window";
+import {
+  LEAN_FEATURES,
+  leanSessionSettings,
+  requestLinksGoogleFile,
+  type LeanFeature,
+} from "./lean-session-settings";
+import {
   createOverlay,
   parseSkillsFrom,
   resumeOverlay,
@@ -324,6 +334,12 @@ export type FeatureOptions = {
    * absent (no `--effort` flag passed to claude).
    */
   effort?: EffortLevel;
+  /**
+   * `claude --autocompact` size for the pipeline's session, from
+   * `--autocompact <size>`. Wins over `launch.autoCompactWindow`; with neither,
+   * no `--autocompact` is passed.
+   */
+  autoCompactWindow?: string;
   /**
    * Persist the Claude Code model alias. Threaded into the launch argv as
    * `--model <alias>` before the prompt (and before `--effort`). Omitted when
@@ -677,6 +693,29 @@ function runCreateCli(
   }
   const effortValueToken = effortIdx >= 0 ? args[effortIdx + 1] : undefined;
 
+  // --autocompact <size> mirrors --effort: a missing value and a refused one
+  // each exit 1 before any side-effect, so no state is written.
+  let autoCompactWindow: string | undefined;
+  const autoCompactIdx = args.indexOf("--autocompact");
+  if (autoCompactIdx >= 0) {
+    const value = args[autoCompactIdx + 1];
+    if (value === undefined || value.startsWith("--")) {
+      console.error("flow feature create: --autocompact requires a value.");
+      console.error(`  expected: ${AUTO_COMPACT_EXPECTED}`);
+      return 1;
+    }
+    autoCompactWindow = parseAutoCompactWindow(value);
+    if (autoCompactWindow === undefined) {
+      console.error(
+        `flow feature create: invalid --autocompact value '${value}'.`,
+      );
+      console.error(`  expected: ${AUTO_COMPACT_EXPECTED}`);
+      return 1;
+    }
+  }
+  const autoCompactValueToken =
+    autoCompactIdx >= 0 ? args[autoCompactIdx + 1] : undefined;
+
   // --model <opus|haiku|sonnet|fable> is a VALUE flag mirroring --effort.
   // Validate the enum here, before any side-effect, so an invalid value exits
   // non-zero and writes no state. The flag + its value token are both stripped
@@ -830,6 +869,12 @@ function runCreateCli(
           effortValueToken !== undefined && !effortValueToken.startsWith("--");
         return false;
       }
+      if (a === "--autocompact") {
+        skipNext =
+          autoCompactValueToken !== undefined &&
+          !autoCompactValueToken.startsWith("--");
+        return false;
+      }
       if (a === "--model") {
         // Strip the flag and mark its value token for removal too.
         skipNext =
@@ -882,6 +927,7 @@ function runCreateCli(
     interviewMode,
     copilotReview,
     effort,
+    autoCompactWindow,
     model,
     slug,
     epic,
@@ -897,7 +943,7 @@ function runFresh(
   if (!description || description.trim() === "") {
     console.error("flow feature create: description is required.");
     console.error(
-      "usage: flow feature create [--auto-merge | --no-auto-merge] [--wait-for-copilot | --no-wait-for-copilot] [--research | --no-research] [--interview | --no-interview] [--copilot-review <auto|always|never>] [--effort <low|medium|high|xhigh|max>] [--model <opus|haiku|sonnet|fable>] [--model-planning|--model-implement|--model-review|--model-fix-applier|--model-consolidator|--model-merge-resolver <alias>] [--slug <slug>] [--epic <epic-slug>/<feature-id>] [--skills-from <checkout>] <description>",
+      "usage: flow feature create [--auto-merge | --no-auto-merge] [--wait-for-copilot | --no-wait-for-copilot] [--research | --no-research] [--interview | --no-interview] [--copilot-review <auto|always|never>] [--effort <low|medium|high|xhigh|max>] [--autocompact <size>] [--model <opus|haiku|sonnet|fable>] [--model-planning|--model-implement|--model-review|--model-fix-applier|--model-consolidator|--model-merge-resolver <alias>] [--slug <slug>] [--epic <epic-slug>/<feature-id>] [--skills-from <checkout>] <description>",
     );
     return 1;
   }
@@ -1067,10 +1113,8 @@ function runFresh(
   // No state file records the reservation until the launch writes `starting`,
   // so a throw from here to that write would leak the empty folder (nothing
   // for `flow done` or the orphan reaper to find) and push a retry to `-2`.
-  let settingsPath: string;
   let seed: string;
   try {
-    settingsPath = launchSettingsPathFor(options);
     seed = flowPipelineSeed(slug, description, options.stateDir);
     // Write the request file BEFORE the launcher dispatch below, so BOTH
     // backends (plain, the default, dispatches a few lines down; tmux inside
@@ -1121,6 +1165,25 @@ function runFresh(
     options.forceResearch ?? launchDefaults.forceResearch;
   const resolvedInterviewMode =
     options.interviewMode ?? launchDefaults.interviewMode;
+  const resolvedAutoCompactWindow =
+    options.autoCompactWindow ?? launchDefaults.autoCompactWindow;
+  // The switch list is resolved once here and saved on the pipeline; a request
+  // that links a Google Docs or Drive file keeps `connectors` on, since only
+  // that feature can open the file.
+  let disabled: LeanFeature[] = [
+    ...(launchDefaults.disabledFeatures ?? LEAN_FEATURES),
+  ];
+  if (disabled.includes("connectors") && requestLinksGoogleFile(description)) {
+    disabled = disabled.filter((f) => f !== "connectors");
+    console.error(
+      "flow feature create: kept connectors on for this pipeline — the request links a Google Docs or Drive file",
+    );
+  }
+  const settingsPath = launchSettingsPathFor(options, disabled);
+  const launchKnobs = {
+    disabled,
+    autoCompactWindow: resolvedAutoCompactWindow,
+  };
 
   // Provenance: print ONLY the keys where config actually supplied the
   // resolved value (i.e. the flag was absent) — a launch where every flag
@@ -1156,6 +1219,8 @@ function runFresh(
     interviewMode: resolvedInterviewMode,
     copilotReview: options.copilotReview,
     effort: resolvedEffort,
+    disabledFeatures: disabled,
+    autoCompactWindow: resolvedAutoCompactWindow,
     model: sessionModel,
     modelPlanning: options.modelPlanning,
     modelImplement: options.modelImplement,
@@ -1199,6 +1264,7 @@ function runFresh(
         sessionModel,
         () => roots,
         overlay?.addDir,
+        launchKnobs,
       );
     writeState(makeBaseState("plain"), options.stateDir);
     // plainLaunch owns the TTY guard, the flow:<slug> contract line, the
@@ -1223,6 +1289,7 @@ function runFresh(
       overlay ? () => overlay.roots : options.pluginRootsScan,
       overlay?.addDir,
       options.env,
+      launchKnobs,
     );
 
   // Persist-then-verify-then-delete-on-failure: write state(phase=starting)
@@ -1512,6 +1579,29 @@ function runResume(
     return 1;
   }
 
+  // The switch list and compact window are fixed at launch: resume re-applies
+  // the saved values and never the live setting. A pipeline saved before the
+  // list existed (or with a malformed one) takes the current setting, saved
+  // only on a path that actually relaunches.
+  const resumeDisabled =
+    sanitizeDisabledFeatures(state.disabledFeatures) ??
+    readLaunchDefaults(options.readConfig).disabledFeatures ??
+    LEAN_FEATURES;
+  const saveDisabled =
+    JSON.stringify(state.disabledFeatures) !== JSON.stringify(resumeDisabled);
+  const resumeKnobs = (): LaunchKnobs => {
+    const autoCompactWindow = parseAutoCompactWindow(state.autoCompactWindow);
+    if (
+      state.autoCompactWindow !== undefined &&
+      autoCompactWindow === undefined
+    ) {
+      console.error(
+        `flow feature resume: saved --autocompact value '${state.autoCompactWindow}' is no longer valid (expected ${AUTO_COMPACT_EXPECTED}); relaunching with no window.`,
+      );
+    }
+    return { disabled: resumeDisabled, autoCompactWindow };
+  };
+
   // Launcher dispatch: flag > the pipeline's recorded state.launcher >
   // config > default-plain. Resolved before any tmux window probe so a
   // plain pipeline resumes without tmux on PATH at all.
@@ -1526,7 +1616,8 @@ function runResume(
   const overlay = resumeOverlay(slug, options.overlaysDir);
   if (backend.id === "plain") {
     const plainWorktree = resumeWorktree(state, slug);
-    const plainSettings = launchSettingsPathFor(options);
+    const plainKnobs = resumeKnobs();
+    const plainSettings = launchSettingsPathFor(options, resumeDisabled);
     // Scanned once, same rationale as the create-path fix above.
     const roots =
       overlay?.roots ?? (options.pluginRootsScan ?? scanPluginRoots)();
@@ -1540,7 +1631,20 @@ function runResume(
         state.model,
         () => roots,
         overlay?.addDir,
+        plainKnobs,
       );
+    // Back-fill the list only when plainResume will not refuse (a live pipeline
+    // is refused, --force included).
+    if (
+      saveDisabled &&
+      livenessOf(state, options.plainDeps?.liveness) !== "alive"
+    ) {
+      const current = readState(slug, options.stateDir) ?? state;
+      writeState(
+        { ...current, disabledFeatures: [...resumeDisabled] },
+        options.stateDir,
+      );
+    }
     // plainResume owns the alive-refusal (a plain terminal cannot be
     // reclaimed, --force included), the TTY guard, and the contract line.
     return plainResume(
@@ -1587,7 +1691,7 @@ function runResume(
   // predates both. Either way the resumed session re-pre-authorizes the
   // worktree as an MCP workspace root.
   const worktree = resumeWorktree(state, slug);
-  const settingsPath = launchSettingsPathFor(options);
+  const settingsPath = launchSettingsPathFor(options, resumeDisabled);
   const seed = flowPipelineResumeSeed(slug);
   const command =
     options.command ??
@@ -1600,6 +1704,7 @@ function runResume(
       overlay ? () => overlay.roots : options.pluginRootsScan,
       overlay?.addDir,
       options.env,
+      resumeKnobs(),
     );
   // Verify the relaunched process stays up AND consumes the resume seed, same as
   // the fresh path — a bare respawn/create exit code only proves tmux forked the
@@ -1624,7 +1729,12 @@ function runResume(
     const preClear = readState(slug, options.stateDir);
     if (preClear != null) {
       writeState(
-        { ...preClear, seed, seedIngest: undefined },
+        {
+          ...preClear,
+          seed,
+          seedIngest: undefined,
+          ...(saveDisabled ? { disabledFeatures: [...resumeDisabled] } : {}),
+        },
         options.stateDir,
       );
     }
@@ -1895,6 +2005,7 @@ function launchArgv(
   pluginRootsScan: () => string[] = scanPluginRoots,
   overlayDir?: string,
   env: NodeJS.ProcessEnv = process.env,
+  launch: LaunchKnobs = {},
 ): string[] {
   // Extracted once so the --plugin-dir entries below (via claudeArgv) and
   // the PATH= env-prefix entry cannot disagree about which roots are live.
@@ -1942,6 +2053,7 @@ function launchArgv(
       model,
       roots,
       overlayDir,
+      launch,
     ),
   ];
 }
@@ -1983,6 +2095,7 @@ function claudeArgv(
   model?: ModelAlias,
   roots: readonly string[] = scanPluginRoots(),
   overlayDir?: string,
+  launch: LaunchKnobs = {},
 ): string[] {
   // `overlayDir` is one pipeline's private skill copy (`~/.flow/overlays/<slug>`),
   // never `~/.flow` or the whole overlays dir: sub-skills Read siblings from it.
@@ -1995,7 +2108,10 @@ function claudeArgv(
   ];
   const withModel = model ? [...base, "--model", model] : base;
   const withEffort = effort ? [...withModel, "--effort", effort] : withModel;
-  return [...withEffort, "--settings", settingsPath];
+  const withWindow = launch.autoCompactWindow
+    ? [...withEffort, "--autocompact", launch.autoCompactWindow]
+    : withEffort;
+  return [...withWindow, "--settings", settingsPath];
 }
 
 /** Absolute path to a flow hook script (`bin/<helper>.ts`), resolved relative
@@ -2168,8 +2284,10 @@ export function launchSettingsPermissions(): {
  * then resolve to the checkout path, so the content differs and is rewritten.
  */
 export function ensureLaunchSettings(
-  settingsPath: string = flowLaunchSettingsPath(),
+  settingsPathArg?: string,
+  disabled: readonly LeanFeature[] = [],
 ): void {
+  const settingsPath = settingsPathArg ?? flowLaunchSettingsPath(disabled);
   const guardCommand = resolveDocReadGuardCommand();
   const echoCommand = resolveRequestEchoHookCommand();
   const desired =
@@ -2214,6 +2332,7 @@ export function ensureLaunchSettings(
           ],
         },
         permissions: launchSettingsPermissions(),
+        ...leanSessionSettings(disabled),
       },
       null,
       2,
@@ -2278,16 +2397,31 @@ export function flowPipelineResumeSeed(slug: string): string {
   );
 }
 
+/** Launch knobs beyond the positional parameters: the switch list and the compact window. */
+type LaunchKnobs = {
+  disabled?: readonly LeanFeature[];
+  autoCompactWindow?: string;
+};
+
+/** A saved switch list read back at resume: a non-list counts as absent, unknown names are dropped. */
+function sanitizeDisabledFeatures(raw: unknown): LeanFeature[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return LEAN_FEATURES.filter((f) => raw.includes(f));
+}
+
 /**
  * Resolves the flow-scoped `claude --settings` path: the explicit option, then
  * a `FLOW_LAUNCH_SETTINGS_PATH` env override (tests redirect it off the real
- * ~/.flow), then the default constant.
+ * ~/.flow), then the default set's file, or the file named for `disabled`.
  */
-function launchSettingsPathFor(options: FeatureOptions): string {
+function launchSettingsPathFor(
+  options: FeatureOptions,
+  disabled?: readonly LeanFeature[],
+): string {
   return (
     options.launchSettingsPath ??
     process.env.FLOW_LAUNCH_SETTINGS_PATH ??
-    flowLaunchSettingsPath()
+    flowLaunchSettingsPath(disabled)
   );
 }
 
@@ -2306,10 +2440,11 @@ function buildLaunchCommand(
   pluginRootsScan?: () => string[],
   overlayDir?: string,
   env?: NodeJS.ProcessEnv,
+  launch?: LaunchKnobs,
 ): string[] {
   warnOnPersonalAskEntry(process.env, os.homedir());
   try {
-    ensureLaunchSettings(settingsPath);
+    ensureLaunchSettings(settingsPath, launch?.disabled);
   } catch (err) {
     process.stderr.write(
       `warning: could not write flow launch settings (${err instanceof Error ? err.message : String(err)}) — this session launches without the .env read guard\n`,
@@ -2327,6 +2462,7 @@ function buildLaunchCommand(
     pluginRootsScan,
     overlayDir,
     env,
+    launch,
   );
 }
 
@@ -2344,10 +2480,11 @@ function buildPlainCommand(
   model?: ModelAlias,
   pluginRootsScan?: () => string[],
   overlayDir?: string,
+  launch?: LaunchKnobs,
 ): string[] {
   warnOnPersonalAskEntry(process.env, os.homedir());
   try {
-    ensureLaunchSettings(settingsPath);
+    ensureLaunchSettings(settingsPath, launch?.disabled);
   } catch (err) {
     process.stderr.write(
       `warning: could not write flow launch settings (${err instanceof Error ? err.message : String(err)}) — this session launches without the .env read guard\n`,
@@ -2361,6 +2498,7 @@ function buildPlainCommand(
     model,
     (pluginRootsScan ?? scanPluginRoots)(),
     overlayDir,
+    launch,
   );
 }
 

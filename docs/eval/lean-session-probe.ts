@@ -1,0 +1,135 @@
+#!/usr/bin/env bun
+/**
+ * Lean-session probe. Starts one two-turn headless Claude Code session with an
+ * empty settings file and one with every lean switch, then reports what left
+ * the session and the tokens the last request saved.
+ *
+ * Usage: bun docs/eval/lean-session-probe.ts [--json]
+ * Exit 0 on a completed comparison; exit 2 with a named reason when `claude`
+ * is missing, not logged in, or an arm produced no init event.
+ *
+ * Runs against the real home folder (a substitute home loads no connectors or
+ * synced skills in either arm) and a temp cwd. Never touches the user's own
+ * Claude settings.
+ */
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runClaude } from "../../bin/flow-plugin-probe";
+import { parseStream } from "../../bin/lib/eval-transcript";
+import { leanSessionSettings } from "../../bin/lib/lean-session-settings";
+import {
+  diffSurfaces,
+  sessionSurface,
+  type SessionSurface,
+  type SurfaceDiff,
+} from "./lean-session-surface";
+
+export { diffSurfaces, sessionSurface };
+export type { SessionSurface, SurfaceDiff };
+
+class ProbeError extends Error {}
+
+function sessionIdOf(stdout: string): string | undefined {
+  const { events } = parseStream(stdout);
+  const e = events.find((x) => typeof x.session_id === "string");
+  return e?.session_id as string | undefined;
+}
+
+async function runArm(
+  name: string,
+  settingsPath: string,
+  cwd: string,
+): Promise<SessionSurface> {
+  const base = [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--settings",
+    settingsPath,
+  ];
+  const opts = { cwd, timeoutMs: 180_000 };
+  const first = await runClaude(
+    [...base, "Reply with the single word ok."],
+    opts,
+  );
+  if (first.spawnError)
+    throw new ProbeError(`claude is not available (${first.spawnError})`);
+  if (first.timedOut)
+    throw new ProbeError(`${name} arm timed out on its first request`);
+  if (/not logged in|please run \/login/i.test(first.stdout + first.stderr)) {
+    throw new ProbeError("claude is not logged in");
+  }
+  const id = sessionIdOf(first.stdout);
+  const one = sessionSurface(first.stdout);
+  if (!one || !id) throw new ProbeError(`${name} arm produced no init event`);
+  const second = await runClaude(
+    [...base, "--resume", id, "Reply with the single word done."],
+    opts,
+  );
+  const two = sessionSurface(second.stdout);
+  if (!two)
+    throw new ProbeError(
+      `${name} arm produced no init event on its second request`,
+    );
+  return {
+    firstTurnTokens: two.firstTurnTokens,
+    tools: [...new Set([...one.tools, ...two.tools])],
+    mcpServers: [...new Set([...one.mcpServers, ...two.mcpServers])],
+    skills: [...new Set([...one.skills, ...two.skills])],
+  };
+}
+
+async function main(): Promise<void> {
+  const json = process.argv.includes("--json");
+  delete process.env.FLOW_PIPELINE;
+  const dir = await mkdtemp(join(tmpdir(), "lean-probe-"));
+  try {
+    const empty = join(dir, "empty.json");
+    const lean = join(dir, "lean.json");
+    await writeFile(empty, "{}\n");
+    await writeFile(
+      lean,
+      `${JSON.stringify(leanSessionSettings(), null, 2)}\n`,
+    );
+    const before = await runArm("baseline", empty, dir);
+    const after = await runArm("lean", lean, dir);
+    const diff = diffSurfaces(before, after);
+    console.log(
+      json
+        ? JSON.stringify({ before, after, diff }, null, 2)
+        : renderText(before, after, diff),
+    );
+  } catch (err) {
+    if (err instanceof ProbeError) {
+      console.error(`lean-session-probe: ${err.message}`);
+      process.exitCode = 2;
+    } else {
+      throw err;
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function renderText(
+  before: SessionSurface,
+  after: SessionSurface,
+  d: SurfaceDiff,
+): string {
+  const list = (xs: string[]) => (xs.length ? xs.join(", ") : "(none)");
+  return [
+    `tokens, last request: ${before.firstTurnTokens} -> ${after.firstTurnTokens} (saved ${d.tokensSaved})`,
+    `removed tools: ${list(d.removedTools)}`,
+    `removed servers: ${list(d.removedMcpServers)}`,
+    `removed skills: ${list(d.removedSkills)}`,
+    `missing required: ${list(d.missingRequired)}`,
+    `unproven switches: ${list(d.unprovenSwitches)}`,
+    `unobserved switches: ${list(d.unobservedSwitches)}`,
+  ].join("\n");
+}
+
+if (import.meta.main) {
+  await main();
+}
