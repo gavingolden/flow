@@ -30,9 +30,9 @@ const log = (...phases: string[]) =>
   phases.map((phase, i) => ({ phase, at: at(i + 1) }));
 
 describe("howEnded", () => {
-  it("says the state is gone and where it was last shown", () => {
+  it("says only that how it ended is not on record, and where it was last shown", () => {
     expect(howEnded("gated", null, true)).toBe(
-      "closed — its state is gone (flow done); last shown at gated",
+      "closed — how it ended is not on record (last shown at gated)",
     );
   });
 
@@ -142,7 +142,7 @@ describe("departureLines", () => {
       () => true,
     );
     expect(lines).toContain(
-      "- kept — closed — its state is gone (flow done); last shown at implementing",
+      "- kept — closed — how it ended is not on record (last shown at implementing)",
     );
     expect(departureLines(null, new Set(), read, () => true)).toEqual([]);
   });
@@ -159,7 +159,7 @@ describe("departureLines", () => {
         () => true,
       ),
     ).toEqual([
-      "- #812 gone — closed — its state is gone (flow done); last shown at gated",
+      "- #812 gone — closed — how it ended is not on record (last shown at gated)",
     ]);
   });
 
@@ -174,7 +174,7 @@ describe("departureLines", () => {
         () => true,
       ),
     ).toEqual([
-      "- older — closed — its state is gone (flow done); last shown at implementing",
+      "- older — closed — how it ended is not on record (last shown at implementing)",
     ]);
   });
 

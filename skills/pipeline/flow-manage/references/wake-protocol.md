@@ -8,10 +8,10 @@ Run `flow-manager-ctl scope show`. It prints one JSON object: `scopes`
 (`[{scope, origin}]`), `focus`, `pendingResolve`, `pipelines` (the live ones,
 `[{slug, phase}]`) and `finished` (the in-scope pipelines already merged or
 cancelled, `[{slug, phase}]`). Its first call also tells `flow manage` that you
-started; nothing else does. Then run `flow-manager-ctl status` and print its
-output verbatim as the start report, as the last thing in your final message.
-Go to "Arm the waiter". The first wake may follow within seconds: it carries
-the pauses already waiting, as `new` events.
+started; nothing else does. Then go to "Arm the waiter", and only after the
+waiter is armed run `flow-manager-ctl status` and print its output verbatim as
+the start report, as the last text of your final message. The first wake may
+follow within seconds: it carries the pauses already waiting, as `new` events.
 
 ## Arm the waiter
 
@@ -85,11 +85,12 @@ new scope.
 
 ## Turn end
 
-1. Run `flow-manager-ctl status` once if this turn has not already, and print
-   it verbatim at the end of the final message. The Stop hook blocks once when
-   its mode, count or departure lines are missing.
-2. `flow-manager-ctl ack` if you handled a wake, then `flow-manager-wait
+1. `flow-manager-ctl ack` if you handled a wake, then `flow-manager-wait
 --ensure` as in "Arm the waiter".
+2. Run `flow-manager-ctl status` once if this turn has not already, after every
+   other tool call, and print it verbatim as the last text of the final
+   message. The Stop hook reads only the text after your last tool call, and
+   blocks once when its mode, count or departure lines are missing.
 3. End the turn.
 
 ## Owner words

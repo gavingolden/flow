@@ -40,6 +40,19 @@ describe("the manager prose pins the verbatim status print", () => {
     expect(wake).not.toContain("and a short report");
   });
 
+  it.each(parts.slice(0, 2).concat(parts.slice(3)))(
+    "%s puts the status call after arming the waiter",
+    (_name, text) => {
+      const status = text.lastIndexOf("flow-manager-ctl status");
+      const arm = Math.max(
+        text.toLowerCase().indexOf("arm the waiter"),
+        text.indexOf("--ensure"),
+      );
+      expect(arm).toBeGreaterThanOrEqual(0);
+      expect(status).toBeGreaterThan(arm);
+    },
+  );
+
   it("explains that scope show lists finished pipelines separately", () => {
     expect(section(wake, "## Start")).toContain("finished");
   });

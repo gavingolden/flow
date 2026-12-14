@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeManagerRecord, type ManagerRecord } from "./manager-record";
 import { stateInScope, updateScope } from "./manager-scope";
 import {
+  AGE_FLAG_MS,
+  ageFlag,
+  costFlag,
   limitsLine,
   renderManagerStatus,
   writeManagerStatus,
@@ -493,6 +496,19 @@ describe("cost flag", () => {
   it("leaves a run below 1.5x the typical cost unflagged", () => {
     expect(row(60)).toMatch(/\| \$60\.00 \|/);
     expect(row(60)).not.toContain("typical run");
+  });
+});
+
+describe("flag thresholds at their edges", () => {
+  it("flags a cost at 1.5x the $46.42 median and not a cent below", () => {
+    expect(costFlag(69.63)).toBe("$69.63 (1.5x a typical run, $46.42)");
+    expect(costFlag(69.62)).toBeNull();
+  });
+
+  it("flags a pause at exactly 24 h and not a millisecond before", () => {
+    expect(AGE_FLAG_MS).toBe(24 * 3_600_000);
+    expect(ageFlag(AGE_FLAG_MS)).toBe("waiting 1d on you");
+    expect(ageFlag(AGE_FLAG_MS - 1)).toBeNull();
   });
 });
 

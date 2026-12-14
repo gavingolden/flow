@@ -96,6 +96,8 @@ export function diffSnapshot(
     inScope: (s: PipelineState) => boolean;
     scope: ScopeFile | null;
     stopWhenIdle?: boolean;
+    /** Wake events already raised and not yet acked: idle waits until the manager has worked them. */
+    outstanding?: boolean;
   },
 ): { events: WakeEvent[]; next: SeenStore } {
   const events: WakeEvent[] = [];
@@ -199,7 +201,7 @@ export function diffSnapshot(
     events.push({ kind: "scope-changed" });
   }
 
-  if (!baseline && opts.stopWhenIdle) {
+  if (!baseline && opts.stopWhenIdle && !opts.outstanding) {
     // An empty or unmatched scope has nothing to be idle about: it never stops the manager.
     const everScoped =
       states.some((s) => opts.inScope(s)) ||

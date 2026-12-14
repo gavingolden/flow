@@ -460,6 +460,25 @@ describe("flow-manager-wait", () => {
     expect(kinds).toContain("idle");
   });
 
+  it("a fresh stop-when-idle start wakes on the inherited pause alone; idle only after the ack", async () => {
+    writeManagerRecord(
+      liveRecord({ startedAt: new Date(T0).toISOString(), stopWhenIdle: true }),
+      home,
+    );
+    put("a", "gated");
+    const h = harness();
+    await run(["--settle", "10"], h.deps);
+    expect(result(h).events).toEqual([
+      { kind: "new", slug: "a", repo: "flow", to: "gated" },
+    ]);
+    ackWake(home);
+    const h2 = harness();
+    await run(["--settle", "0"], h2.deps);
+    expect(result(h2).events.map((e: { kind: string }) => e.kind)).toEqual([
+      "idle",
+    ]);
+  });
+
   it("--stop-when-idle ignores another repo's busy pipelines, even when the scope names that repo", async () => {
     scopeTo(["repo:flow", "repo:other"]);
     writeManagerRecord(

@@ -76,7 +76,7 @@ export function howEnded(
   inScope: boolean,
 ): string {
   if (state === null) {
-    return `closed — its state is gone (flow done); last shown at ${lastPhase}`;
+    return `closed — how it ended is not on record (last shown at ${lastPhase})`;
   }
   if (!inScope) return "left the scope";
   if (state.phase === "merged") {
