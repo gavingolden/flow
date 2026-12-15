@@ -10,11 +10,9 @@ import {
   type Deps,
   GATED_NEXT_ACTION,
 } from "./flow-notify";
-import {
-  DEFAULT_NEXT_ACTION,
-  NEXT_ACTION_BY_REASON,
-  nextActionHeadline,
-} from "./flow-gate-summary";
+import { NEXT_ACTION_BY_REASON, nextActionHeadline } from "./flow-gate-summary";
+
+const CATCH_ALL_HEADLINE = nextActionHeadline("unclassified");
 
 describe("parseArgs", () => {
   it("requires --status", () => {
@@ -119,21 +117,19 @@ describe("buildPayload", () => {
     expect(payload.message.startsWith("Next: Read the failure log")).toBe(true);
   });
 
-  it("needs-human without a tag falls back to DEFAULT_NEXT_ACTION with the slug substituted", () => {
+  it("needs-human without a tag leads with the unclassified headline", () => {
     const payload = buildPayload({
       status: "needs-human",
       slug: "csv-export",
       reason: "stopped",
     });
-    expect(payload.message).toBe(
-      `Next: ${DEFAULT_NEXT_ACTION.replace("<slug>", "csv-export")} — stopped`,
-    );
+    expect(payload.message).toBe(`Next: ${CATCH_ALL_HEADLINE} — stopped`);
   });
 
-  it("needs-human with no tag and no TLDR carries just the action", () => {
+  it("needs-human with no tag and no TLDR carries just the unclassified headline", () => {
     expect(
       buildPayload({ status: "needs-human", slug: "csv-export" }).message,
-    ).toBe(`Next: ${DEFAULT_NEXT_ACTION.replace("<slug>", "csv-export")}`);
+    ).toBe(`Next: ${CATCH_ALL_HEADLINE}`);
   });
 
   it("leaves <slug> untouched when no slug is resolved", () => {
@@ -141,7 +137,40 @@ describe("buildPayload", () => {
       buildPayload({ status: "needs-human", tag: "state-missing-on-resume" })
         .message,
     ).toContain("<description>");
-    expect(buildPayload({ status: "needs-human" }).message).toContain("<slug>");
+    expect(
+      buildPayload({ status: "needs-human", tag: "gh-error" }).message,
+    ).toContain("Fix GitHub access");
+  });
+
+  it("an unknown --tag leads with the unclassified headline, never the generic line", () => {
+    const payload = buildPayload({
+      status: "needs-human",
+      slug: "csv-export",
+      tag: "made-up-name",
+    });
+    expect(payload.message).toBe(`Next: ${CATCH_ALL_HEADLINE}`);
+    expect(payload.message).not.toContain("see scrollback above");
+    expect(payload.subtitle).toBe("csv-export · unclassified: made-up-name");
+  });
+
+  it("cuts a long detail in the subtitle to 40 characters", () => {
+    const payload = buildPayload({
+      status: "needs-human",
+      slug: "csv-export",
+      tag: `credentials-needed: ${"k".repeat(200)}`,
+    });
+    expect(payload.subtitle).toBe(
+      `csv-export · credentials-needed: ${"k".repeat(40)}…`,
+    );
+    expect(payload.message).toBe(
+      `Next: ${nextActionHeadline("credentials-needed")}`,
+    );
+  });
+
+  it("a tagless needs-human subtitle names the unclassified class", () => {
+    expect(
+      buildPayload({ status: "needs-human", slug: "csv-export" }).subtitle,
+    ).toBe("csv-export · unclassified");
   });
 
   it("substitutes <pr> from --url for pr-closed-without-merge", () => {
@@ -197,7 +226,7 @@ describe("buildPayload", () => {
 
   it("browser-retry-pending maps to its own retry recipe, not the default action", () => {
     const action = nextActionHeadline("browser-retry-pending");
-    expect(action).not.toBe(DEFAULT_NEXT_ACTION);
+    expect(action).not.toBe(CATCH_ALL_HEADLINE);
     expect(action).toBe(
       "Reply retry in the pipeline window to re-run the open browser checks, then the merge gate.",
     );
@@ -495,7 +524,7 @@ describe("dispatch", () => {
       resolveSlug: () => null,
     });
     const result = dispatch(
-      { status: "needs-human", reason: "verify-exhausted" },
+      { status: "merged", reason: "all checks green" },
       deps,
     );
     expect(result).toMatchObject({ dispatched: true });

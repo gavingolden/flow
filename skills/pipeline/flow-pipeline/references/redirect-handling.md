@@ -67,7 +67,7 @@ before I clear`. Means "flush the load-bearing conversational
 
 Inputs that don't clearly fall into one of these are **ambiguous** —
 ask one clarifying question; if still unclear, escalate `NEEDS HUMAN:
-input-ambiguous`.
+owner-decision: <what was ambiguous>`.
 
 ## Code-change redirects route through /flow-coder
 

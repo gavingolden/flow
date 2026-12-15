@@ -4,11 +4,14 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_NEXT_ACTION,
+  CATCH_ALL_REASON,
+  GENERAL_REASON_CLASSES,
   NEXT_ACTION_BY_REASON,
   WHY_BY_REASON,
+  formatReason,
   nextActionHeadline,
   parseArgs,
+  parseReason,
   render,
   renderCleanup,
   run,
@@ -314,15 +317,17 @@ describe("render — needs-human WHY row (--why -> per-reason default -> omit)",
     expect(whyRows(out)).toEqual([`WHY: ${WHY_BY_REASON["verify-exhausted"]}`]);
   });
 
-  it("[negative] an unknown tag renders no WHY row in either view and the sentinel stays last", () => {
+  it("an unknown tag renders the catch-all WHY naming it, in either view, and the sentinel stays last", () => {
     for (const lens of ["dev", "pm"] as const) {
       const out = render({
         status: "needs-human",
         reason: "made-up-tag",
         lens,
       });
-      expect(whyRows(out), lens).toEqual([]);
-      expect(finalLine(out)).toBe("NEEDS HUMAN: made-up-tag");
+      expect(whyRows(out), lens).toEqual([
+        `WHY: ${WHY_BY_REASON[CATCH_ALL_REASON]} (made-up-tag)`,
+      ]);
+      expect(finalLine(out)).toBe("NEEDS HUMAN: unclassified: made-up-tag");
     }
   });
 
@@ -613,22 +618,37 @@ describe("render — needs-human (per-reason mapping)", () => {
       status: "needs-human",
       reason: "coder-safeguards-stop",
     });
-    expect(out).not.toContain(`NEXT ACTION: ${DEFAULT_NEXT_ACTION}`);
+    expect(out).not.toContain(
+      `NEXT ACTION: ${NEXT_ACTION_BY_REASON[CATCH_ALL_REASON]}`,
+    );
     expect(out).toContain("flow-safeguards compact --in-place <file>");
     expect(out).toContain("reply done in the pipeline window");
     expect(finalLine(out)).toBe("NEEDS HUMAN: coder-safeguards-stop");
   });
 
-  it("falls back to DEFAULT_NEXT_ACTION for an unmapped reason", () => {
+  it("files an unmapped reason under unclassified with its text as the detail", () => {
     const out = render({ status: "needs-human", reason: "made-up-tag" });
-    expect(out).toContain(`NEXT ACTION: ${DEFAULT_NEXT_ACTION}`);
-    expect(finalLine(out)).toBe("NEEDS HUMAN: made-up-tag");
+    expect(out).toContain(
+      `NEXT ACTION: ${NEXT_ACTION_BY_REASON[CATCH_ALL_REASON]}`,
+    );
+    expect(out).toContain("(made-up-tag)");
+    expect(finalLine(out)).toBe("NEEDS HUMAN: unclassified: made-up-tag");
   });
 
-  it("falls back to DEFAULT_NEXT_ACTION when no reason is provided", () => {
+  it("renders the catch-all with no detail when no reason is provided", () => {
     const out = render({ status: "needs-human" });
-    expect(out).toContain(`NEXT ACTION: ${DEFAULT_NEXT_ACTION}`);
-    expect(finalLine(out)).toBe("NEEDS HUMAN: <reason>");
+    expect(out).toContain(
+      `NEXT ACTION: ${NEXT_ACTION_BY_REASON[CATCH_ALL_REASON]}`,
+    );
+    expect(out).toContain("no detail was given");
+    expect(finalLine(out)).toBe("NEEDS HUMAN: unclassified");
+  });
+
+  it("[negative] a bare 'unclassified' reason has no detail — the detail is never the class word", () => {
+    const out = render({ status: "needs-human", reason: "unclassified" });
+    expect(out).not.toContain("(unclassified)");
+    expect(out).toContain("no detail was given");
+    expect(finalLine(out)).toBe("NEEDS HUMAN: unclassified");
   });
 
   it("puts the task-tool-unavailable spawn site on the WHY row, never on NEXT ACTION", () => {
@@ -771,17 +791,23 @@ describe("render — needs-human (per-reason mapping)", () => {
     expect(whyForReason("task-tool-unavailable")).not.toContain("spawn site");
   });
 
-  it("[negative] a colon-bearing reason with an embedded line break yields no WHY", () => {
-    expect(whyForReason("task-tool-unavailable: site\ninjected")).toBe("");
-    expect(whyForReason("task-tool-unavailable: site\rinjected")).toBe("");
-    expect(whyForReason("ci-hang:\nextra")).toBe("");
+  it("[negative] a reason with an embedded line break is collapsed to one line, never a second WHY line", () => {
+    expect(whyForReason("task-tool-unavailable: site\ninjected")).toBe(
+      `${WHY_BY_REASON["task-tool-unavailable"]} (spawn site: site injected)`,
+    );
+    expect(whyForReason("ci-hang:\nextra")).toBe(WHY_BY_REASON["ci-hang"]);
+    expect(whyForReason("ci-hang\nextra")).not.toMatch(/[\r\n]/);
   });
 
-  it("[negative] an inherited object key as a reason resolves as unknown, not a prototype member", () => {
+  it("[negative] an inherited object key as a reason resolves as unclassified, not a prototype member", () => {
     for (const reason of ["constructor", "toString", "__proto__"]) {
-      expect(whyForReason(reason), reason).toBe("");
+      expect(parseReason(reason), reason).toEqual({
+        cls: CATCH_ALL_REASON,
+        detail: reason,
+        listed: false,
+      });
       expect(nextActionHeadline(reason), reason).toBe(
-        DEFAULT_NEXT_ACTION.split("\n")[0],
+        NEXT_ACTION_BY_REASON[CATCH_ALL_REASON].split("\n")[0],
       );
     }
   });
@@ -1955,7 +1981,7 @@ describe("run (end-to-end CLI)", () => {
           "some-reason",
         ],
         slug: "escape-check-needs-human",
-        expected: "NEEDS HUMAN: some-reason",
+        expected: "NEEDS HUMAN: unclassified: some-reason",
       },
       {
         args: ["--status", "cancelled"],
@@ -2644,9 +2670,12 @@ describe("run (end-to-end CLI)", () => {
       );
       expect(rc).toBe(0);
       const body = fs.readFileSync(checkpointBodyPath(slug, tmpRoot), "utf8");
-      expect(body).toContain("ci-hang injected-line");
+      expect(body).toContain("(unclassified: ci-hang injected-line)");
       expect(body).not.toContain("ci-hang\ninjected-line");
-      expect(body.split("\n")).toHaveLength(5); // 4 lines + trailing newline
+      // 4 body lines (the catch-all's recipe adds its own step lines) plus the
+      // trailing newline — the injected line break adds none.
+      const recipeLines = NEXT_ACTION_BY_REASON[CATCH_ALL_REASON].split("\n");
+      expect(body.split("\n")).toHaveLength(5 + recipeLines.length - 1);
     });
 
     it("a throw writing the checkpoint body (arm never reached) still emits a false checkpointed banner to stderr", () => {
@@ -2797,8 +2826,97 @@ describe("run (end-to-end CLI)", () => {
         expect(terminals).toHaveLength(1);
         expect(terminals[0].attrs.status).toBe(status);
         expect(terminals[0].attrs.reason).toBe("ci-hang");
+        expect(terminals[0].attrs.reason_detail).toBeNull();
+        // reason_listed is a needs-human-only attribute.
+        expect("reason_listed" in terminals[0].attrs).toBe(
+          status === "needs-human",
+        );
       },
     );
+
+    let terminalCase = 0;
+    function terminalAttrs(args: string[]) {
+      const slug = `terminal-telemetry-case-${++terminalCase}-slug`;
+      seedState(slug, { phase: "gating" });
+      const { rc } = captureStdout(() =>
+        run([...args, "--slug", slug], { stateDir: tmpRoot }),
+      );
+      expect(rc).toBe(0);
+      const rows = fs
+        .readFileSync(telemetryPath, "utf8")
+        .split("\n")
+        .filter((l) => l.length > 0)
+        .map((l) => JSON.parse(l))
+        .filter((l) => l.event === "run.terminal");
+      expect(rows).toHaveLength(1);
+      return rows[0].attrs as Record<string, unknown>;
+    }
+
+    it("splits a listed '<class>: <detail>' reason into reason, reason_detail and reason_listed", () => {
+      const attrs = terminalAttrs([
+        "--status",
+        "needs-human",
+        "--reason",
+        "permission-denied: git push",
+      ]);
+      expect(attrs.reason).toBe("permission-denied");
+      expect(attrs.reason_detail).toBe("git push");
+      expect(attrs.reason_listed).toBe(true);
+    });
+
+    it("records an unknown name as unclassified, keeps the text and marks it unlisted", () => {
+      const attrs = terminalAttrs([
+        "--status",
+        "needs-human",
+        "--reason",
+        "made-up-name",
+      ]);
+      expect(attrs.reason).toBe("unclassified");
+      expect(attrs.reason_detail).toBe("made-up-name");
+      expect(attrs.reason_listed).toBe(false);
+    });
+
+    it("records a missing reason as unclassified with a null detail, unlisted", () => {
+      const attrs = terminalAttrs(["--status", "needs-human"]);
+      expect(attrs.reason).toBe("unclassified");
+      expect(attrs.reason_detail).toBeNull();
+      expect(attrs.reason_listed).toBe(false);
+    });
+
+    it("a bare 'unclassified' is listed with a null detail", () => {
+      const attrs = terminalAttrs([
+        "--status",
+        "needs-human",
+        "--reason",
+        "unclassified",
+      ]);
+      expect(attrs.reason_detail).toBeNull();
+      expect(attrs.reason_listed).toBe(true);
+    });
+
+    it("caps reason_detail at 200 characters with an ellipsis", () => {
+      const attrs = terminalAttrs([
+        "--status",
+        "needs-human",
+        "--reason",
+        `worktree-create-failed: ${"x".repeat(500)}`,
+      ]);
+      const detail = attrs.reason_detail as string;
+      expect(detail).toHaveLength(200);
+      expect(detail.endsWith("…")).toBe(true);
+    });
+
+    it("keeps a gated reason as given with a null detail", () => {
+      const attrs = terminalAttrs([
+        "--status",
+        "gated",
+        "--reason",
+        "anything at all",
+      ]);
+      expect(attrs.reason).toBe("anything at all");
+      expect(attrs.reason_detail).toBeNull();
+      expect("reason_listed" in attrs).toBe(false);
+    });
 
     it("awaiting-approval records no run.terminal event (not a terminal status)", () => {
       const slug = "terminal-telemetry-awaiting-approval-slug";
@@ -3468,5 +3586,152 @@ describe("close-readiness WINDOW row and exact next steps", () => {
     expect(rec?.source).toBe("gate");
     expect(rec?.phase).toBe("merged");
     expect(rec?.window).toBe("✗ not ready — 1 item undecided");
+  });
+});
+
+describe("parseReason", () => {
+  it("resolves '<class>: <detail>' to the class and a one-line detail", () => {
+    expect(parseReason("credentials-needed: OPENAI_API_KEY")).toEqual({
+      cls: "credentials-needed",
+      detail: "OPENAI_API_KEY",
+      listed: true,
+    });
+  });
+
+  it("normalizes case and surrounding whitespace in the class", () => {
+    expect(parseReason(" Ci-Hang ")).toEqual({
+      cls: "ci-hang",
+      detail: null,
+      listed: true,
+    });
+  });
+
+  it("treats a bare 'unclassified' as listed with no detail", () => {
+    expect(parseReason("unclassified")).toEqual({
+      cls: "unclassified",
+      detail: null,
+      listed: true,
+    });
+  });
+
+  it("treats a missing or blank reason as unlisted unclassified with no detail", () => {
+    const missing = { cls: "unclassified", detail: null, listed: false };
+    expect(parseReason(undefined)).toEqual(missing);
+    expect(parseReason("   ")).toEqual(missing);
+  });
+
+  it("keeps an unknown name's text, collapsed to one line, as the detail", () => {
+    expect(parseReason("made-up-name")).toEqual({
+      cls: "unclassified",
+      detail: "made-up-name",
+      listed: false,
+    });
+    expect(parseReason("two\nlines: here").detail).toBe("two lines: here");
+  });
+
+  it("formats back to '<class>' or '<class>: <detail>'", () => {
+    expect(formatReason(parseReason("ci-hang"))).toBe("ci-hang");
+    expect(formatReason(parseReason("Ci-Hang: stuck job"))).toBe(
+      "ci-hang: stuck job",
+    );
+    expect(formatReason(parseReason("made-up-name"))).toBe(
+      "unclassified: made-up-name",
+    );
+  });
+});
+
+describe("render — general reason classes", () => {
+  const catchAllRecipe = NEXT_ACTION_BY_REASON[CATCH_ALL_REASON];
+
+  it.each(GENERAL_REASON_CLASSES.filter((c) => c !== CATCH_ALL_REASON))(
+    "'%s' renders its own recipe, never the catch-all's",
+    (cls) => {
+      const out = render({ status: "needs-human", reason: cls });
+      expect(out).toContain(`NEXT ACTION: ${NEXT_ACTION_BY_REASON[cls]}`);
+      expect(out).not.toContain(`NEXT ACTION: ${catchAllRecipe}`);
+      expect(finalLine(out)).toBe(`NEEDS HUMAN: ${cls}`);
+    },
+  );
+
+  it("every general class is a listed key with a recipe and a WHY", () => {
+    for (const cls of GENERAL_REASON_CLASSES) {
+      expect(NEXT_ACTION_BY_REASON[cls], cls).toBeTruthy();
+      expect(WHY_BY_REASON[cls], cls).toBeTruthy();
+    }
+  });
+
+  it("lists the same classes in failure-paths.md's 'Naming the stop' bullets", () => {
+    const doc = fs.readFileSync(
+      path.join(
+        __dirname,
+        "..",
+        "skills/pipeline/flow-pipeline/references/phases/failure-paths.md",
+      ),
+      "utf8",
+    );
+    const section = doc.slice(doc.indexOf("**Naming the stop.**"));
+    const bullets = [...section.matchAll(/^- `([a-z-]+)` — /gm)].map(
+      (m) => m[1],
+    );
+    expect(bullets).toEqual([...GENERAL_REASON_CLASSES]);
+  });
+
+  it("shows a detail that only matches the canned sentence", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "credentials-needed: token",
+    });
+    expect(out).toMatch(/WHY: .*\(token\)/);
+  });
+
+  it("appends the detail to an unrelated --why and keeps the sentinel byte-exact", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "credentials-needed: OPENAI_API_KEY",
+      why: "regen step stopped",
+    });
+    expect(out).toContain("WHY: regen step stopped (OPENAI_API_KEY)");
+    expect(finalLine(out)).toBe(
+      "NEEDS HUMAN: credentials-needed: OPENAI_API_KEY",
+    );
+  });
+
+  it("does not repeat a detail the --why already holds (case-insensitive)", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "credentials-needed: OPENAI_API_KEY",
+      why: "the openai_api_key was refused",
+    });
+    expect(out).toContain("WHY: the openai_api_key was refused\n");
+    expect(out).not.toContain("(OPENAI_API_KEY)");
+  });
+
+  it("shows the detail with the default WHY when no --why is passed", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "permission-denied: git push",
+    });
+    expect(out).toContain(
+      `WHY: ${WHY_BY_REASON["permission-denied"]} (git push)`,
+    );
+  });
+
+  it("keeps the spawn-site wording on the --why path for task-tool-unavailable", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "task-tool-unavailable: pr-review-fix-applier",
+      why: "no Task tool",
+    });
+    expect(out).toContain(
+      "WHY: no Task tool (spawn site: pr-review-fix-applier)",
+    );
+  });
+
+  it("the catch-all with a detail names it in WHY and never says 'no detail'", () => {
+    const out = render({ status: "needs-human", reason: "made-up-name" });
+    expect(out).toContain(
+      `WHY: ${WHY_BY_REASON[CATCH_ALL_REASON]} (made-up-name)`,
+    );
+    expect(out).not.toContain("no detail was given");
   });
 });

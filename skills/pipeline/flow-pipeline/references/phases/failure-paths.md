@@ -8,7 +8,7 @@ render failure leaves state.json non-terminal and `flow-stop-guard`
 keeps nudging — **then** fire the notification. The existing
 `# End conditions` sentinel contract is preserved either way (the
 helper's final stdout line is the byte-exact sentinel
-`NEEDS HUMAN: <reason>`):
+`NEEDS HUMAN: <normalized reason>`):
 
 ```bash
 flow-followups run --note-only > "$WORKTREE/.flow-tmp/followups-block.txt"  # captures the deferred LOCAL FOLLOW-UPS block (empty when log is empty)
@@ -38,13 +38,28 @@ recap](shared-gate-contracts.md#gate-stage-echo-verbatim-recap---echo-prose). PR
 (triage-ambiguous, worktree-create-failed, plan-missing) have no PR/plan, so
 `ECHO_PROSE_ARGS` stays empty and no recap is emitted.
 
-The helper looks up the `NEXT ACTION` text from
-`NEXT_ACTION_BY_REASON` in `bin/flow-gate-summary.ts` keyed off
-`<reason>`, falling back to `DEFAULT_NEXT_ACTION` for unmapped tags;
-the final line of stdout is the byte-exact sentinel
-`NEEDS HUMAN: <reason>`. Do **not** call `flow-remove-worktree` on
-escalation — leave the worktree + PR (and the JSONL log) intact so
-the user can inspect and resume.
+**Naming the stop.** The helper looks up the `WHY` and `NEXT ACTION`
+text for `<reason>` in the closed list `NEXT_ACTION_BY_REASON` in
+`bin/flow-gate-summary.ts`. `<reason>` is the name your step's
+instructions give; otherwise the closest general class:
+
+- `owner-pause` — the owner asked the pipeline to stop here; nothing failed.
+- `owner-decision` — the plan or build needs the owner's read or decision.
+- `credentials-needed` — a key, token or secret is missing or was refused.
+- `permission-denied` — a permission rule refused an action the pipeline needed.
+- `local-environment-broken` — something on this machine blocks the checks or the push (a local database, git config, a sleeping machine).
+- `blocked-on-dependency` — this pipeline waits on another PR or pipeline.
+- `flow-install-broken` — a flow skill or helper the pipeline needs is missing.
+- `unclassified` — none of the above fits.
+
+Put specifics after a colon (`credentials-needed: OPENAI_API_KEY`); the
+helper shows them in the WHY line. Use a listed class only when it fits —
+a loosely fitting class shows misleading steps; when none fits, use
+`unclassified: <what happened>` (a name off the list renders the same way
+and is recorded as not listed). The final line of stdout is the sentinel
+`NEEDS HUMAN: <normalized reason>`, byte-exact. Do **not** call
+`flow-remove-worktree` on escalation — leave the worktree + PR (and the
+JSONL log) intact so the user can inspect and resume.
 
 ## No-retry escalation variants
 

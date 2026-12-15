@@ -37,9 +37,10 @@ const skillMd = readPipelineSkillCorpus();
 /**
  * Extract every `NEEDS HUMAN: <tag>` occurrence from cap-table rows only
  * (lines starting with `|`) — scoping to table rows keeps the resume-tree's
- * hard-wrapped `pr-closed-without-merge` prose mention out of the
- * extractor. Strips a trailing backtick (via the closing-backtick anchor),
- * a `<...>` argument, and any `:`-suffix.
+ * `pr-closed-without-merge` prose mention out of the extractor (that
+ * escalation is checked by `bin/escalation-reason-lint.test.ts`). Strips a
+ * trailing backtick (via the closing-backtick anchor), a `<...>` argument,
+ * and any `:`-suffix.
  */
 function extractCapTableTags(md: string): string[] {
   const tags: string[] = [];

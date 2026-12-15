@@ -50,11 +50,16 @@
  */
 
 import { spawn } from "node:child_process";
-import { extractPrNumber, nextActionHeadline } from "./flow-gate-summary";
+import {
+  extractPrNumber,
+  nextActionHeadline,
+  parseReason,
+} from "./flow-gate-summary";
 import { resolveSlugAmbient } from "./lib/session-identity";
 
 const VALID_STATUSES = new Set(["merged", "gated", "needs-human", "waiting"]);
 const MESSAGE_MAX_CHARS = 180;
+const SUBTITLE_DETAIL_MAX_CHARS = 40;
 
 // Terminal counterpart: renderGated's `NEXT ACTION:` row in bin/flow-gate-summary.ts.
 export const GATED_NEXT_ACTION =
@@ -113,7 +118,10 @@ export type Payload = { title: string; subtitle: string; message: string };
 export function buildPayload(args: Args): Payload {
   const title = `flow: ${args.status}`;
   const slug = args.slug ?? "";
-  const tag = args.tag?.trim();
+  const tag =
+    args.status === "needs-human"
+      ? needsHumanLabel(args.tag)
+      : args.tag?.trim();
   const subtitle = tag ? (slug.length > 0 ? `${slug} · ${tag}` : tag) : slug;
   const reason = args.reason?.trim();
   const action = notificationAction(args, slug);
@@ -124,6 +132,18 @@ export function buildPayload(args: Args): Payload {
       ? collapseAndTruncate(tldr)
       : "(no reason)";
   return { title, subtitle, message };
+}
+
+// A needs-human subtitle names the class the reason resolves to, plus a short
+// detail, so a long stderr paste never fills the notification.
+function needsHumanLabel(rawTag: string | undefined): string {
+  const { cls, detail } = parseReason(rawTag);
+  if (!detail) return cls;
+  const shown =
+    detail.length > SUBTITLE_DETAIL_MAX_CHARS
+      ? `${detail.slice(0, SUBTITLE_DETAIL_MAX_CHARS)}…`
+      : detail;
+  return `${cls}: ${shown}`;
 }
 
 function notificationAction(args: Args, slug: string): string {
