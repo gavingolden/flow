@@ -16,6 +16,8 @@ least 20 requests since 2026-11-09: 168 sessions. Token figures are the usage
 recorded on each request (cached and fresh input together), not a bytes ÷ 4
 estimate. The planning pass counted 126 pipelines over 2026-11-08 to
 2026-12-09; its figures were estimates and the script's replace them below.
+The script's tables are a snapshot of the local transcripts as of the run date,
+2026-12-15; a later re-run will move them as sessions are added or pruned.
 
 Growth is split by size: each request's token growth is divided across the
 tool results, notices and messages that arrived since the previous request,
