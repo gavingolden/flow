@@ -276,8 +276,9 @@ export const CONTINUE_OR_RESUME_STEP =
 // Per-reason NEXT ACTION mapping: the closed list of NEEDS HUMAN classes.
 // Keys are the reason tags documented in references/failure-recovery.md's
 // cap table (plus the inline ones across SKILL.md) and the general classes
-// no flow step names. A new class is added only by promoting a recurring
-// `unclassified` detail (references/failure-recovery.md).
+// no flow step names. A new cap-table reason adds its own entry here first; a
+// general class is added by promoting a recurring `unclassified` detail
+// (references/failure-recovery.md).
 // Multi-action recipes carry an embedded newline: `<header>\n  1. <step>\n  2.
 // <step>` — see `pushNextAction` below and `references/pause-output-contract.md`
 // `## Step contract` for the shape rule. A recipe with only one discrete
@@ -484,8 +485,8 @@ export const NEXT_ACTION_BY_REASON: Record<string, string> = {
   3. ${CONTINUE_OR_RESUME_STEP}`,
   unclassified: `Read what happened in the WHY line, then fix it or reply with a direction.
   1. Read the WHY line and the last failing command above.
-  2. Fix it, then ${CONTINUE_OR_RESUME_STEP}, or reply with a direction in the pipeline window.
-  3. If this kind of stop recurs, promote it to a class (see failure-recovery.md).`,
+  2. Fix it, then ${CONTINUE_OR_RESUME_STEP}
+  3. Or, to steer it instead, reply with a direction in the pipeline window.`,
 };
 
 // One entry per NEXT_ACTION_BY_REASON key, listing the EXACT
@@ -1194,25 +1195,37 @@ function renderGated(inputs: GateSummaryInputs): string {
   return lines.join("\n");
 }
 
+// The WHY text shared by the render and checkpoint.md: the explicit --why else
+// the per-reason default, plus the reason's detail in parentheses. Only an
+// explicit --why can already hold the detail; the canned sentence never counts.
+function whyWithDetail(
+  why: string | undefined,
+  reason: string | undefined,
+): string {
+  const explicit = oneLine(why);
+  const base = explicit || whyForReason(reason);
+  const parsed = parseReason(reason);
+  const { detail } = parsed;
+  if (!detail) return base;
+  if (explicit && explicit.toLowerCase().includes(detail.toLowerCase())) {
+    return base;
+  }
+  const shown =
+    parsed.cls === "task-tool-unavailable" ? `spawn site: ${detail}` : detail;
+  return `${base} (${shown})`;
+}
+
 function renderNeedsHuman(inputs: GateSummaryInputs): string {
   const mode = effectiveLinkMode(inputs);
   const lines: string[] = ["STATUS: NEEDS HUMAN"];
   if (inputs.prUrl) lines.push(`PR: ${linkUrl(inputs.prUrl, mode)}`);
   const pm = effectiveLens(inputs) === "pm";
   // WHY is the diagnosis row, in both views: the site's --why, else the
-  // per-reason default, then the reason's detail in parentheses unless the
-  // text already holds it. Never the raw reason tag — the NEEDS HUMAN
-  // sentinel below carries the normalized one.
+  // per-reason default, then the reason's detail in parentheses unless an
+  // explicit --why already holds it. A name not on the list shows as that
+  // detail; the NEEDS HUMAN sentinel below carries the normalized reason.
   const parsedReason = parseReason(inputs.reason);
-  let why = oneLine(inputs.why) || whyForReason(inputs.reason);
-  const { detail } = parsedReason;
-  if (detail && !why.toLowerCase().includes(detail.toLowerCase())) {
-    const shown =
-      parsedReason.cls === "task-tool-unavailable"
-        ? `spawn site: ${detail}`
-        : detail;
-    why = `${why} (${shown})`;
-  }
+  const why = whyWithDetail(inputs.why, inputs.reason);
   if (why) lines.push(`WHY: ${why}`);
   if (pm) {
     lines.push(...buildUntracked(inputs.untrackedBlock));
@@ -1772,7 +1785,7 @@ export function run(
           );
           if (freshness.verdict === "write") {
             const reasonForBody = reasonText;
-            const why = oneLine(parsed.why) || whyForReason(reasonText);
+            const why = whyWithDetail(parsed.why, reasonText);
             const body =
               [
                 `Pipeline escalated to NEEDS HUMAN (${reasonForBody}) at ${nowIso()}.`,

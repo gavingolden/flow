@@ -121,8 +121,10 @@ why line and numbered recovery steps. A `--reason` is `<class>` or
 `<class>: <detail>`. A name that is not on the list (or no name) renders
 under `unclassified` with its text kept as the detail, so an escalation
 is never refused. A lint (`bin/escalation-reason-lint.test.ts`) checks
-that every name cited in the skills and helpers is on the list; a new
-cap-table reason needs its entry in the helper first.
+that every name cited in the skills and helpers is on the list. Two paths
+grow the list: a new cap-table reason needs its own entry in the helper
+first, and a general class is added by promoting a recurring catch-all
+detail (below).
 
 The list grows from evidence, not guesses. Each needs-human
 `run.terminal` row in `~/.flow/telemetry/events.jsonl` records `reason`

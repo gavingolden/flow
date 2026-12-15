@@ -3660,6 +3660,30 @@ describe("render — general reason classes", () => {
     }
   });
 
+  it("lists the same classes in failure-paths.md's 'Naming the stop' bullets", () => {
+    const doc = fs.readFileSync(
+      path.join(
+        __dirname,
+        "..",
+        "skills/pipeline/flow-pipeline/references/phases/failure-paths.md",
+      ),
+      "utf8",
+    );
+    const section = doc.slice(doc.indexOf("**Naming the stop.**"));
+    const bullets = [...section.matchAll(/^- `([a-z-]+)` — /gm)].map(
+      (m) => m[1],
+    );
+    expect(bullets).toEqual([...GENERAL_REASON_CLASSES]);
+  });
+
+  it("shows a detail that only matches the canned sentence", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "credentials-needed: token",
+    });
+    expect(out).toMatch(/WHY: .*\(token\)/);
+  });
+
   it("appends the detail to an unrelated --why and keeps the sentinel byte-exact", () => {
     const out = render({
       status: "needs-human",

@@ -21,13 +21,17 @@ const REPO_ROOT = path.resolve(
 type Cited = { name: string; file: string; line: number };
 
 const NAME_TOKEN = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const SPACED_HEAD = /^[a-z][a-z0-9-]*[ \t]+[A-Za-z][\w-]*(?:[ \t]+[\w-]+)*$/;
 const TRAILING_PUNCT = /[`"'.,;:)*]+$/;
 
 // A cited value counts only when its head (before the first colon) is a
 // literal name; `<placeholder>`, `$VAR` and `$(...)` are the caller's to fill.
+// Mirrors parseReason's head rule: a name followed by a space-separated word
+// before the first colon is one unlisted head, not a listed name plus detail.
 function headName(value: string): string | null {
   const head = value.split(":")[0].replace(TRAILING_PUNCT, "").trim();
-  return NAME_TOKEN.test(head) ? head : null;
+  if (NAME_TOKEN.test(head)) return head;
+  return SPACED_HEAD.test(head) ? head : null;
 }
 
 function lineOf(text: string, index: number): number {
@@ -43,14 +47,25 @@ const oddBackticks = (s: string): boolean =>
 function logicalLines(text: string): { text: string; line: number }[] {
   const rows = text.split("\n");
   const out: { text: string; line: number }[] = [];
+  const isFence = (r: string) => /^\s*(```|~~~)/.test(r);
+  let inFence = false;
   for (let i = 0; i < rows.length; i++) {
     let joined = rows[i];
     const start = i + 1;
-    let guard = 0;
-    while (i + 1 < rows.length && guard++ < 4) {
+    const fenceRow = isFence(joined);
+    if (fenceRow) inFence = !inFence;
+    let proseJoins = 0;
+    while (!fenceRow && i + 1 < rows.length) {
       if (/\\\s*$/.test(joined)) {
         joined = `${joined.replace(/\\\s*$/, "")} ${rows[++i].trim()}`;
-      } else if (oddBackticks(joined) && rows[i + 1].trim() !== "") {
+      } else if (
+        !inFence &&
+        proseJoins < 4 &&
+        oddBackticks(joined) &&
+        rows[i + 1].trim() !== "" &&
+        !isFence(rows[i + 1])
+      ) {
+        proseJoins++;
         joined = `${joined} ${rows[++i].trim()}`;
       } else {
         break;
@@ -75,13 +90,10 @@ function invocations(lineText: string, helper: string): string[] {
     if (/[\w-]/.test(lineText[from] ?? " ")) continue;
     let end = lineText.length;
     const rest = lineText.slice(from);
-    const next = /(?<!\()(?<![\w/-])flow-[a-z][a-z-]*/g;
-    for (let m = next.exec(rest); m; m = next.exec(rest)) {
-      if (!/^\s*[\w-]*$/.test(m[0].slice(helper.length))) {
-        end = from + m.index;
-        break;
-      }
-    }
+    const next =
+      /(?<!\()(?<![\w/-])flow-[a-z][a-z-]*(?![a-z-])(?!\.(?:ts|md|json)\b)/g;
+    const other = next.exec(rest);
+    if (other) end = from + other.index;
     if (oddBackticks(lineText.slice(0, at))) {
       const close = lineText.indexOf("`", from);
       if (close >= 0) end = Math.min(end, close);
@@ -117,7 +129,8 @@ export function extractEscalationNames(text: string, file: string): Cited[] {
 
   // `NEEDS HUMAN: <name>`; a single line break is joined only inside a
   // backtick span (the span opened earlier on the same line).
-  const sentinel = /NEEDS HUMAN:([ \t]+|[ \t]*\r?\n[ \t]*)(\S+)/g;
+  const sentinel =
+    /NEEDS HUMAN:([ \t]+|[ \t]*\r?\n[ \t]*)(\S+(?:[ \t]+[A-Za-z][\w-]*(?=[ \t]*:))?)/g;
   for (let m = sentinel.exec(text); m; m = sentinel.exec(text)) {
     if (m[1].includes("\n")) {
       const lineStart = text.lastIndexOf("\n", m.index) + 1;
@@ -167,9 +180,9 @@ function describeOffenders(offenders: Cited[]): string {
 }
 
 describe("escalation reason lint", () => {
-  it("every escalation name cited in skills/**/*.md is a listed class", () => {
-    const files = walk(path.join(REPO_ROOT, "skills"), (f) =>
-      f.endsWith(".md"),
+  it("every escalation name cited in skills/**/*.md and references/**/*.md is a listed class", () => {
+    const files = ["skills", "references"].flatMap((dir) =>
+      walk(path.join(REPO_ROOT, dir), (f) => f.endsWith(".md")),
     );
     const cited = files.flatMap((f) =>
       extractEscalationNames(fs.readFileSync(f, "utf8"), f),
@@ -250,6 +263,49 @@ describe("escalation reason lint", () => {
       expect(cited.map((c) => c.name)).toEqual([
         "agent-stalled",
         "review-setup-incomplete",
+      ]);
+    });
+
+    it("stops a flow-gate-summary call at another helper's --reason", () => {
+      const cited = extractEscalationNames(
+        "`flow-gate-summary --status needs-human --reason merge-failed` then flow-manager-ctl --reason not-a-class",
+        "x.md",
+      );
+      expect(cited.map((c) => c.name)).toEqual(["merge-failed"]);
+    });
+
+    it("does not stop at a file-name mention of the helper", () => {
+      const cited = extractEscalationNames(
+        "flow-gate-summary --status needs-human --reason merge-failed (see flow-gate-summary.ts)",
+        "x.md",
+      );
+      expect(cited.map((c) => c.name)).toEqual(["merge-failed"]);
+    });
+
+    it("reads a flag on the sixth line of a backslash-continued fenced call", () => {
+      const cited = extractEscalationNames(
+        [
+          "```bash",
+          "flow-gate-summary \\",
+          "  --status needs-human \\",
+          "  --pr-url x \\",
+          "  --why y \\",
+          "  --tldr z \\",
+          "  --reason not-a-class",
+          "```",
+        ].join("\n"),
+        "x.md",
+      );
+      expect(unlisted(cited).map((c) => c.name)).toEqual(["not-a-class"]);
+    });
+
+    it("[negative] a name followed by a spaced detail is one unlisted head", () => {
+      const cited = extractEscalationNames(
+        "`NEEDS HUMAN: worktree-create-failed fatal: boom`",
+        "x.md",
+      );
+      expect(unlisted(cited).map((c) => c.name)).toEqual([
+        "worktree-create-failed fatal",
       ]);
     });
 
