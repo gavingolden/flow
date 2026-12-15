@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDecision } from "./decision-store";
 import { activeRecords, readStandingRecords } from "./manager-standing";
 import {
   addRecord,
@@ -125,5 +126,89 @@ describe("escalations", () => {
     });
     expect(closeRecord(home, a.id, NOW)).toBe(false);
     expect(closeRecord(home, "nope", NOW)).toBe(false);
+  });
+});
+
+describe("escalations at one pause", () => {
+  const decide = (id: string, stamp: string, slug = "alpha") =>
+    createDecision(home, {
+      id,
+      repo: "flow",
+      slug,
+      kind: "plan",
+      pauseKey: "plan-approval",
+      stamp,
+      state: "finished",
+      createdAt: NOW.toISOString(),
+      taskPaths: [],
+      evidenceKey: "",
+    });
+  const at = (id: string, text = "t") => ({
+    decisionId: id,
+    slug: "alpha",
+    pr: 12,
+    text,
+  });
+
+  it("should keep one record, with its shown mark, for two decisions at one stamp", () => {
+    decide("d-1", "plan-pending-review@T1");
+    decide("d-2", "plan-pending-review@T1");
+    const a = openEscalation(home, at("d-1", "first"), NOW);
+    markShown(home, a.id, NOW);
+    const b = openEscalation(home, at("d-2", "second"), LATER);
+    expect(b.id).toBe(a.id);
+    const all = readStandingRecords(home);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      id: a.id,
+      text: "second",
+      decisionId: "d-2",
+      ts: NOW.toISOString(),
+      shownAt: NOW.toISOString(),
+    });
+  });
+
+  it("should refresh the newest of several same-stamp records", () => {
+    decide("d-1", "plan-pending-review@T1");
+    decide("d-2", "plan-pending-review@T1");
+    decide("d-3", "plan-pending-review@T1");
+    const old = openEscalation(home, at("d-1"), NOW);
+    fs.appendFileSync(
+      path.join(home, "standing.jsonl"),
+      `${JSON.stringify({ ...old, id: "e-newer", decisionId: "d-2", ts: LATER.toISOString() })}\n`,
+    );
+    const r = openEscalation(home, at("d-3", "latest"), LATER);
+    expect(r).toMatchObject({
+      id: "e-newer",
+      text: "latest",
+      decisionId: "d-3",
+    });
+  });
+
+  it("should open a new record at a different stamp", () => {
+    decide("d-1", "plan-pending-review@T1");
+    decide("d-2", "plan-pending-review@T2");
+    const a = openEscalation(home, at("d-1"), NOW);
+    const b = openEscalation(home, at("d-2"), LATER);
+    expect(b.id).not.toBe(a.id);
+    expect(readStandingRecords(home)).toHaveLength(2);
+  });
+
+  it("should not reuse a closed record at the same stamp", () => {
+    decide("d-1", "plan-pending-review@T1");
+    decide("d-2", "plan-pending-review@T1");
+    const a = openEscalation(home, at("d-1"), NOW);
+    closeRecord(home, a.id, NOW);
+    const b = openEscalation(home, at("d-2"), LATER);
+    expect(b.id).not.toBe(a.id);
+  });
+
+  it("should fall back to per-decision dedupe when the decision meta is unreadable", () => {
+    const a = openEscalation(home, at("d-1"), NOW);
+    const b = openEscalation(home, at("d-2"), LATER);
+    const c = openEscalation(home, at("d-1"), LATER);
+    expect(b.id).not.toBe(a.id);
+    expect(c.id).toBe(a.id);
+    expect(readStandingRecords(home)).toHaveLength(2);
   });
 });

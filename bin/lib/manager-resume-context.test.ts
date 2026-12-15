@@ -2,14 +2,50 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDecision } from "./decision-store";
 import { renderResumeContext } from "./manager-resume-context";
 import { standingPath, type StandingRecord } from "./manager-standing";
+import { writeState, type PipelineState } from "./state";
 
 let home: string;
+let stateDir: string;
+const ENTERED = "2026-12-01T01:30:00.000Z";
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "mresume-"));
+  stateDir = path.join(home, "state");
+  fs.mkdirSync(stateDir, { recursive: true });
 });
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+/** A pipeline paused at plan approval since ENTERED, with a decision at that stamp. */
+const paused = (
+  slug: string,
+  decisionId: string,
+  phase = "plan-pending-review",
+) => {
+  writeState(
+    {
+      slug,
+      phase,
+      repo: "/r/flow",
+      updatedAt: ENTERED,
+      phaseLog: [{ phase, at: ENTERED }],
+    } as PipelineState,
+    stateDir,
+  );
+  createDecision(home, {
+    id: decisionId,
+    repo: "flow",
+    slug,
+    kind: "plan",
+    pauseKey: "plan-approval",
+    stamp: `plan-pending-review@${ENTERED}`,
+    state: "finished",
+    createdAt: ENTERED,
+    taskPaths: [],
+    evidenceKey: "",
+  });
+};
 
 const rec = (over: Partial<StandingRecord>): StandingRecord => ({
   id: "x",
@@ -32,6 +68,7 @@ const TEXT =
 
 describe("renderResumeContext", () => {
   it("shows one instruction, one hold and one open escalation once each, byte for byte", () => {
+    paused("storage", "d-e");
     store(
       rec({ id: "s", label: "CI first", text: TEXT }),
       rec({
@@ -47,10 +84,12 @@ describe("renderResumeContext", () => {
         label: "storage call",
         text: "Pick the storage engine.",
         pr: 7,
+        slug: "storage",
+        decisionId: "d-e",
         ts: "2026-12-01T02:00:00.000Z",
       }),
     );
-    const out = renderResumeContext(home, 10_000) ?? "";
+    const out = renderResumeContext(home, 10_000, stateDir) ?? "";
     expect(count(out, TEXT)).toBe(1);
     expect(count(out, "Wait on the site rewrite.")).toBe(1);
     expect(count(out, "Pick the storage engine.")).toBe(1);
@@ -61,21 +100,101 @@ describe("renderResumeContext", () => {
   });
 
   it("leaves out a revoked instruction and a closed escalation", () => {
+    paused("storage", "d-e");
     store(
       rec({ id: "s", text: "gone", revokedAt: "2026-12-02T00:00:00.000Z" }),
       rec({
         id: "e",
         kind: "escalation",
         text: "answered",
+        slug: "storage",
+        decisionId: "d-e",
         closedAt: "2026-12-02T00:00:00.000Z",
       }),
       rec({ id: "k", text: "kept" }),
     );
-    const out = renderResumeContext(home, 10_000) ?? "";
+    const out = renderResumeContext(home, 10_000, stateDir) ?? "";
     expect(out).toContain("kept");
     expect(out).not.toContain("gone");
     expect(out).not.toContain("answered");
     expect(out).not.toContain("Open escalations");
+  });
+
+  it("re-tells only the live escalation, not a collapsed duplicate or one for a removed pipeline", () => {
+    paused("alpha", "d-1");
+    paused("alpha", "d-2");
+    const esc = (id: string, slug: string, decisionId: string, ts: string) =>
+      rec({
+        id,
+        kind: "escalation",
+        label: slug,
+        text: `ask ${id}`,
+        slug,
+        decisionId,
+        ts,
+      });
+    store(
+      esc("e-old", "alpha", "d-1", "2026-12-01T02:00:00.000Z"),
+      esc("e-new", "alpha", "d-2", "2026-12-01T03:00:00.000Z"),
+      esc("e-gone", "removed", "d-3", "2026-12-01T04:00:00.000Z"),
+    );
+    const out = renderResumeContext(home, 10_000, stateDir) ?? "";
+    expect(out).toContain("ask e-new");
+    expect(out).not.toContain("ask e-old");
+    expect(out).not.toContain("ask e-gone");
+  });
+
+  it("keeps an escalation whose state file exists but cannot be read", () => {
+    paused("alpha", "d-1");
+    fs.writeFileSync(path.join(stateDir, "alpha.json"), "{ torn");
+    store(
+      rec({
+        id: "e",
+        kind: "escalation",
+        text: "ask e",
+        slug: "alpha",
+        decisionId: "d-1",
+      }),
+    );
+    expect(renderResumeContext(home, 10_000, stateDir)).toContain("ask e");
+  });
+
+  it("does not re-tell an escalation whose pipeline moved past the pause", () => {
+    paused("alpha", "d-1", "implementing");
+    store(
+      rec({
+        id: "e",
+        kind: "escalation",
+        text: "ask e",
+        slug: "alpha",
+        decisionId: "d-1",
+      }),
+    );
+    expect(renderResumeContext(home, 10_000, stateDir) ?? "").not.toContain(
+      "ask e",
+    );
+  });
+
+  it("re-tells only the newer of two escalations when the state file is unreadable", () => {
+    paused("alpha", "d-1");
+    paused("alpha", "d-2");
+    fs.writeFileSync(path.join(stateDir, "alpha.json"), "{ torn");
+    const esc = (id: string, decisionId: string, ts: string) =>
+      rec({
+        id,
+        kind: "escalation",
+        text: `ask ${id}`,
+        slug: "alpha",
+        decisionId,
+        ts,
+      });
+    store(
+      esc("e-old", "d-1", "2026-12-01T02:00:00.000Z"),
+      esc("e-new", "d-2", "2026-12-01T03:00:00.000Z"),
+    );
+    const out = renderResumeContext(home, 10_000, stateDir) ?? "";
+    expect(out).toContain("ask e-new");
+    expect(out).not.toContain("ask e-old");
   });
 
   it("gives null when nothing is active", () => {

@@ -49,6 +49,8 @@ const WHY_NONE: Record<string, string> = {
   question: "your last line was a question, so it answers nothing",
   "no-open": "no escalation is open",
   "names-none-of-several": "your last line names none of the open escalations",
+  "names-several":
+    "your last line names more than one open escalation (<slugs>), so it is not clear which one it answers; name only one",
   "not-shown-before":
     "your last line was typed before the escalation was shown to you",
 };
@@ -84,7 +86,7 @@ export function ownerReply(
     const list = open.length > 0 ? `\nOpen:\n${whatToType(open)}` : "";
     return fail(
       answered.none,
-      `nothing was prepared: ${WHY_NONE[answered.none]}.${list}`,
+      `nothing was prepared: ${WHY_NONE[answered.none]?.replace("<slugs>", (answered.named ?? []).join(", "))}.${list}`,
     );
   }
   const esc = mine.find((r) => r.id === answered.id) as (typeof mine)[number];

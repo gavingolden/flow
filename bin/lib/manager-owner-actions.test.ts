@@ -64,7 +64,12 @@ const typed = (id: string, text: string, ts = TYPED) => {
   );
 };
 
-function escalate(slug: string, pr: number, oneWay = false) {
+function escalate(
+  slug: string,
+  pr: number,
+  oneWay = false,
+  phase = "plan-pending-review",
+) {
   const id = `esc-${slug}`;
   const meta: DecisionMeta = {
     id,
@@ -72,7 +77,7 @@ function escalate(slug: string, pr: number, oneWay = false) {
     slug,
     kind: "plan",
     pauseKey: "plan-approval",
-    stamp: `plan-pending-review@${ENTERED}`,
+    stamp: `${phase}@${ENTERED}`,
     state: "finished",
     createdAt: ENTERED,
     taskPaths: [],
@@ -120,6 +125,20 @@ function escalate(slug: string, pr: number, oneWay = false) {
 const log = () => readManagerLog({}, home);
 
 describe("ownerReply", () => {
+  it("should refuse a line naming two pipelines and name both", () => {
+    put("alpha", "plan-pending-review", 12);
+    put("beta", "plan-pending-review", 13);
+    escalate("alpha", 12);
+    escalate("beta", 13);
+    typed("w1", "alpha and beta are fine");
+    const r = ownerReply(home, { kind: "approve" }, deps());
+    expect(r).toMatchObject({ ok: false, reason: "names-several" });
+    if (!r.ok) {
+      expect(r.say).toContain("(alpha, beta)");
+      expect(r.say).not.toContain("<slugs>");
+    }
+  });
+
   it("should carry the owner's line byte for byte, log by owner and one disposition per one-way hit", () => {
     put("alpha", "plan-pending-review", 12);
     const e = escalate("alpha", 12, true);
@@ -177,6 +196,43 @@ describe("ownerReply", () => {
     expect(log().filter((x) => x.kind === "decision")).toHaveLength(2);
   });
 
+  it("should answer a line naming a pipeline escalated twice at one pause", () => {
+    put("alpha", "plan-pending-review", 12);
+    put("beta", "plan-pending-review", 13);
+    escalate("alpha", 12);
+    escalate("beta", 13);
+    createDecision(home, {
+      id: "esc-alpha-2",
+      repo: "flow",
+      slug: "alpha",
+      kind: "plan",
+      pauseKey: "plan-approval",
+      stamp: `plan-pending-review@${ENTERED}`,
+      state: "finished",
+      createdAt: ENTERED,
+      taskPaths: [],
+      evidenceKey: "",
+    });
+    fs.appendFileSync(
+      path.join(home, "standing.jsonl"),
+      `${JSON.stringify({
+        id: "e-alpha-2",
+        kind: "escalation",
+        label: "alpha",
+        text: "# Needs you again",
+        ownerPromptId: "",
+        ts: "2026-12-01T11:10:00.000Z",
+        slug: "alpha",
+        decisionId: "esc-alpha-2",
+        pr: 12,
+        shownAt: "2026-12-01T11:31:00.000Z",
+      })}\n`,
+    );
+    typed("w1", "alpha is fine, go");
+    const r = ownerReply(home, { kind: "approve" }, deps());
+    expect(r).toMatchObject({ ok: true, slug: "alpha" });
+  });
+
   it("should name the one a PR number picks out of two", () => {
     put("alpha", "plan-pending-review", 12);
     put("beta", "plan-pending-review", 13);
@@ -198,7 +254,7 @@ describe("ownerReply", () => {
 
   it("should refuse a kind that is not legal at the pipeline's phase", () => {
     put("alpha", "approval-pending-clarification", 12);
-    escalate("alpha", 12);
+    escalate("alpha", 12, false, "approval-pending-clarification");
     typed("w1", "ok");
     const r = ownerReply(home, { kind: "approve" }, deps());
     expect(r).toMatchObject({ ok: false, reason: "kind-not-legal" });
