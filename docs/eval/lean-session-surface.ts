@@ -125,3 +125,14 @@ export function diffSurfaces(
     unobservedSwitches,
   };
 }
+
+/** Why one headless request cannot count toward a comparison, or null when it completed: a success result envelope, an init event and positive request usage. */
+export function requestFault(stdout: string): string | null {
+  const { result } = parseStream(stdout);
+  if (!result) return "no result envelope";
+  if (result.is_error || result.subtype !== "success")
+    return `result ${result.subtype}${result.is_error ? " (error)" : ""}`;
+  const s = sessionSurface(stdout);
+  if (!s) return "no init event";
+  return s.firstTurnTokens > 0 ? null : "zero request usage";
+}

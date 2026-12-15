@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FLOW_USED_TOOLS } from "../../bin/lib/lean-session-settings";
 import {
   diffSurfaces,
+  requestFault,
   type SessionSurface,
   sessionSurface,
 } from "./lean-session-probe";
@@ -124,5 +125,35 @@ describe("diffSurfaces", () => {
       "syncedSkills",
     ]);
     expect(d.unprovenSwitches).toEqual([]);
+  });
+});
+
+describe("requestFault", () => {
+  const result = (over: Record<string, unknown> = {}) =>
+    line({ type: "result", subtype: "success", is_error: false, ...over });
+
+  it("should accept a success envelope with positive request usage", () => {
+    expect(
+      requestFault([init(), assistant(1, 2, 3), result()].join("\n")),
+    ).toBeNull();
+  });
+
+  it("should reject a missing, error or non-success result envelope", () => {
+    const body = [init(), assistant(1, 2, 3)];
+    expect(requestFault(body.join("\n"))).toBe("no result envelope");
+    expect(
+      requestFault([...body, result({ is_error: true })].join("\n")),
+    ).toContain("error");
+    expect(
+      requestFault(
+        [...body, result({ subtype: "error_max_turns" })].join("\n"),
+      ),
+    ).toContain("error_max_turns");
+  });
+
+  it("should reject a completed request with zero usage", () => {
+    expect(
+      requestFault([init(), assistant(0, 0, 0), result()].join("\n")),
+    ).toBe("zero request usage");
   });
 });

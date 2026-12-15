@@ -20,12 +20,13 @@ import { parseStream } from "../../bin/lib/eval-transcript";
 import { leanSessionSettings } from "../../bin/lib/lean-session-settings";
 import {
   diffSurfaces,
+  requestFault,
   sessionSurface,
   type SessionSurface,
   type SurfaceDiff,
 } from "./lean-session-surface";
 
-export { diffSurfaces, sessionSurface };
+export { diffSurfaces, requestFault, sessionSurface };
 export type { SessionSurface, SurfaceDiff };
 
 class ProbeError extends Error {}
@@ -68,6 +69,9 @@ async function runArm(
   if (/not logged in|please run \/login/i.test(first.stdout + first.stderr)) {
     throw new ProbeError("claude is not logged in");
   }
+  const firstFault = requestFault(first.stdout);
+  if (firstFault)
+    throw new ProbeError(`${name} arm's first request: ${firstFault}`);
   const id = sessionIdOf(first.stdout);
   const one = sessionSurface(first.stdout);
   if (!one || !id) throw new ProbeError(`${name} arm produced no init event`);
@@ -79,11 +83,10 @@ async function runArm(
     throw new ProbeError(
       `${name} arm failed on its second request (${second.spawnError ?? (second.timedOut ? "timed out" : `exit ${second.exitCode}`)})`,
     );
-  const two = sessionSurface(second.stdout);
-  if (!two || two.firstTurnTokens === 0)
-    throw new ProbeError(
-      `${name} arm produced no init event on its second request`,
-    );
+  const secondFault = requestFault(second.stdout);
+  if (secondFault)
+    throw new ProbeError(`${name} arm's second request: ${secondFault}`);
+  const two = sessionSurface(second.stdout) as SessionSurface;
   return {
     firstTurnTokens: two.firstTurnTokens,
     tools: [...new Set([...one.tools, ...two.tools])],
