@@ -6015,4 +6015,82 @@ describe("runFeatureCli — lean session switches and the auto-compact window", 
       "flow feature create: --autocompact requires a value.",
     );
   });
+
+  describe("plain launcher (the default)", () => {
+    const plainSpawn = () => {
+      const calls: string[][] = [];
+      const spawn = (argv: string[], o: { env: NodeJS.ProcessEnv }) => {
+        calls.push(argv);
+        const slug = o.env.FLOW_SLUG!;
+        const raw = JSON.parse(
+          fs.readFileSync(path.join(stateDir, `${slug}.json`), "utf8"),
+        );
+        writeState(
+          {
+            ...raw,
+            seedIngest: {
+              at: new Date().toISOString(),
+              outcome: "not-applicable",
+              reason: "no-seed-recorded",
+            },
+          },
+          stateDir,
+        );
+        return { pid: 777, exited: Promise.resolve(0) };
+      };
+      return { spawn, calls };
+    };
+
+    it("create carries the switch file and --autocompact", async () => {
+      const { spawn, calls } = plainSpawn();
+      const code = await runFeatureCliStubbedReserve(
+        ["create", "--autocompact", "600k", "do", "thing"],
+        {
+          stateDir,
+          cwd: repoDir,
+          readConfig: () => ({ launch: { disabledFeatures: ["connectors"] } }),
+          plainDeps: { spawn, isTTY: true, pidStartEpoch: () => 1 },
+        },
+      );
+      expect(code).toBe(0);
+      const argv = calls[0]!;
+      expect(argv[argv.indexOf("--autocompact") + 1]).toBe("600k");
+      expect(argv[argv.indexOf("--settings") + 1]).toBe(
+        flowFile("launch-settings-connectors.json"),
+      );
+    });
+
+    it.each([
+      [false, ["artifact", "workflows", "connectors", "syncedSkills"]],
+      [true, undefined],
+    ])(
+      "resume back-fills the saved list only when the pipeline is not alive (alive=%s)",
+      async (alive, expected) => {
+        writeState(
+          {
+            slug: "plain-fill",
+            phase: "implementing",
+            repo: repoDir,
+            launcher: "plain",
+            pid: 4242,
+            procStartedAt: 1,
+            updatedAt: new Date().toISOString(),
+          },
+          stateDir,
+        );
+        const { spawn } = plainSpawn();
+        await runFeatureCliStubbedReserve(["resume", "plain-fill"], {
+          stateDir,
+          readConfig: () => ({}),
+          plainDeps: {
+            spawn,
+            isTTY: true,
+            pidStartEpoch: () => 1,
+            liveness: { isAlive: () => alive, pidStartEpoch: () => 1 },
+          },
+        });
+        expect(stateOf("plain-fill").disabledFeatures).toEqual(expected);
+      },
+    );
+  });
 });

@@ -1195,7 +1195,11 @@ function runFresh(
     (e) =>
       (options as Record<string, unknown>)[e.key] === undefined &&
       launchDefaults[e.key] !== undefined,
-  ).map((e) => `${e.key}=${launchDefaults[e.key]}`);
+  ).map((e) =>
+    e.key === "disabledFeatures"
+      ? `disabledFeatures=${disabled.length > 0 ? `[${disabled.join(", ")}]` : "(none)"}`
+      : `${e.key}=${launchDefaults[e.key]}`,
+  );
   if (provenance.length > 0) {
     console.error(
       dim(
@@ -1589,6 +1593,15 @@ function runResume(
     LEAN_FEATURES;
   const saveDisabled =
     JSON.stringify(state.disabledFeatures) !== JSON.stringify(resumeDisabled);
+  // A saved window that no longer parses is cleared from state on relaunch so
+  // `flow config launch --slug` does not keep reporting a value never passed.
+  const dropInvalidWindow =
+    state.autoCompactWindow !== undefined &&
+    parseAutoCompactWindow(state.autoCompactWindow) === undefined;
+  const savedKnobs = {
+    ...(saveDisabled ? { disabledFeatures: [...resumeDisabled] } : {}),
+    ...(dropInvalidWindow ? { autoCompactWindow: undefined } : {}),
+  };
   const resumeKnobs = (): LaunchKnobs => {
     const autoCompactWindow = parseAutoCompactWindow(state.autoCompactWindow);
     if (
@@ -1636,14 +1649,11 @@ function runResume(
     // Back-fill the list only when plainResume will not refuse (a live pipeline
     // is refused, --force included).
     if (
-      saveDisabled &&
+      (saveDisabled || dropInvalidWindow) &&
       livenessOf(state, options.plainDeps?.liveness) !== "alive"
     ) {
       const current = readState(slug, options.stateDir) ?? state;
-      writeState(
-        { ...current, disabledFeatures: [...resumeDisabled] },
-        options.stateDir,
-      );
+      writeState({ ...current, ...savedKnobs }, options.stateDir);
     }
     // plainResume owns the alive-refusal (a plain terminal cannot be
     // reclaimed, --force included), the TTY guard, and the contract line.
@@ -1733,7 +1743,7 @@ function runResume(
           ...preClear,
           seed,
           seedIngest: undefined,
-          ...(saveDisabled ? { disabledFeatures: [...resumeDisabled] } : {}),
+          ...savedKnobs,
         },
         options.stateDir,
       );
@@ -2031,7 +2041,7 @@ function launchArgv(
   // `--settings <flow-scoped file>` registers the UserPromptSubmit seed-ingested
   // hook; it is ADDITIVE (the user's global settings still apply).
   //
-  // `--model` precedes `--effort` (both before `--settings`) in a deterministic
+  // `--model` precedes `--effort`, then `--autocompact` (all before `--settings`), in a deterministic
   // order so the argv assertions stay stable. Each is omitted when unset.
   // `FLOW_NOTIFY` is forwarded because a tmux window inherits the tmux
   // server's environment, not the launching shell's; without it the pipeline's

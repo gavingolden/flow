@@ -212,7 +212,7 @@ describe("runConfigLaunchCli", () => {
     it("prints the autoCompactWindow footer", () => {
       runConfigLaunchCli([], { read: reader({}) });
       expect(out.join("\n")).toContain(
-        "autoCompactWindow covers feature pipelines",
+        "disabledFeatures and autoCompactWindow cover feature pipelines only",
       );
     });
   });

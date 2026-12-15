@@ -42,7 +42,7 @@ export type Row = { setting: string; value: string; source: string };
 export const LAUNCH_FOOTERS: readonly string[] = [
   "a config edit changes the NEXT launch only, never a pipeline already running",
   "model is shown for reference — set it with models.default (there is no launch.model)",
-  "autoCompactWindow covers feature pipelines; epic-design and epic-run windows use Claude Code's own setting",
+  "disabledFeatures and autoCompactWindow cover feature pipelines only; epic-design and epic-run windows keep every feature and use Claude Code's own window",
 ];
 
 /**

@@ -58,6 +58,13 @@ async function runArm(
     throw new ProbeError(`claude is not available (${first.spawnError})`);
   if (first.timedOut)
     throw new ProbeError(`${name} arm timed out on its first request`);
+  if (
+    first.exitCode !== 0 &&
+    !/not logged in|please run \/login/i.test(first.stdout + first.stderr)
+  )
+    throw new ProbeError(
+      `${name} arm exited ${first.exitCode} on its first request`,
+    );
   if (/not logged in|please run \/login/i.test(first.stdout + first.stderr)) {
     throw new ProbeError("claude is not logged in");
   }
@@ -68,8 +75,12 @@ async function runArm(
     [...base, "--resume", id, "Reply with the single word done."],
     opts,
   );
+  if (second.spawnError || second.timedOut || second.exitCode !== 0)
+    throw new ProbeError(
+      `${name} arm failed on its second request (${second.spawnError ?? (second.timedOut ? "timed out" : `exit ${second.exitCode}`)})`,
+    );
   const two = sessionSurface(second.stdout);
-  if (!two)
+  if (!two || two.firstTurnTokens === 0)
     throw new ProbeError(
       `${name} arm produced no init event on its second request`,
     );

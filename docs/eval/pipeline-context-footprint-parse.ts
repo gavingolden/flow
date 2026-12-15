@@ -131,7 +131,29 @@ export function analyzeFootprint(lines: string[]): Footprint | null {
       }
     }
   }
-  const reqs = all.filter((r) => r.ctx > 0);
+  // A zero-usage (aborted or errored) entry still consumed the bytes, reset
+  // and compaction marker that preceded it; hand them to the next real request.
+  const reqs: Request[] = [];
+  let carry: Pick<Request, "bytes" | "reset" | "after"> | null = null;
+  for (const r of all) {
+    if (r.ctx === 0) {
+      carry ??= { bytes: {}, reset: false };
+      for (const [k, v] of Object.entries(r.bytes))
+        carry.bytes[k as GrowthSource] =
+          (carry.bytes[k as GrowthSource] ?? 0) + v;
+      carry.reset ||= r.reset;
+      carry.after ??= r.after;
+      continue;
+    }
+    if (carry) {
+      for (const [k, v] of Object.entries(carry.bytes))
+        r.bytes[k as GrowthSource] = (r.bytes[k as GrowthSource] ?? 0) + v;
+      r.reset ||= carry.reset;
+      if (!r.after && carry.after) r.after = carry.after;
+      carry = null;
+    }
+    reqs.push(r);
+  }
   if (!reqs.length) return null;
   const next = (r: Request) => reqs[reqs.indexOf(r) + 1];
   for (const c of compactions) {

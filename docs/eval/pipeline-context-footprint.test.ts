@@ -5,6 +5,7 @@ import {
   freshStartSaving,
   type Footprint,
 } from "./pipeline-context-footprint-parse";
+import { firstRequestTools } from "./pipeline-context-footprint-model";
 import { analyzeSession } from "./supervisor-skill-payload-parse";
 
 const line = (o: unknown) => JSON.stringify(o);
@@ -199,5 +200,26 @@ describe("compactionsUnder and freshStartSaving", () => {
 
   it("should be 0 for a session that never loaded the review skill", () => {
     expect(freshStartSaving(sessionOf({ reviewLoad: null }), 80_000)).toBe(0);
+  });
+});
+
+describe("firstRequestTools", () => {
+  it("should read tool names from a string-encoded and an object api-request-shape line", () => {
+    const str = line({
+      type: "api-request-shape",
+      shape: JSON.stringify({
+        tools: [{ name: "Bash" }, { name: "Artifact" }],
+      }),
+    });
+    const obj = line({
+      type: "api-request-shape",
+      shape: { tools: [{ name: "Read" }] },
+    });
+    expect(firstRequestTools([str])).toEqual(["Bash", "Artifact"]);
+    expect(firstRequestTools([obj])).toEqual(["Read"]);
+  });
+
+  it("should return an empty list when no shape line exists", () => {
+    expect(firstRequestTools([line({ type: "user" })])).toEqual([]);
   });
 });
