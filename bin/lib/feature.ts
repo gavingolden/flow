@@ -1602,12 +1602,9 @@ function runResume(
     ...(saveDisabled ? { disabledFeatures: [...resumeDisabled] } : {}),
     ...(dropInvalidWindow ? { autoCompactWindow: undefined } : {}),
   };
-  const resumeKnobs = (): LaunchKnobs => {
+  const resumeKnobs = (quiet = false): LaunchKnobs => {
     const autoCompactWindow = parseAutoCompactWindow(state.autoCompactWindow);
-    if (
-      state.autoCompactWindow !== undefined &&
-      autoCompactWindow === undefined
-    ) {
+    if (dropInvalidWindow && !quiet) {
       console.error(
         `flow feature resume: saved --autocompact value '${state.autoCompactWindow}' is no longer valid (expected ${AUTO_COMPACT_EXPECTED}); relaunching with no window.`,
       );
@@ -1629,7 +1626,11 @@ function runResume(
   const overlay = resumeOverlay(slug, options.overlaysDir);
   if (backend.id === "plain") {
     const plainWorktree = resumeWorktree(state, slug);
-    const plainKnobs = resumeKnobs();
+    // A live plain pipeline is refused below; stay quiet about a relaunch that
+    // will not happen.
+    const plainKnobs = resumeKnobs(
+      livenessOf(state, options.plainDeps?.liveness) === "alive",
+    );
     const plainSettings = launchSettingsPathFor(options, resumeDisabled);
     // Scanned once, same rationale as the create-path fix above.
     const roots =

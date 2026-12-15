@@ -6061,6 +6061,42 @@ describe("runFeatureCli — lean session switches and the auto-compact window", 
     });
 
     it.each([
+      [true, false],
+      [false, true],
+    ])(
+      "resume of a pipeline with an invalid saved window warns only when it relaunches (alive=%s)",
+      async (alive, warns) => {
+        writeState(
+          {
+            slug: "plain-warn",
+            phase: "implementing",
+            repo: repoDir,
+            launcher: "plain",
+            pid: 4242,
+            procStartedAt: 1,
+            autoCompactWindow: "50k",
+            updatedAt: new Date().toISOString(),
+          },
+          stateDir,
+        );
+        const { spawn } = plainSpawn();
+        await runFeatureCliStubbedReserve(["resume", "plain-warn"], {
+          stateDir,
+          readConfig: () => ({}),
+          plainDeps: {
+            spawn,
+            isTTY: true,
+            pidStartEpoch: () => 1,
+            liveness: { isAlive: () => alive, pidStartEpoch: () => 1 },
+          },
+        });
+        expect(errors.join("\n").includes("'50k'")).toBe(warns);
+        if (warns)
+          expect(stateOf("plain-warn").autoCompactWindow).toBeUndefined();
+      },
+    );
+
+    it.each([
       [false, ["artifact", "workflows", "connectors", "syncedSkills"]],
       [true, undefined],
     ])(
