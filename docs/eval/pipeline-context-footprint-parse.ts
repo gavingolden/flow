@@ -31,6 +31,8 @@ export type {
 type Request = {
   id: string;
   ctx: number;
+  /** cache_read_input_tokens of the request. */
+  read: number;
   out: number;
   stop: string | null;
   bytes: Partial<Record<GrowthSource, number>>;
@@ -109,7 +111,7 @@ export function analyzeFootprint(lines: string[]): Footprint | null {
       const id = String(m.id ?? j.uuid ?? l);
       let req = byId.get(id);
       if (!req) {
-        req = { id, ctx: 0, out: 0, stop: null, bytes, reset };
+        req = { id, ctx: 0, read: 0, out: 0, stop: null, bytes, reset };
         if (awaiting) req.after = awaiting;
         awaiting = null;
         byId.set(id, req);
@@ -118,7 +120,9 @@ export function analyzeFootprint(lines: string[]): Footprint | null {
         reset = false;
       }
       if (m.usage) {
-        req.ctx = ctxOf(m.usage) || req.ctx;
+        const ctx = ctxOf(m.usage);
+        if (ctx) req.read = m.usage.cache_read_input_tokens || 0;
+        req.ctx = ctx || req.ctx;
         req.out = Math.max(req.out, m.usage.output_tokens ?? 0);
       }
       if (m.stop_reason) req.stop = m.stop_reason;
@@ -209,7 +213,8 @@ export function analyzeFootprint(lines: string[]): Footprint | null {
             skillTokens: reqs[at + 1].ctx - reqs[at].ctx,
             cachedTokensAfter: reqs
               .slice(at + 1)
-              .reduce((a, r) => a + r.ctx, 0),
+              .reduce((a, r) => a + r.read, 0),
+            contextsAfter: reqs.slice(at + 1).map((r) => r.ctx),
           }
         : null,
     compactions,

@@ -10,10 +10,10 @@ import { analyzeSession } from "./supervisor-skill-payload-parse";
 
 const line = (o: unknown) => JSON.stringify(o);
 
-const usage = (ctx: number, out = 10) => ({
+const usage = (ctx: number, out = 10, create = 0) => ({
   input_tokens: 1,
-  cache_creation_input_tokens: 0,
-  cache_read_input_tokens: ctx - 1,
+  cache_creation_input_tokens: create,
+  cache_read_input_tokens: ctx - 1 - create,
   output_tokens: out,
 });
 
@@ -22,6 +22,7 @@ const assistant = (
   ctx: number,
   content: unknown[],
   stop = "tool_use",
+  create = 0,
 ) =>
   line({
     type: "assistant",
@@ -30,7 +31,7 @@ const assistant = (
       model: "claude-opus-5-5",
       content,
       stop_reason: stop,
-      usage: usage(ctx),
+      usage: usage(ctx, 10, create),
     },
   });
 
@@ -69,9 +70,13 @@ const fixture = (): string[] => [
   skillBody("flow-pipeline"),
   assistant("m2", 68_000, [skillCall("t2", "flow-pr-review")]),
   skillBody("flow-pr-review"),
-  assistant("m3", 120_000, [
-    { type: "tool_use", id: "t3", name: "Bash", input: {} },
-  ]),
+  assistant(
+    "m3",
+    120_000,
+    [{ type: "tool_use", id: "t3", name: "Bash", input: {} }],
+    "tool_use",
+    5_000,
+  ),
   line({
     type: "user",
     message: {
@@ -120,7 +125,8 @@ describe("analyzeFootprint", () => {
       contextTokens: 68_000,
       requestsAfter: 3,
       skillTokens: 52_000,
-      cachedTokensAfter: 120_000 + 130_000 + 170_000,
+      cachedTokensAfter: 120_000 - 1 - 5_000 + (130_000 - 1) + (170_000 - 1),
+      contextsAfter: [120_000, 130_000, 170_000],
     });
   });
 
@@ -191,11 +197,30 @@ describe("compactionsUnder and freshStartSaving", () => {
         requestsAfter: 70,
         skillTokens: 50_000,
         cachedTokensAfter: 0,
+        contextsAfter: Array(70).fill(300_000),
       },
     });
 
     expect(freshStartSaving(s, 80_000)).toBe(70 * 220_000);
     expect(freshStartSaving(s, 400_000)).toBe(0);
+  });
+
+  it("should not subtract history a compaction already removed, nor exceed the input consumed", () => {
+    const contextsAfter = [355_000, ...Array(9).fill(150_000)];
+    const s = sessionOf({
+      reviewLoad: {
+        contextTokens: 300_000,
+        requestsAfter: 10,
+        skillTokens: 50_000,
+        cachedTokensAfter: 0,
+        contextsAfter,
+      },
+    });
+
+    const saving = freshStartSaving(s, 80_000);
+
+    expect(saving).toBe(220_000 + 9 * 70_000);
+    expect(saving).toBeLessThan(contextsAfter.reduce((a, b) => a + b, 0));
   });
 
   it("should be 0 for a session that never loaded the review skill", () => {

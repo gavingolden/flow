@@ -51,7 +51,10 @@ export type Footprint = {
     contextTokens: number;
     requestsAfter: number;
     skillTokens: number;
+    /** Sum of cache_read_input_tokens over the requests after the load. */
     cachedTokensAfter: number;
+    /** Each later request's total input, in order. */
+    contextsAfter: number[];
   } | null;
   compactions: Compaction[];
   firstRequestTools: string[];
@@ -118,11 +121,16 @@ export function compactionsUnder(
   ).length;
 }
 
-/** Cached tokens the requests after the review-skill load would not have re-read had the session restarted at `floorTokens` there; 0 without a review load. */
+/** Input tokens the requests after the review-skill load would not have carried had the session restarted at `floorTokens` there; 0 without a review load. Per request the removable history is the review-load context capped at that request's own size, so a compaction that already dropped the history is not subtracted again and a request never saves more than it consumed. */
 export function freshStartSaving(
   session: Footprint,
   floorTokens: number,
 ): number {
   const r = session.reviewLoad;
-  return r ? r.requestsAfter * Math.max(0, r.contextTokens - floorTokens) : 0;
+  if (!r) return 0;
+  return r.contextsAfter.reduce(
+    (sum, ctx) =>
+      sum + Math.max(0, Math.min(r.contextTokens, ctx) - floorTokens),
+    0,
+  );
 }

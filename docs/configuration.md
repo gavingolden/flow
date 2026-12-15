@@ -35,7 +35,7 @@ Routine pipeline helpers are pre-approved the same way, so auto mode does not st
 - **Call shape:** a rule matches a standalone helper call; a `$(…)` wrapper never matches, and a `cd <dir> &&` prefix or an `&&` chain of helpers may still reach the auto-mode classifier, so the pipeline calls one helper per Bash call.
 - **Existing sessions:** a pipeline launched before the upgrade picks up the new rules when `flow feature resume <slug>` relaunches it.
 
-**Lean pipeline sessions.** A feature pipeline's Claude Code session starts with four features switched off, because nothing in a pipeline calls them (measured over 167 pipeline sessions; see [the dated record](eval/pipeline-context-footprint-2026-12.md)). The list is `launch.disabledFeatures`; remove a name from it to bring that feature back.
+**Lean pipeline sessions.** A feature pipeline's Claude Code session starts with four features switched off, because nothing in a pipeline calls them (measured over 168 pipeline sessions; see [the dated record](eval/pipeline-context-footprint-2026-12.md)). The list is `launch.disabledFeatures`; remove a name from it to bring that feature back.
 
 | Feature name   | What is off                                                                                  | How to bring it back                                 |
 | -------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------- |

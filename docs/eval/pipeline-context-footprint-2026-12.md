@@ -12,7 +12,7 @@ the text says so.
 
 `bun docs/eval/pipeline-context-footprint.ts --since 2026-11-09 --format md`
 read the local transcripts of every flow and econ-data pipeline session with at
-least 20 requests since 2026-11-09: 167 sessions. Token figures are the usage
+least 20 requests since 2026-11-09: 168 sessions. Token figures are the usage
 recorded on each request (cached and fresh input together), not a bytes ÷ 4
 estimate. The planning pass counted 126 pipelines over 2026-11-08 to
 2026-12-09; its figures were estimates and the script's replace them below.
@@ -29,7 +29,7 @@ counts them, and the test pins that the two agree.
 | Measure     | Median tokens |
 | ----------- | ------------- |
 | First turn  | 65,384        |
-| First pause | 137,330       |
+| First pause | 137,494       |
 
 The planning pass measured a median 59,844 in flow and 65,571 in econ-data for
 the first turn and 124,364 and 125,440 for the first pause over fewer, older
@@ -55,7 +55,7 @@ connector tools, 15 `anthropic-skills:` skills and the bundled `deep-research`
 and `workflow-authoring` skills. No tool flow uses went missing (`missingRequired`
 is empty). The Artifact tool is absent from both headless arms, so the probe
 could not show it leaving; in the pipeline transcripts it is on the first
-request of 111 of 167 pipeline sessions.
+request of 109 of 168 pipeline sessions.
 
 The planning pass also split the first request by component (this pipeline's
 own first request, 64,437 tokens): tool definitions 40%, skill catalogue 18%,
@@ -69,16 +69,16 @@ Mean tokens added per pipeline, from the script's output:
 
 | Source           | Turn 1 to first pause | Whole pipeline |
 | ---------------- | --------------------- | -------------- |
-| step-doc         | 15,528                | 36,175         |
-| skill-body       | 18,119                | 65,336         |
-| other-reference  | 4,669                 | 14,878         |
-| run-artifact     | 12,469                | 35,248         |
-| command-output   | 12,294                | 53,137         |
-| agent-return     | 265                   | 2,736          |
-| assistant-output | 10,344                | 76,279         |
-| harness-notice   | 6,374                 | 29,974         |
-| user-text        | 0                     | 7,573          |
-| other            | 1,361                 | 4,650          |
+| step-doc         | 15,238                | 35,990         |
+| skill-body       | 18,253                | 65,523         |
+| other-reference  | 4,700                 | 14,898         |
+| run-artifact     | 12,771                | 35,141         |
+| command-output   | 12,446                | 53,129         |
+| agent-return     | 262                   | 2,730          |
+| assistant-output | 10,292                | 75,883         |
+| harness-notice   | 6,292                 | 29,784         |
+| user-text        | 0                     | 7,614          |
+| other            | 1,374                 | 4,824          |
 
 ## Skill loads
 
@@ -87,24 +87,24 @@ script's output:
 
 | Skill                 | Loads | Mean tokens added |
 | --------------------- | ----- | ----------------- |
-| flow-pipeline         | 170   | 10,263            |
+| flow-pipeline         | 171   | 10,248            |
 | flow-ui-ux            | 13    | 5,568             |
-| flow-product-planning | 95    | 12,797            |
-| flow-new-feature      | 81    | 21,505            |
-| flow-coder            | 97    | 14,808            |
-| flow-verify           | 95    | 11,684            |
-| flow-pr-review        | 88    | 40,629            |
+| flow-product-planning | 94    | 12,875            |
+| flow-new-feature      | 80    | 21,486            |
+| flow-coder            | 96    | 14,853            |
+| flow-verify           | 96    | 11,685            |
+| flow-pr-review        | 90    | 40,941            |
 | flow-tailwind-shadcn  | 4     | 8,594             |
 | flow-svelte           | 5     | 9,654             |
 | flow-testing-svelte   | 4     | 6,257             |
-| flow-checkpoint       | 5     | 6,113             |
+| flow-checkpoint       | 6     | 6,064             |
 | flow-testing          | 3     | 2,937             |
 | flow-file-issue       | 3     | 2,726             |
 | chrome-browser        | 2     | 2,167             |
 
 The planning pass's direct measurements (pipeline core 7,860 tokens, planning
 11,624 to 12,631, implement 19,821, edit 12,504, verify 11,469, review 54,716)
-were taken on single loads; the script's means span every load in 167
+were taken on single loads; the script's means span every load in 168
 sessions, including repeat loads, so the two sets differ and the script's
 figures are the ones to use.
 
@@ -112,10 +112,10 @@ figures are the ones to use.
 
 | Measure                                | Value   |
 | -------------------------------------- | ------- |
-| Compactions                            | 70      |
-| Pipelines that compacted               | 55      |
-| Median size before                     | 368,142 |
-| Median size Claude Code reported after | 52,669  |
+| Compactions                            | 68      |
+| Pipelines that compacted               | 53      |
+| Median size before                     | 367,997 |
+| Median size Claude Code reported after | 56,084  |
 | Median size of the next request        | 145,021 |
 
 Claude Code's reported size after compacting understates the next request by a
@@ -130,16 +130,16 @@ planning pass counted 20 compactions across 17 of 30 pipelines between
 ## What a trim can and cannot do
 
 Pipelines that would still reach the 367K trigger if the given number of
-tokens came off every request, among all 167 sessions (the script counts
+tokens came off every request, among all 168 sessions (the script counts
 sessions whose uncompacted peak still reaches the trigger, so it includes
 pipelines that ran under the 1M window and never compacted):
 
 | Tokens saved per pipeline | Pipelines still compacting |
 | ------------------------- | -------------------------- |
-| 25,000                    | 81                         |
-| 40,000                    | 79                         |
-| 60,000                    | 76                         |
-| 100,000                   | 63                         |
+| 25,000                    | 83                         |
+| 40,000                    | 81                         |
+| 60,000                    | 77                         |
+| 100,000                   | 64                         |
 | 130,000                   | 49                         |
 
 A 25K to 40K trim barely moves the count; only a window change does. The
@@ -172,16 +172,16 @@ window's modeled extra is larger than what the launch switches below save.
 
 ## Review skill re-read
 
-From the script's output over 86 sessions that loaded the review skill:
+From the script's output over 88 sessions that loaded the review skill:
 
 | Measure                                                                      | Value                                |
 | ---------------------------------------------------------------------------- | ------------------------------------ |
 | Median context at the load                                                   | 306,809                              |
-| Median requests after the load                                               | 77                                   |
-| Median tokens the skill adds                                                 | 54,927                               |
-| Ceiling: the whole skill re-read on every later request (mean cached tokens) | 3,834,914, $0.77 to $0.96 a pipeline |
+| Median requests after the load                                               | 76                                   |
+| Median tokens the skill adds                                                 | 54,924                               |
+| Ceiling: the whole skill re-read on every later request (mean cached tokens) | 3,801,134, $0.76 to $0.95 a pipeline |
 
-The ceiling is $0.77 to $0.96 a pipeline (planning figure: about 4.0M cached
+The ceiling is $0.76 to $0.95 a pipeline (planning figure: about 4.0M cached
 tokens, $0.81 to $1.01). Reaching it would mean a review that reads none of its
 own instructions, so a realistic split saves about a quarter of that: an
 inference, not a measurement. The same kind of estimate (most sections are read
@@ -193,12 +193,16 @@ was run (`docs/token-spend-analysis.md`, the discovery row).
 When the review skill loads, the session already holds a median 306,809 tokens
 (planning figure: a median 315K in the 93 pipelines before 2026-12-02). The
 script models a review phase started in a fresh session at that point with an
-assumed 80,000-token floor:
+assumed 80,000-token floor. Per later request the saving is the smaller of the
+review-load context and that request's own input, minus the floor, so a
+compaction that already dropped the history is not subtracted again and no
+request saves more than it consumed. "Cached tokens re-read" sums each
+request's `cache_read_input_tokens` only, not fresh input or cache writes:
 
 | Measure                                                                                   | Value                                 |
 | ----------------------------------------------------------------------------------------- | ------------------------------------- |
-| Cached tokens re-read after the load (mean)                                               | 31,417,419                            |
-| Fresh start at the load, floor 80,000 (modeled, not measured; mean cached tokens avoided) | 19,846,774, $3.97 to $4.96 a pipeline |
+| Cached tokens re-read after the load (mean)                                               | 30,664,247                            |
+| Fresh start at the load, floor 80,000 (modeled, not measured; mean cached tokens avoided) | 16,801,946, $3.36 to $4.20 a pipeline |
 
 The planning pass's modeled figure was 14.0M cached re-read tokens, about
 $2.81 to $3.51 a pipeline; the script's mean is higher and replaces it. Both
@@ -260,10 +264,10 @@ pipeline session are unverified.
   pipeline adds, and the lever table allows a lever only after a recorded
   recall check.
 - **Split the review skill into a core plus on-demand reads.** **Outcome:**
-  unmeasured. Measured ceiling $0.77 to $0.96 a pipeline; the owner decided to
+  unmeasured. Measured ceiling $0.76 to $0.95 a pipeline; the owner decided to
   skip it; the no-split conclusion holds only while the 1M window does.
 - **Start the review phase in a fresh session.** **Outcome:** unmeasured. The
-  modeled saving is $3.97 to $4.96 a pipeline at an assumed 80K floor, it
+  modeled saving is $3.36 to $4.20 a pipeline at an assumed 80K floor, it
   changes the one-session-per-pipeline design, and no fidelity check has been
   run.
 - **A flow auto-compact window.** **Outcome:** shipped as an opt-in setting,
