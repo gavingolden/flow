@@ -20,7 +20,7 @@ Portable interaction judgment, structured on Jakob Nielsen's 10 usability heuris
 
 **8. Aesthetic and minimalist design** (Nielsen heuristic). Content competes for attention; every extra element dilutes the rest. Keep interfaces focused on what's relevant — and recall the aesthetic-usability effect (NNG): a clean, coherent surface is perceived as more usable, so minimalism and polish pull in the same direction.
 
-**9. Help users recognize, diagnose, and recover from errors** (Nielsen heuristic). When something goes wrong, say so in plain language, name the problem precisely, and offer a constructive way out. This is where empty states and error states live: a container with no data should explain what would go there and how to fill it; an error state should be specific and actionable, never a dead end.
+**9. Help users recognize, diagnose, and recover from errors** (Nielsen heuristic). When something goes wrong, say so in plain language, name the problem precisely, and offer a constructive way out. This is where empty states and error states live: a container with no data should explain what would go there and how to fill it; an error state should be specific and actionable, never a dead end; for the exact words, use `flow-ux-copy`.
 
 **10. Help and documentation** (Nielsen heuristic). Ideally the system needs no explanation, but when help is warranted it should be easy to find, scoped to the user's task, and concrete about the steps to take — placed in context rather than buried.
 

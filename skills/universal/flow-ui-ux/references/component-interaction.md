@@ -51,7 +51,7 @@ For per-field inline validation, the practitioner consensus is "reward early, pu
 
 ## Destructive-action patterns
 
-For reversible destructive actions, a salient, persistent **Undo** beats a confirmation dialog. Users develop dialog fatigue and reflexively confirm without reading, so a confirm step often fails to prevent the very error it exists for, whereas Undo actually forgives the mistake (Nielsen Norman Group). Reserve confirmation dialogs for **catastrophic or genuinely irreversible** actions (permanent deletion with no recovery, destructive bulk operations) — and when you do confirm, make the dialog name the specific consequence rather than asking a generic "Are you sure?". This is the component-level expression of Nielsen's heuristic 3 (user control and freedom) and heuristic 5 (error prevention); see `interaction-ux.md`.
+For reversible destructive actions, a salient, persistent **Undo** beats a confirmation dialog. Users develop dialog fatigue and reflexively confirm without reading, so a confirm step often fails to prevent the very error it exists for, whereas Undo actually forgives the mistake (Nielsen Norman Group). Reserve confirmation dialogs for **catastrophic or genuinely irreversible** actions (permanent deletion with no recovery, destructive bulk operations) — and when you do confirm, make the dialog name the specific consequence rather than asking a generic "Are you sure?". This is the component-level expression of Nielsen's heuristic 3 (user control and freedom) and heuristic 5 (error prevention); see `interaction-ux.md`. For the confirm dialog's words (the consequence, the undo path, the button verb), use `flow-ux-copy`.
 
 ## Toast and snackbar conventions
 

@@ -1550,7 +1550,10 @@ describe("always-loaded context budget (helper-measured)", () => {
   // Raised 3_050 -> 3_183 (flow-system-design core skill): its always-loaded
   // description adds ~114 tokens and the flow-metrics SKIP clause ~19 (measured
   // total 3049 -> 3183).
-  const SKILL_FRONTMATTER_BUDGET = 3_183;
+  // Raised 3_183 -> 3_306 (flow-ux-copy core skill): its always-loaded
+  // description adds ~105 tokens and the flow-ui-ux SKIP clause ~18 (measured
+  // total 3183 -> 3306).
+  const SKILL_FRONTMATTER_BUDGET = 3_306;
   // Token-scale counterpart to HEADROOM_CAP (which is char-scale, for the
   // two char-based budgets above): SKILL_FRONTMATTER_BUDGET is measured in
   // tokens, so it needs its own cap rather than reusing HEADROOM_CAP's

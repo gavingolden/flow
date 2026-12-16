@@ -85,6 +85,7 @@ export const MODULES: ModuleDefinition[] = [
       "flow-ui-ux",
       "flow-metrics",
       "flow-system-design",
+      "flow-ux-copy",
       "flow-skill-creator",
       "flow-testing",
       "flow-backlog-triage",
