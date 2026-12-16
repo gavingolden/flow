@@ -13412,14 +13412,71 @@ describe("safeguards-stop retry bound", () => {
   it.each([
     ["skills/pipeline/flow-coder/SKILL.md", 3],
     ["skills/pipeline/flow-pr-review/SKILL.md", 1],
-    ["references/exemption-contracts.md", 2],
-    ["skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md", 1],
-    [".claude/rules/flow-supervisor-contracts.md", 2],
+    ["references/exemption-contracts.md", 3],
+    ["skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md", 2],
+    [".claude/rules/flow-supervisor-contracts.md", 3],
   ])("%s states the bounded retry at least %i time(s)", (rel, min) => {
     const text = fs
       .readFileSync(path.join(root, rel), "utf8")
       .replace(/\s+/g, " ");
     expect(text.split(PHRASE).length - 1).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe("consolidator safeguards-stop recovery contracts", () => {
+  const root = path.resolve(HERE, "..");
+  const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
+  const flat = (rel: string) => read(rel).replace(/\s+/g, " ");
+
+  it("the consolidator instructions carry no narration instruction and name the helper modes", () => {
+    const text = read(
+      "skills/pipeline/flow-consolidator-instructions/SKILL.md",
+    );
+    expect(text).not.toMatch(/even briefly|rolled back|considered relaxing/i);
+    expect(text).not.toMatch(/both-sides|both sides/i);
+    expect(text).toContain("--assemble");
+    expect(text).toContain("--slim");
+  });
+
+  it("the consolidator agent invariants no longer require a both-sides summary", () => {
+    const text = read("agents/core/flow-consolidator.md");
+    expect(text).not.toContain("both-sides summary");
+    expect(text).toContain("--assemble");
+  });
+
+  it("flow-pipeline Hard rules keep a safeguards re-spawn inside #1, #6 and #7", () => {
+    expect(read("skills/pipeline/flow-pipeline/SKILL.md")).toContain(
+      "A safeguards re-spawn stays inside #1, #6 and #7.",
+    );
+  });
+
+  it("flow-pr-review Step 3.5 follows the consolidator shape and names the escalation", () => {
+    const text = flat("skills/pipeline/flow-pr-review/SKILL.md");
+    expect(text).toContain("Consolidator shape");
+    expect(text).toContain("consolidator-safeguards-stop");
+    expect(text).not.toContain("do not retry the Task call");
+  });
+
+  it("the resume.md step-8 row routes done to a combining-only re-run only under all three conditions", () => {
+    const row = read(
+      "skills/pipeline/flow-pipeline/references/phases/resume.md",
+    )
+      .split("\n")
+      .find((l) => l.startsWith("| `step-8` |")) as string;
+    expect(row).toContain("consolidator-safeguards-stop");
+    expect(row).toContain("head_sha");
+    expect(row).toContain("consolidator-result.json");
+    expect(row).toContain("--resume-from 3.5");
+    expect(row).toContain("resets the tag");
+  });
+
+  it("result-artifact-write-protocol.md names the consolidator-safeguards-stop reset exception", () => {
+    const text = flat(
+      "skills/pipeline/flow-pr-review/references/result-artifact-write-protocol.md",
+    );
+    expect(text).toContain("consolidator-safeguards-stop");
+    expect(text).toContain("--resume-from 3.5");
+    expect(text).toContain('"partial"');
   });
 });
 
