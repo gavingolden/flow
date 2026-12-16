@@ -1626,10 +1626,13 @@ function runResume(
   const overlay = resumeOverlay(slug, options.overlaysDir);
   if (backend.id === "plain") {
     const plainWorktree = resumeWorktree(state, slug);
-    // A live plain pipeline is refused below; stay quiet about a relaunch that
-    // will not happen.
+    // A live pipeline or a non-interactive terminal is refused below; stay
+    // quiet about a relaunch that will not happen.
+    const plainTTY =
+      options.plainDeps?.isTTY ??
+      (process.stdin.isTTY === true && process.stdout.isTTY === true);
     const plainKnobs = resumeKnobs(
-      livenessOf(state, options.plainDeps?.liveness) === "alive",
+      livenessOf(state, options.plainDeps?.liveness) === "alive" || !plainTTY,
     );
     const plainSettings = launchSettingsPathFor(options, resumeDisabled);
     // Scanned once, same rationale as the create-path fix above.
@@ -1647,15 +1650,6 @@ function runResume(
         overlay?.addDir,
         plainKnobs,
       );
-    // Back-fill the list only when plainResume will not refuse (a live pipeline
-    // is refused, --force included).
-    if (
-      (saveDisabled || dropInvalidWindow) &&
-      livenessOf(state, options.plainDeps?.liveness) !== "alive"
-    ) {
-      const current = readState(slug, options.stateDir) ?? state;
-      writeState({ ...current, ...savedKnobs }, options.stateDir);
-    }
     // plainResume owns the alive-refusal (a plain terminal cannot be
     // reclaimed, --force included), the TTY guard, and the contract line.
     return plainResume(
@@ -1665,6 +1659,8 @@ function runResume(
         command: plainCommand,
         seed: flowPipelineResumeSeed(slug),
         stateDir: options.stateDir,
+        // Saved by the launcher only once the relaunch has spawned.
+        stateUpdate: savedKnobs,
       },
       {
         ...options.plainDeps,

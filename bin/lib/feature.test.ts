@@ -6128,5 +6128,58 @@ describe("runFeatureCli — lean session switches and the auto-compact window", 
         expect(stateOf("plain-fill").disabledFeatures).toEqual(expected);
       },
     );
+
+    it.each([
+      ["not a TTY", { isTTY: false }, false],
+      [
+        "spawn throws",
+        {
+          isTTY: true,
+          spawn: () => {
+            throw new Error("boom");
+          },
+        },
+        false,
+      ],
+      ["spawns", { isTTY: true }, true],
+    ])(
+      "resume saves the back-filled list and clears an invalid window only once it spawns (%s)",
+      async (_label, deps, saved) => {
+        writeState(
+          {
+            slug: "plain-save",
+            phase: "implementing",
+            repo: repoDir,
+            launcher: "plain",
+            pid: 4242,
+            procStartedAt: 1,
+            autoCompactWindow: "50k",
+            updatedAt: new Date().toISOString(),
+          },
+          stateDir,
+        );
+        const { spawn } = plainSpawn();
+        await runFeatureCliStubbedReserve(["resume", "plain-save"], {
+          stateDir,
+          readConfig: () => ({}),
+          plainDeps: {
+            spawn,
+            pidStartEpoch: () => 1,
+            liveness: { isAlive: () => false, pidStartEpoch: () => 1 },
+            ...deps,
+          },
+        });
+        const after = stateOf("plain-save");
+        expect(after.disabledFeatures).toEqual(
+          saved
+            ? ["artifact", "workflows", "connectors", "syncedSkills"]
+            : undefined,
+        );
+        expect(after.autoCompactWindow).toBe(saved ? undefined : "50k");
+        expect(errors.join("\n").includes("relaunching with no window")).toBe(
+          deps.isTTY === true,
+        );
+      },
+    );
   });
 });

@@ -55,6 +55,8 @@ export type PlainLaunchRequest = {
   command: string[];
   seed: string;
   stateDir?: string;
+  /** Folded into state with the pid signal, only once the spawn succeeded. */
+  stateUpdate?: Partial<PipelineState>;
 };
 
 export type PlainLaunchResult = {
@@ -162,6 +164,7 @@ async function runForeground(
         pid: child.pid,
         procStartedAt: getStartEpoch(child.pid) ?? undefined,
         launcher: "plain",
+        ...req.stateUpdate,
       },
       req.stateDir,
     );
