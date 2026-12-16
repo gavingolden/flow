@@ -79,15 +79,18 @@ function defaultSpawn(
   return { pid: child.pid, exited: child.exited };
 }
 
+export function isInteractiveTerminal(isTTY?: boolean): boolean {
+  return (
+    isTTY ?? (process.stdin.isTTY === true && process.stdout.isTTY === true)
+  );
+}
+
 async function runForeground(
   req: PlainLaunchRequest,
   deps: PlainLaunchDeps,
   verb: "create" | "resume",
 ): Promise<PlainLaunchResult> {
-  const isTTY =
-    deps.isTTY ??
-    (process.stdin.isTTY === true && process.stdout.isTTY === true);
-  if (!isTTY) {
+  if (!isInteractiveTerminal(deps.isTTY)) {
     console.error(
       `flow feature ${verb}: the plain launcher (flow's default) needs an interactive terminal — pass --tmux to use the tmux launcher instead, or run from a terminal`,
     );

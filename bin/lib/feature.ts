@@ -128,7 +128,12 @@ import {
 } from "./feature-overlay";
 import { pruneStaleOverlays } from "./skill-overlay";
 import { resolveLauncherBackend, type LauncherId } from "./launcher-config";
-import { plainLaunch, plainResume, type PlainLaunchDeps } from "./launcher";
+import {
+  isInteractiveTerminal,
+  plainLaunch,
+  plainResume,
+  type PlainLaunchDeps,
+} from "./launcher";
 import type { LivenessDeps } from "./liveness";
 import {
   pluginDirArgs,
@@ -1628,9 +1633,7 @@ function runResume(
     const plainWorktree = resumeWorktree(state, slug);
     // A live pipeline or a non-interactive terminal is refused below; stay
     // quiet about a relaunch that will not happen.
-    const plainTTY =
-      options.plainDeps?.isTTY ??
-      (process.stdin.isTTY === true && process.stdout.isTTY === true);
+    const plainTTY = isInteractiveTerminal(options.plainDeps?.isTTY);
     const plainKnobs = resumeKnobs(
       livenessOf(state, options.plainDeps?.liveness) === "alive" || !plainTTY,
     );
