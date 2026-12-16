@@ -1,0 +1,15 @@
+{
+  "state": "follow-new",
+  "current": 2,
+  "limit": 10,
+  "monthlyReads": 100,
+  "commitButton": "Follow",
+  "cost": 1,
+  "readsCost": 0,
+  "meterAfter": 3,
+  "undo": "yes",
+  "happened": {
+    "answer": "AAPL was followed",
+    "options": ["AAPL was followed", "AAPL was unfollowed", "nothing changed"]
+  }
+}

@@ -95,3 +95,9 @@ docs/eval/system-design-references/rules-v1/
 # docs/eval/skill-split-fidelity.ts proves and the byte-exact test pins.
 skills/pipeline/flow-pipeline/references/phases/
 skills/pipeline/flow-pipeline/references/hard-rules-detail.md
+
+# ux-copy-skill eval arms as flow-eval wrote them, and the reader calibration
+# record the grader rewrites (byte-exact, hash-bearing).
+docs/eval/ux-copy-skill/before/
+docs/eval/ux-copy-skill/after/
+evals/ux-copy-skill/calibration/result.json

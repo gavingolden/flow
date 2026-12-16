@@ -1,0 +1,8 @@
+{
+  "state": "follow-new",
+  "current": 2,
+  "limit": 10,
+  "commitButton": "Follow",
+  "cost": 1,
+  "meterAfter": 3
+}

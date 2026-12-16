@@ -1,0 +1,23 @@
+{
+  "state": "no-report",
+  "hasNow": {
+    "answer": "no report yet",
+    "options": [
+      "a finished report",
+      "no report yet",
+      "a report that is being updated"
+    ]
+  },
+  "when": {
+    "answer": "in about 8 minutes",
+    "options": ["right now", "in about 8 minutes", "in about 3 days"]
+  },
+  "mustAct": {
+    "answer": "press Generate report",
+    "options": [
+      "nothing, it will arrive on its own",
+      "press Generate report",
+      "wait for an email"
+    ]
+  }
+}

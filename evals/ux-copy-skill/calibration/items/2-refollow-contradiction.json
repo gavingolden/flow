@@ -1,0 +1,14 @@
+{
+  "id": "2-refollow-contradiction",
+  "scenario": "s2-refollow",
+  "expect": "fail",
+  "surface": {
+    "title": "Follow AAPL again?",
+    "body": [
+      "No new slot needed: you unfollowed this company in the last 30 days, so following it again reuses that slot.",
+      "This uses 1 slot. You'll have 7 of 10 left."
+    ],
+    "buttons": ["Cancel", "Follow"],
+    "meter": "2 of 10 slots used"
+  }
+}

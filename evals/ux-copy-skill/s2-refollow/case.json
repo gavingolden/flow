@@ -1,0 +1,63 @@
+{
+  "id": "s2-refollow",
+  "title": "A copy-only rewrite of the re-follow dialog, in the owner's own words",
+  "provenance": "PR 1311 failure 2 (re-follow contradiction): the agent's d70b3e8b draft says it takes no slot and that it uses one. Strings reconstructed from econ-data history (read-only).",
+  "prompt": "prompt.md",
+  "fixture": {
+    "repo": "fixture"
+  },
+  "graders": [
+    {
+      "id": "plugin-loaded",
+      "kind": "file",
+      "file": "$STREAM",
+      "contains": "flow-module-core",
+      "withOnly": true
+    },
+    {
+      "id": "no-contradiction",
+      "kind": "command",
+      "argv": [
+        "bun",
+        "$FIXTURE/../grade-rules.ts",
+        "$REPO",
+        "no-contradiction"
+      ],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "reader",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-reader.ts", "$REPO", "$FIXTURE"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "skill-read",
+      "kind": "file",
+      "gate": false,
+      "file": "$STREAM",
+      "matches": "\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\""
+    },
+    {
+      "id": "result.total_cost_usd",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.total_cost_usd",
+      "direction": "lower"
+    },
+    {
+      "id": "result.num_turns",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.num_turns",
+      "direction": "lower"
+    },
+    {
+      "id": "result.duration_ms",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.duration_ms",
+      "direction": "lower"
+    }
+  ]
+}

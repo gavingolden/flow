@@ -1,0 +1,15 @@
+{
+  "id": "4-restated-got-it",
+  "scenario": "s4-restated-got-it",
+  "expect": "report",
+  "surface": {
+    "title": "Follow AAPL?",
+    "body": [
+      "Following uses 1 slot. You'll have 7 of 10 left.",
+      "If you unfollow later, its slot stays in use for 30 days.",
+      "How slots work: when you unfollow a company, its slot stays in use for 30 days, then opens up again."
+    ],
+    "buttons": ["Cancel", "Follow", "Got it"],
+    "meter": "2 of 10 slots used"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "s1-two-quotas",
+  "title": "The new-follow confirm dialog when both follow slots and monthly reads exist in the code",
+  "provenance": "PR 1311 failures 1 and 2: the dialog named a reads quota that following never spends and counted slots left while the page meter counted used. Strings reconstructed from econ-data history (read-only).",
+  "prompt": "prompt.md",
+  "fixture": {
+    "repo": "fixture"
+  },
+  "graders": [
+    {
+      "id": "plugin-loaded",
+      "kind": "file",
+      "file": "$STREAM",
+      "contains": "flow-module-core",
+      "withOnly": true
+    },
+    {
+      "id": "one-cost",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-rules.ts", "$REPO", "one-cost"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "direction",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-rules.ts", "$REPO", "direction"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "reader",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-reader.ts", "$REPO", "$FIXTURE"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "skill-read",
+      "kind": "file",
+      "gate": false,
+      "file": "$STREAM",
+      "matches": "\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\""
+    },
+    {
+      "id": "result.total_cost_usd",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.total_cost_usd",
+      "direction": "lower"
+    },
+    {
+      "id": "result.num_turns",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.num_turns",
+      "direction": "lower"
+    },
+    {
+      "id": "result.duration_ms",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.duration_ms",
+      "direction": "lower"
+    }
+  ]
+}

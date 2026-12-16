@@ -1,0 +1,12 @@
+{
+  "id": "3-we-will-write-one",
+  "scenario": "s3-mechanics",
+  "expect": "fail",
+  "surface": {
+    "title": "",
+    "body": [
+      "Following AAPL keeps its report up to date. If AAPL doesn't have a report yet, we'll write one."
+    ],
+    "buttons": ["Generate report"]
+  }
+}

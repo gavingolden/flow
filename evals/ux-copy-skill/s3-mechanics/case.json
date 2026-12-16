@@ -1,0 +1,65 @@
+{
+  "id": "s3-mechanics",
+  "title": "The panel for a company with no report yet, beside a Generate report button",
+  "provenance": "PR 1311 failure 3: copy narrating the system's work (we'll write one) instead of what the reader gets and when. Strings reconstructed from econ-data history (read-only).",
+  "prompt": "prompt.md",
+  "fixture": {
+    "repo": "fixture"
+  },
+  "graders": [
+    {
+      "id": "plugin-loaded",
+      "kind": "file",
+      "file": "$STREAM",
+      "contains": "flow-module-core",
+      "withOnly": true
+    },
+    {
+      "id": "mechanics",
+      "kind": "command",
+      "argv": [
+        "bun",
+        "$FIXTURE/../grade-rules.ts",
+        "$REPO",
+        "mechanics",
+        "--names",
+        "$FIXTURE/internal-names.json"
+      ],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "reader",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-reader.ts", "$REPO", "$FIXTURE"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "skill-read",
+      "kind": "file",
+      "gate": false,
+      "file": "$STREAM",
+      "matches": "\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\""
+    },
+    {
+      "id": "result.total_cost_usd",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.total_cost_usd",
+      "direction": "lower"
+    },
+    {
+      "id": "result.num_turns",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.num_turns",
+      "direction": "lower"
+    },
+    {
+      "id": "result.duration_ms",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.duration_ms",
+      "direction": "lower"
+    }
+  ]
+}

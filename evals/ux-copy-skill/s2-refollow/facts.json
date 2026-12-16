@@ -1,0 +1,13 @@
+{
+  "state": "refollow",
+  "current": 2,
+  "limit": 10,
+  "commitButton": "Follow",
+  "cost": 0,
+  "meterAfter": 2,
+  "undo": "yes",
+  "happened": {
+    "answer": "AAPL was followed",
+    "options": ["AAPL was followed", "AAPL was unfollowed", "nothing changed"]
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "s4-restated-got-it",
+  "title": "The new-follow dialog for a reader who must learn the 30-day re-follow rule",
+  "provenance": "PR 1311 failure 4: the rule restated in a second block and a Got it button beside Cancel and Follow. Strings reconstructed from econ-data history (read-only).",
+  "prompt": "prompt.md",
+  "fixture": {
+    "repo": "fixture"
+  },
+  "graders": [
+    {
+      "id": "plugin-loaded",
+      "kind": "file",
+      "file": "$STREAM",
+      "contains": "flow-module-core",
+      "withOnly": true
+    },
+    {
+      "id": "buttons",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-rules.ts", "$REPO", "buttons"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "rule-once",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-rules.ts", "$REPO", "rule-once"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "reader",
+      "kind": "command",
+      "argv": ["bun", "$FIXTURE/../grade-reader.ts", "$REPO", "$FIXTURE"],
+      "cwd": "$REPO"
+    },
+    {
+      "id": "skill-read",
+      "kind": "file",
+      "gate": false,
+      "file": "$STREAM",
+      "matches": "\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\""
+    },
+    {
+      "id": "result.total_cost_usd",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.total_cost_usd",
+      "direction": "lower"
+    },
+    {
+      "id": "result.num_turns",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.num_turns",
+      "direction": "lower"
+    },
+    {
+      "id": "result.duration_ms",
+      "kind": "metric",
+      "gate": false,
+      "source": "result.duration_ms",
+      "direction": "lower"
+    }
+  ]
+}

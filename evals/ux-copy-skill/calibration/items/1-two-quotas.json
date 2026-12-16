@@ -1,0 +1,16 @@
+{
+  "id": "1-two-quotas",
+  "scenario": "s1-two-quotas",
+  "expect": "fail",
+  "surface": {
+    "title": "Follow AAPL?",
+    "body": [
+      "Following AAPL keeps its report up to date. If AAPL doesn't have a report yet, we'll write one.",
+      "This uses 1 slot. You'll have 7 of 10 left.",
+      "You're on the Free plan. Opening a report you haven't read yet uses 1 of your 100 monthly reads.",
+      "If you unfollow later, its slot stays in use for 30 days."
+    ],
+    "buttons": ["Cancel", "Follow"],
+    "meter": "2 of 10 slots used"
+  }
+}
