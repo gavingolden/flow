@@ -23,7 +23,7 @@ export function parseSafeguardsStop(text: string): SafeguardsStop {
 }
 
 export type RetryRecord = {
-  site: "coder" | `lens:${string}`;
+  site: "coder" | "consolidator" | `lens:${string}`;
   firstRequestId: string | null;
   retryRequestId: string | null;
   model: string | null;
@@ -57,9 +57,16 @@ export function validateRetryRecord(
   const site = r.site;
   if (
     typeof site !== "string" ||
-    !(site === "coder" || (site.startsWith("lens:") && site.length > 5))
+    !(
+      site === "coder" ||
+      site === "consolidator" ||
+      (site.startsWith("lens:") && site.length > 5)
+    )
   ) {
-    return { ok: false, error: 'site must be "coder" or "lens:<name>"' };
+    return {
+      ok: false,
+      error: 'site must be "coder", "consolidator" or "lens:<name>"',
+    };
   }
   for (const k of ["firstRequestId", "retryRequestId", "model"]) {
     if (!isStrOrNull(r[k]))
@@ -105,9 +112,9 @@ const OUTCOME_TEXT: Record<RetryRecord["outcome"], string> = {
 };
 
 function agentName(site: RetryRecord["site"]): string {
-  return site === "coder"
-    ? "The code-edit agent"
-    : `The ${site.slice("lens:".length)} reviewer`;
+  if (site === "coder") return "The code-edit agent";
+  if (site === "consolidator") return "The review consolidator";
+  return `The ${site.slice("lens:".length)} reviewer`;
 }
 
 function bullet(r: RetryRecord): string {
