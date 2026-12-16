@@ -818,6 +818,7 @@ export async function collectLensNegativesFromDir(
  */
 export function collectLensNegativesFromDirSync(
   dir: string,
+  lenses: readonly string[] = ALL_LENS_NAMES,
 ): CollectedLensNegatives {
   const acc: CollectedLensNegatives = {
     lens_rejected_alternatives: [],
@@ -825,7 +826,7 @@ export function collectLensNegativesFromDirSync(
     lens_negatives_missing: [],
   };
 
-  for (const lens of ALL_LENS_NAMES) {
+  for (const lens of lenses) {
     const filePath = `${dir}/agent-output-${lens}.json`;
     if (!existsSync(filePath)) continue;
 

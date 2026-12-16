@@ -113,7 +113,7 @@ const OUTCOME_TEXT: Record<RetryRecord["outcome"], string> = {
 
 function agentName(site: RetryRecord["site"]): string {
   if (site === "coder") return "The code-edit agent";
-  if (site === "consolidator") return "The review consolidator";
+  if (site === "consolidator") return "The review's combining step";
   return `The ${site.slice("lens:".length)} reviewer`;
 }
 

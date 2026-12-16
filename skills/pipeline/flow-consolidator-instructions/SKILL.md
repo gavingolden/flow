@@ -112,7 +112,8 @@ flow-agent-finding-schema --candidates "$WORKTREE/.flow-tmp" \
 ```
 
 Add `--slim` when the spawn prompt carries `SAFEGUARDS RETRY:` (see
-"Safeguards retry" below). The helper prints `{"ok":true,"count":n}` and
+"Safeguards retry" below); the helper also goes slim by itself when
+`.flow-tmp/consolidator-safeguards-stopped` exists. The helper prints `{"ok":true,"count":n}` and
 writes the file; Read that file. A mandatory lens with a
 `$WORKTREE/.flow-tmp/lens-skip-<lens>.json` skip record (written by
 `/flow-pr-review` after Anthropic safeguards stopped the lens twice) is
@@ -224,7 +225,8 @@ On a **delta** scope the helper computes the mechanical floor itself: a kept
 code finding that cites a file outside `delta_files[]` sets
 `scope_verdict: {widen: true, reason}` (PR-body findings cite no file and
 never count). The only judgment left to you: if a `lens_anti_patterns_found`
-entry in the candidates file (present on a delta scope only) names a
+entry in the candidates file (present on a delta scope only, and never on a
+`--slim` retry) names a
 cross-file contract break (e.g. "this signature change affects callers in
 file X"), set `cross_file_widen` in the decisions file to a one-line cite of
 at most 160 characters. It is a REQUEST the wrapper honours (see

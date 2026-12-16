@@ -215,8 +215,8 @@ Consolidator shape in
 is also stopped by Anthropic safeguards. Steps 1, 1.5, 2, and 3 ran
 before the bail; Steps 3.5 onward did not, and every reviewer artifact
 is saved. The summary names both request IDs (`REQ_FIRST`, `REQ_RETRY`,
-read from the first and second Task failure text or the `consolidator`
-record in `.flow-tmp/safeguards-retries.jsonl`). The next action is the
+set in the block below from the `consolidator` record in
+`.flow-tmp/safeguards-retries.jsonl`, which is written before this escalation). The next action is the
 owner's `done` reply, which re-runs only Step 3.5
 (`--resume-from 3.5`).
 
@@ -228,8 +228,12 @@ DOES apply, so a more specific tag already on disk is never overwritten.
 ```bash
 RESULT_PATH="$WORKTREE/.flow-tmp/pr-review-result.json"
 [ "$(jq -r '.status' "$RESULT_PATH" 2>/dev/null || true)" = "escalated" ] && exit 0
+LOG="$WORKTREE/.flow-tmp/safeguards-retries.jsonl"
+REQ_FIRST=$(jq -r 'select(.site=="consolidator") | .firstRequestId // "unknown"' "$LOG" 2>/dev/null | tail -1)
+REQ_RETRY=$(jq -r 'select(.site=="consolidator") | .retryRequestId // "unknown"' "$LOG" 2>/dev/null | tail -1)
+REQ_FIRST=${REQ_FIRST:-unknown}; REQ_RETRY=${REQ_RETRY:-unknown}
 jq -n \
-  --arg summary "Anthropic safeguards stopped the review consolidator twice (requests $REQ_FIRST and $REQ_RETRY), including one automatic retry; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step." \
+  --arg summary "Anthropic safeguards stopped the review's combining step twice (requests $REQ_FIRST and $REQ_RETRY), including one automatic retry; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step." \
   '{
     status: "escalated",
     completed_steps: ["1", "1.5", "2", "3"],

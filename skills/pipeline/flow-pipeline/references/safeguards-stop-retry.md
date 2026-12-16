@@ -101,12 +101,21 @@ candidates with --slim and quote no reviewer text`. The slim candidate list
    carries no finding bodies and no reviewer reasoning, so the retry is a
    different request, never a re-send.
 4. The consolidator shape allows at most one safeguards re-spawn per
-   `/flow-pr-review` invocation, shared with the delta-scope widen re-spawn.
-   Never `SendMessage` the stopped agent, never use the
+   `/flow-pr-review` invocation, counted separately from the delta-scope widen
+   re-spawn (a widen after a recovered retry runs slim, because the marker
+   exists). A spawn that already ran slim (marker present before it started)
+   and is stopped is never re-spawned: record `stopped-again` and escalate,
+   since a second slim request would be identical. Never `SendMessage` the stopped agent, never use the
    [partial-result continuation](partial-result-continuation.md), and never
    have the wrapper assemble the result itself.
-5. Record `{site: "consolidator", shape: "stripped", outcome: "recovered" |
-"stopped-again"}`. A second stop writes the `consolidator-safeguards-stop`
+5. Step 3.5 entered with the marker already present (`--resume-from 3.5`
+   after `done`, or the widened re-run): first do step 2's deletions, then
+   spawn the first consolidator with the step 3 `SAFEGUARDS RETRY:` line
+   already in the prompt, so the resumed run is slim from the start.
+6. Record `{site: "consolidator", shape: "stripped", outcome: "recovered" |
+"stopped-again"}`, in the retry log, before the escalation write (the
+   escalation summary reads both request ids from that record, so the order
+   matters). A second stop writes the `consolidator-safeguards-stop`
    `pr-review-result.json` and the supervisor escalates it; the owner's `done`
    re-runs only Step 3.5 (`resume.md` step-8 row).
 

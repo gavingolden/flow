@@ -841,7 +841,7 @@ After the subagent returns:
 1. **Existence check**: `test -s "$ARTIFACT_PATH"`. On a missing or empty artifact, a safeguards stop (failure text
    to `.flow-tmp/safeguards-stop-consolidator.txt`, `flow-safeguards parse` gives `stopped:true`) follows the Consolidator
    shape in [safeguards-stop-retry.md](../flow-pipeline/references/safeguards-stop-retry.md): at most one safeguards
-   re-spawn inside this exemption. Any other missing artifact escalates `NEEDS HUMAN: consolidator-missing-artifact`
+   re-spawn inside this exemption; a marker already present at Step 3.5 start makes the first spawn slim (step 5 there). Any other missing artifact escalates `NEEDS HUMAN: consolidator-missing-artifact`
    per its recipe in [references/escalation-recipes.md](references/escalation-recipes.md).
 2. **Schema validation**: `flow-agent-finding-schema --validate "$ARTIFACT_PATH"`.
    On exit 1, escalate `NEEDS HUMAN: consolidator-schema-failure` per the

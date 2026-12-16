@@ -267,8 +267,33 @@ describe("validateDecisions", () => {
       "overlong cross_file_widen",
       { drop: [], cross_file_widen: "x".repeat(161) },
     ],
+    [
+      "low-specificity-praise on a non-praise finding",
+      { drop: [{ finding_id: A, reason: "low-specificity-praise" }] },
+    ],
+    [
+      "duplicate across a code and a pr-body finding",
+      { drop: [{ finding_id: B, reason: "duplicate", of: P }] },
+    ],
   ])("should reject %s", (_name, raw) => {
     expect(validateDecisions(raw, cands()).ok).toBe(false);
+  });
+
+  it("should treat a null of and a null or blank cross_file_widen as omitted", () => {
+    for (const widen of [null, "", "   "]) {
+      const r = validateDecisions(
+        {
+          drop: [{ finding_id: A, reason: "test-fixture", of: null }],
+          cross_file_widen: widen,
+        },
+        cands(),
+      );
+      expect(r.ok).toBe(true);
+      if (r.ok) {
+        expect(r.value.cross_file_widen).toBeUndefined();
+        expect(r.value.drop[0].of).toBeUndefined();
+      }
+    }
   });
 
   it("should expose the closed reason list", () => {
@@ -358,6 +383,45 @@ describe("assembleConsolidatorResult", () => {
     ).toBeUndefined();
   });
 
+  it("should not widen for a dropped or pr-body finding outside delta_files", () => {
+    const c = twoCands();
+    const scope = { scope: "delta", delta_files: ["src/a.ts"] };
+    expect(
+      assembleConsolidatorResult(
+        c,
+        { drop: [{ finding_id: c[1].finding_id, reason: "out-of-diff" }] },
+        NEG,
+        [],
+        0,
+        scope,
+      ).scope_verdict,
+    ).toBeUndefined();
+    seedMandatory();
+    put(
+      "security",
+      lensOut([
+        {
+          target: "pr-body",
+          label: "issue",
+          decoration: "non-blocking",
+          confidence: 90,
+          subject: "s",
+          body: "b",
+        },
+      ]),
+    );
+    expect(
+      assembleConsolidatorResult(
+        loaded().candidates,
+        { drop: [] },
+        NEG,
+        [],
+        0,
+        scope,
+      ).scope_verdict,
+    ).toBeUndefined();
+  });
+
   it("should word a pr-body claim drop against the PR description", () => {
     seedMandatory();
     put(
@@ -405,6 +469,61 @@ describe("CLI --candidates / --assemble", () => {
     expect(
       JSON.parse(readFileSync(out, "utf8")).candidates[0].body,
     ).toBeUndefined();
+  });
+
+  it("should slim --candidates when the safeguards-stopped marker exists", () => {
+    seedMandatory();
+    put("security", lensOut([code()]));
+    writeFileSync(`${dir}/consolidator-safeguards-stopped`, "");
+    const out = `${dir}/cands.json`;
+    expect(runCli(["--candidates", dir, "--out", out]).status).toBe(0);
+    const file = JSON.parse(readFileSync(out, "utf8"));
+    expect(file.candidates[0].body).toBeUndefined();
+    expect(file.lens_anti_patterns_found).toBeUndefined();
+  });
+
+  it("should pass lens negatives and lens skips through --assemble, ignoring an invalid optional lens", () => {
+    seedMandatory();
+    rmSync(`${dir}/agent-output-supply-chain.json`);
+    writeFileSync(
+      `${dir}/lens-skip-supply-chain.json`,
+      JSON.stringify({
+        lens: "supply-chain",
+        reason: "safeguards-stop",
+        request_ids: ["req_1"],
+      }),
+    );
+    put(
+      "security",
+      lensOut([code()], {
+        rejected_alternatives: [
+          { considered_approach: "a", why_rejected: "b" },
+        ],
+        anti_patterns_found: [
+          { location: "src/a.ts:1", pattern: "p", recommendation: "r" },
+        ],
+      }),
+    );
+    put("gemini", { findings: "not-an-array" });
+    writeFileSync(`${dir}/d.json`, JSON.stringify({ drop: [] }));
+    const out = `${dir}/consolidator-result.json`;
+    expect(
+      runCli(["--assemble", dir, "--decisions", `${dir}/d.json`, "--out", out])
+        .status,
+    ).toBe(0);
+    const res = JSON.parse(readFileSync(out, "utf8"));
+    expect(res.lens_rejected_alternatives).toEqual([
+      { considered_approach: "a", why_rejected: "b", lens: "security" },
+    ]);
+    expect(res.lens_anti_patterns_found).toHaveLength(1);
+    expect(res.lens_negatives_missing).not.toContain("gemini");
+    expect(res.lens_skipped).toEqual([
+      {
+        lens: "supply-chain",
+        reason: "safeguards-stop",
+        request_ids: ["req_1"],
+      },
+    ]);
   });
 
   it("should carry lens_anti_patterns_found only on a delta scope", () => {

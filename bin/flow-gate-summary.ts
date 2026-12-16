@@ -415,7 +415,7 @@ export const NEXT_ACTION_BY_REASON: Record<string, string> = {
   2. If a padded guidance file is named, run flow-safeguards compact --in-place <file> in that repository and commit.
   3. ${CONTINUE_OR_RESUME_STEP}`,
   "consolidator-safeguards-stop": `Reply done to re-run only the review's combining step; every review result is saved.
-  1. Read the request IDs in <worktree>/.flow-tmp/safeguards-retries.jsonl.
+  1. Optional: to report the stop, find its request IDs in <worktree>/.flow-tmp/safeguards-retries.jsonl.
   2. ${CONTINUE_OR_RESUME_STEP}`,
   "smoketest-needs-creds": `Make the test-user credentials available, then reply done in the pipeline window.
   1. Run flow-ui-login check --manifest .flow/ui-validation.json — it prints names only. If a variable shows present: false, set it in your shell env or the worktree .env.

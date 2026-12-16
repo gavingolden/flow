@@ -337,7 +337,7 @@ describe("renderSafeguardsNote", () => {
       { ...rec, site: "consolidator", outcome: "recovered" },
     ]);
     expect(note).toContain(
-      "The review consolidator: recovered on one automatic retry",
+      "The review's combining step: recovered on one automatic retry",
     );
   });
 

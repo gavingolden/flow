@@ -250,7 +250,7 @@ Artifact: `<worktree>/.flow-tmp/consolidator-result.json` (typed fields
 and reuses the parsed object across Steps 4–7. Also documented in
 `skills/pipeline/flow-consolidator-instructions/SKILL.md`.
 A safeguards stop gets at most one safeguards re-spawn inside this same
-exemption — a fresh spawn over slim candidates, shared with the widen
+exemption — a fresh spawn over slim candidates, separate from the widen
 re-spawn, never a ninth site. See
 `skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md`.
 

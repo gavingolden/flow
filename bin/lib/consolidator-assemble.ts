@@ -10,7 +10,7 @@
  *   --assemble <dir> --decisions <path> --out <path>
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import {
   collectLensNegativesFromDirSync,
@@ -100,14 +100,30 @@ export function validateDecisions(
         reason: `drop[${i}]: ${reason} never applies to a pr-body finding`,
       };
     }
+    if (reason === "low-specificity-praise" && cand.label !== "praise") {
+      return {
+        ok: false,
+        reason: `drop[${i}]: low-specificity-praise only applies to a praise finding`,
+      };
+    }
     if (reason === "duplicate") {
-      if (typeof d.of !== "string" || !byId.has(d.of) || d.of === id) {
+      const target = typeof d.of === "string" ? byId.get(d.of) : undefined;
+      if (!target || d.of === id) {
         return {
           ok: false,
           reason: `drop[${i}]: duplicate needs 'of' naming another candidate`,
         };
       }
-    } else if (d.of !== undefined) {
+      if (
+        (cand.target === "pr-body") !== (target.target === "pr-body") ||
+        (cand.label !== "praise" && target.label === "praise")
+      ) {
+        return {
+          ok: false,
+          reason: `drop[${i}]: duplicate must name a finding of the same kind (code vs pr-body, praise vs not)`,
+        };
+      }
+    } else if (d.of !== undefined && d.of !== null) {
       return {
         ok: false,
         reason: `drop[${i}]: 'of' is only valid with duplicate`,
@@ -116,7 +132,7 @@ export function validateDecisions(
     drop.push({
       finding_id: id,
       reason,
-      ...(d.of ? { of: d.of as string } : {}),
+      ...(reason === "duplicate" ? { of: d.of as string } : {}),
     });
   }
   for (const [i, d] of drop.entries()) {
@@ -128,7 +144,11 @@ export function validateDecisions(
     }
   }
   const widen = raw.cross_file_widen;
-  if (widen !== undefined) {
+  if (
+    widen !== undefined &&
+    widen !== null &&
+    !(typeof widen === "string" && widen.trim() === "")
+  ) {
     if (
       typeof widen !== "string" ||
       widen.length === 0 ||
@@ -285,17 +305,21 @@ export async function runConsolidatorCli(
   if (typeof candDir === "string") {
     const loaded = loadCandidates(candDir);
     if (!loaded.ok) return fail(loaded.tag, loaded.reason);
+    const useSlim =
+      Boolean(slim) || existsSync(`${candDir}/consolidator-safeguards-stopped`);
     const payload: Record<string, unknown> = {
-      candidates: slim
+      candidates: useSlim
         ? loaded.candidates.map(slimCandidate)
         : loaded.candidates,
       below_threshold: loaded.belowThreshold,
       lenses: loaded.lensesRead,
       lens_skipped: loaded.lensSkipped,
     };
-    if (readScope(candDir)?.scope === "delta") {
-      payload.lens_anti_patterns_found =
-        collectLensNegativesFromDirSync(candDir).lens_anti_patterns_found;
+    if (!useSlim && readScope(candDir)?.scope === "delta") {
+      payload.lens_anti_patterns_found = collectLensNegativesFromDirSync(
+        candDir,
+        loaded.lensesRead,
+      ).lens_anti_patterns_found;
     }
     writeFileSync(out, JSON.stringify(payload, null, 2) + "\n");
     process.stdout.write(
@@ -323,7 +347,7 @@ export async function runConsolidatorCli(
   const result = assembleConsolidatorResult(
     loaded.candidates,
     checked.value,
-    collectLensNegativesFromDirSync(asmDir),
+    collectLensNegativesFromDirSync(asmDir, loaded.lensesRead),
     loaded.lensSkipped,
     loaded.belowThreshold,
     readScope(asmDir),
