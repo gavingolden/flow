@@ -212,11 +212,14 @@ flow-pr-review-result-schema --validate "$RESULT_PATH.tmp" \
 Raised by Step 3.5 when the consolidator's one automatic retry (the
 Consolidator shape in
 [safeguards-stop-retry.md](../../flow-pipeline/references/safeguards-stop-retry.md))
-is also stopped by Anthropic safeguards. Steps 1, 1.5, 2, and 3 ran
+is also stopped by Anthropic safeguards, or when a spawn that already ran
+slim (marker present, e.g. after `done` or a widened re-run) is stopped,
+which gets no further retry. Steps 1, 1.5, 2, and 3 ran
 before the bail; Steps 3.5 onward did not, and every reviewer artifact
-is saved. The summary names both request IDs (`REQ_FIRST`, `REQ_RETRY`,
-set in the block below from the `consolidator` record in
-`.flow-tmp/safeguards-retries.jsonl`, which is written before this escalation). The next action is the
+is saved. The summary names both request IDs when a retry ran, otherwise
+only the first (`REQ_FIRST`, `REQ_RETRY`, both read from the last
+`consolidator` record in `.flow-tmp/safeguards-retries.jsonl`, which is
+written before this escalation). The next action is the
 owner's `done` reply, which re-runs only Step 3.5
 (`--resume-from 3.5`).
 
@@ -229,8 +232,8 @@ DOES apply, so a more specific tag already on disk is never overwritten.
 RESULT_PATH="$WORKTREE/.flow-tmp/pr-review-result.json"
 [ "$(jq -r '.status' "$RESULT_PATH" 2>/dev/null || true)" = "escalated" ] && exit 0
 LOG="$WORKTREE/.flow-tmp/safeguards-retries.jsonl"
-REQ_FIRST=$(jq -r 'select(.site=="consolidator") | .firstRequestId // "unknown"' "$LOG" 2>/dev/null | tail -1)
-REQ_RETRY=$(jq -r 'select(.site=="consolidator") | .retryRequestId // empty' "$LOG" 2>/dev/null | tail -1)
+REQ_FIRST=$(jq -rs '[.[]|select(.site=="consolidator")]|last|.firstRequestId // ""' "$LOG" 2>/dev/null)
+REQ_RETRY=$(jq -rs '[.[]|select(.site=="consolidator")]|last|.retryRequestId // ""' "$LOG" 2>/dev/null)
 REQ_FIRST=${REQ_FIRST:-unknown}
 if [ -n "$REQ_RETRY" ]; then
   SUMMARY="Anthropic safeguards stopped the review's combining step twice (requests $REQ_FIRST and $REQ_RETRY), including one automatic retry; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step."

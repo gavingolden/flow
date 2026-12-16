@@ -638,6 +638,7 @@ describe("render — needs-human (per-reason mapping)", () => {
       "Reply done to re-run only the review's combining step",
     );
     expect(out).toContain("stopped the review's combining step");
+    expect(out).not.toContain("twice");
     expect(out).toContain("flow feature resume <slug>");
     expect(finalLine(out)).toBe("NEEDS HUMAN: consolidator-safeguards-stop");
   });

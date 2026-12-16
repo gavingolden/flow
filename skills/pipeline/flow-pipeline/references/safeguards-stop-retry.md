@@ -115,7 +115,7 @@ candidates with --slim and quote no reviewer text`. The slim candidate list
 6. Record `{site: "consolidator", shape: "stripped", outcome: "recovered" |
 "stopped-again"}`, in the retry log, before the escalation write (the
    escalation summary reads both request ids from that record, so the order
-   matters). A second stop writes the `consolidator-safeguards-stop`
+   matters; a no-retry record leaves the retry id null). A second stop, or a stop of an already-slim spawn, writes the `consolidator-safeguards-stop`
    `pr-review-result.json` and the supervisor escalates it; the owner's `done`
    re-runs only Step 3.5 (`resume.md` step-8 row).
    That `done` is the one owner-authorized exception to step 3's
