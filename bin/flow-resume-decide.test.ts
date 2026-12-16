@@ -435,6 +435,51 @@ describe("decide() — needs-human awaiting-human mode (Story 2)", () => {
     expect(r.context.continueAt).toBe(direct.resumeAt);
   });
 
+  it("resolves continueAt step-8 for a paused reviewing phase whose HEAD is a pr-review commit when a consolidator-safeguards-stop escalation is pending", () => {
+    const pausedAtReviewing = (
+      pendingReviewEscalation: string | null,
+    ): DecisionResult =>
+      decide(
+        makeInputs({
+          state: baseState({
+            phase: "needs-human",
+            phaseLog: [
+              { phase: "reviewing", at: "2026-01-01T00:00:00Z" },
+              { phase: "needs-human", at: "2026-01-01T01:00:00Z" },
+            ],
+          }),
+          worktree: PRESENT_WORKTREE,
+          ciState: { kind: "all-terminal" },
+          headCommit: { subject: "review: applied findings", body: "" },
+          pendingReviewEscalation,
+        }),
+      );
+    const pending = pausedAtReviewing("consolidator-safeguards-stop");
+    expect(pending.resumeAt).toBe("awaiting-human");
+    expect(pending.context.continueAt).toBe("step-8");
+    expect(pending.context.continuePhase).toBe("reviewing");
+
+    const none = pausedAtReviewing(null);
+    expect(none.resumeAt).toBe("awaiting-human");
+    expect(none.context.continueAt).toBe("step-9");
+
+    expect(pausedAtReviewing("some-other-tag").context.continueAt).toBe(
+      "step-9",
+    );
+  });
+
+  it("resumes a non-needs-human reviewing phase at step-8 despite a pr-review HEAD commit when a consolidator-safeguards-stop escalation is pending", () => {
+    const r = decide(
+      makeInputs({
+        state: baseState({ phase: "reviewing" }),
+        headCommit: { subject: "review: applied findings", body: "" },
+        pendingReviewEscalation: "consolidator-safeguards-stop",
+      }),
+    );
+    expect(r.resumeAt).toBe("step-8");
+    expect(r.reason).toContain("consolidator-safeguards-stop");
+  });
+
   it("computes continueAt from the phase before a skipped gated entry in phaseLog", () => {
     const r = decide(
       makeInputs({
@@ -1190,6 +1235,41 @@ describe("gatherInputs — checkpointExists reflects freshness, not bare presenc
     const state = readState("consumed-slug", stateDir)!;
     const inputs = gatherInputs("consumed-slug", state, gh, git, stateDir);
     expect(inputs.checkpointExists).toBe(false);
+  });
+
+  it("reports a pending escalation_tag only for an escalated pr-review-result.json", () => {
+    initWorktree();
+    seedState("esc-slug", { phase: "reviewing" });
+    const result = path.join(
+      worktreeRoot,
+      ".flow-tmp",
+      "pr-review-result.json",
+    );
+    const probe = (): string | null | undefined =>
+      gatherInputs(
+        "esc-slug",
+        readState("esc-slug", stateDir)!,
+        gh,
+        git,
+        stateDir,
+      ).pendingReviewEscalation;
+    expect(probe()).toBeNull();
+
+    fs.mkdirSync(path.dirname(result), { recursive: true });
+    fs.writeFileSync(
+      result,
+      JSON.stringify({
+        status: "escalated",
+        escalation_tag: "consolidator-safeguards-stop",
+      }),
+    );
+    expect(probe()).toBe("consolidator-safeguards-stop");
+
+    fs.writeFileSync(
+      result,
+      JSON.stringify({ status: "complete", escalation_tag: null }),
+    );
+    expect(probe()).toBeNull();
   });
 
   it("a freshly-armed manual checkpoint IS reported as existing", () => {

@@ -90,10 +90,12 @@ export async function runConsolidatorCli(
       lens_skipped: loaded.lensSkipped,
     };
     if (!useSlim && readScope(candDir)?.scope === "delta") {
-      payload.lens_anti_patterns_found = collectLensNegativesFromDirSync(
+      const negatives = collectLensNegativesFromDirSync(
         candDir,
         loaded.lensesRead,
-      ).lens_anti_patterns_found;
+      );
+      payload.lens_rejected_alternatives = negatives.lens_rejected_alternatives;
+      payload.lens_anti_patterns_found = negatives.lens_anti_patterns_found;
     }
     writeFileSync(out, JSON.stringify(payload, null, 2) + "\n");
     process.stdout.write(

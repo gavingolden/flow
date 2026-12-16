@@ -526,11 +526,14 @@ describe("CLI --candidates / --assemble", () => {
     ]);
   });
 
-  it("should carry lens_anti_patterns_found only on a delta scope", () => {
+  it("should carry both lens negative channels only on a non-slim delta scope", () => {
     seedMandatory();
     put(
       "security",
       lensOut([], {
+        rejected_alternatives: [
+          { considered_approach: "a", why_rejected: "b" },
+        ],
         anti_patterns_found: [
           { location: "a.ts", pattern: "p", recommendation: "r" },
         ],
@@ -544,7 +547,16 @@ describe("CLI --candidates / --assemble", () => {
     expect(runCli(["--candidates", dir, "--out", out]).status).toBe(0);
     const file = JSON.parse(readFileSync(out, "utf8"));
     expect(file.lens_anti_patterns_found).toHaveLength(1);
-    expect(file.lens_rejected_alternatives).toBeUndefined();
+    expect(file.lens_rejected_alternatives).toHaveLength(1);
+    runCli(["--candidates", dir, "--out", out, "--slim"]);
+    const slim = JSON.parse(readFileSync(out, "utf8"));
+    expect(slim.lens_anti_patterns_found).toBeUndefined();
+    expect(slim.lens_rejected_alternatives).toBeUndefined();
+    writeFileSync(`${dir}/consolidator-safeguards-stopped`, "");
+    runCli(["--candidates", dir, "--out", out]);
+    const marked = JSON.parse(readFileSync(out, "utf8"));
+    expect(marked.lens_anti_patterns_found).toBeUndefined();
+    expect(marked.lens_rejected_alternatives).toBeUndefined();
   });
 
   it("should print a typed tag and write nothing when a mandatory lens is missing", () => {

@@ -224,12 +224,12 @@ findings.
 On a **delta** scope the helper computes the mechanical floor itself: a kept
 code finding that cites a file outside `delta_files[]` sets
 `scope_verdict: {widen: true, reason}` (PR-body findings cite no file and
-never count). The only judgment left to you: if a `lens_anti_patterns_found`
-entry in the candidates file (present on a delta scope only, and never on a
-`--slim` retry) names a
-cross-file contract break (e.g. "this signature change affects callers in
-file X"), set `cross_file_widen` in the decisions file to a one-line cite of
-at most 160 characters. It is a REQUEST the wrapper honours (see
+never count). The only judgment left to you: if a `lens_rejected_alternatives`
+or `lens_anti_patterns_found` entry in the candidates file (both present on a
+delta scope only) names a cross-file contract break (e.g. "this signature
+change affects callers in file X"), set `cross_file_widen` in the decisions file to a one-line cite of
+at most 160 characters. A `--slim` retry carries neither channel, so only the helper's file floor
+widens there. It is a REQUEST the wrapper honours (see
 [references/review-scope.md](../flow-pr-review/references/review-scope.md)
 "Widen"), never a self-review of the wider diff. On a **full** scope the
 helper ignores it and omits `scope_verdict`.

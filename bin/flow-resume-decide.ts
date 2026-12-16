@@ -233,6 +233,8 @@ export type Inputs = {
   hasOverlay?: boolean;
   ciState: CiState;
   headCommit: HeadCommit | null;
+  /** `escalation_tag` of a worktree `pr-review-result.json` whose status is `escalated`; null when absent/unreadable. */
+  pendingReviewEscalation?: string | null;
 };
 
 // --- Phase sets ------------------------------------------------------------
@@ -735,6 +737,13 @@ export function decide(inputs: Inputs): DecisionResult {
 
   // Row 8 — pr-review commit on HEAD.
   if (inputs.headCommit) ctx.headCommitSubject = inputs.headCommit.subject;
+  if (inputs.pendingReviewEscalation === "consolidator-safeguards-stop") {
+    return {
+      resumeAt: "step-8",
+      reason: "pending consolidator-safeguards-stop escalation",
+      context: ctx,
+    };
+  }
   if (!hasPrReviewCommit(inputs.headCommit)) {
     return {
       resumeAt: "step-8",
@@ -776,6 +785,28 @@ export type Deps = {
   /** Private-skill-copy probe seam (test only). */
   hasOverlay?: (slug: string) => boolean;
 };
+
+/** Returns the `escalation_tag` of an escalated <worktree>/.flow-tmp/pr-review-result.json, else null. */
+export function probePendingReviewEscalation(
+  worktreePath: string,
+): string | null {
+  try {
+    const raw = fs.readFileSync(
+      path.join(worktreePath, ".flow-tmp", "pr-review-result.json"),
+      "utf8",
+    );
+    const parsed = JSON.parse(raw) as {
+      status?: unknown;
+      escalation_tag?: unknown;
+    };
+    return parsed.status === "escalated" &&
+      typeof parsed.escalation_tag === "string"
+      ? parsed.escalation_tag
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Reads <worktree>/.flow-tmp/plan.md and returns true iff present + non-empty. */
 export function probePlan(worktreePath: string): boolean {
@@ -976,6 +1007,7 @@ export function gatherInputs(
       hasSkillAdditions: false,
       ciState: { kind: "no-checks-reported" },
       headCommit: null,
+      pendingReviewEscalation: null,
     };
   }
 
@@ -995,6 +1027,10 @@ export function gatherInputs(
       : false;
   const headCommit =
     worktree.kind === "present" ? probeHeadCommit(worktree.path, git) : null;
+  const pendingReviewEscalation =
+    worktree.kind === "present"
+      ? probePendingReviewEscalation(worktree.path)
+      : null;
   const branch =
     worktree.kind === "present" ? probeBranch(worktree.path, git) : null;
   const pr = branch ? probePr(branch, gh) : { kind: "none" as const };
@@ -1016,6 +1052,7 @@ export function gatherInputs(
     hasOverlay: hasOverlay(slug),
     ciState,
     headCommit,
+    pendingReviewEscalation,
   };
 }
 
