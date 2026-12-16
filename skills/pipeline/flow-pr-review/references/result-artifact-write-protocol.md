@@ -167,6 +167,14 @@ landing where a reader expects a well-formed JSON object.
   `[ "$PRIOR_STATUS" = "escalated" ] && exit 0` returns early
   regardless of whether THIS write was going to land `status:
 "clean"` or `status: "escalated"`.
+- **One named exception: `--resume-from 3.5` over a
+  `consolidator-safeguards-stop` artifact.** The owner's `done` resumes the
+  review at Step 3.5, so the wrapper first rewrites that escalated artifact to
+  `status: "partial"`, `escalation_tag: null`, `completed_steps:
+["1", "1.5", "2", "3"]` (atomically, `.tmp` then `mv`) before Step 3.5 runs;
+  without the reset the guard would make the resumed run's own writes no-ops
+  and the old tag would pause the pipeline again. Every other escalated
+  artifact still wins.
 - **It does not validate the prior artifact's shape.** A malformed
   prior artifact (corrupted JSON, missing `.status`) reads as the
   empty string from `jq -r '.status' 2>/dev/null` and the guard

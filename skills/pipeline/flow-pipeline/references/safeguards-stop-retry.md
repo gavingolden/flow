@@ -2,8 +2,9 @@
 
 Shared contract for `/flow-coder` and `/flow-pr-review`: what to do when a
 spawned agent is stopped by Anthropic safeguards. The retry is a fresh spawn
-**inside** the owning exemption (the Edit-Applier exemption, or the
-Multi-Agent Review exemption) — never a ninth Task-tool site.
+**inside** the owning exemption (the Edit-Applier exemption, the
+Multi-Agent Review exemption, or the Consolidator-Validator exemption) — never
+a ninth Task-tool site.
 
 ## Why
 
@@ -78,6 +79,36 @@ A lens still stopped (or skipped) gets `.flow-tmp/lens-skip-<lens>.json`
 retry ran and 2 after a retry); mandatory lenses additionally get a
 DECISION Test Step via `flow-safeguards decision-items`. `intent-guess` is
 never retried — only a `skipped` line is recorded.
+
+## Consolidator shape (`/flow-pr-review` Step 3.5)
+
+A stopped consolidator writes no `consolidator-result.json`. On that missing
+artifact, save the Task text to `.flow-tmp/safeguards-stop-consolidator.txt`
+and run `flow-safeguards parse` on it (Detection above); only `stopped:true`
+enters this path, any other missing artifact escalates
+`consolidator-missing-artifact` as before.
+
+1. Write the marker `.flow-tmp/consolidator-safeguards-stopped` (it keys slim
+   mode; `review-prep` deletes it at the next round start, `--resume-from`
+   keeps it).
+2. Delete `.flow-tmp/consolidator-decisions.json`,
+   `.flow-tmp/consolidator-candidates.json` and
+   `.flow-tmp/consolidator-result.json.tmp` so a partial file from the stopped
+   run is never read as fresh.
+3. Spawn one fresh consolidator with the unchanged prompt plus
+   `SAFEGUARDS RETRY: a previous run was stopped (request <id>); build
+candidates with --slim and quote no reviewer text`. The slim candidate list
+   carries no finding bodies and no reviewer reasoning, so the retry is a
+   different request, never a re-send.
+4. The consolidator shape allows at most one safeguards re-spawn per
+   `/flow-pr-review` invocation, shared with the delta-scope widen re-spawn.
+   Never `SendMessage` the stopped agent, never use the
+   [partial-result continuation](partial-result-continuation.md), and never
+   have the wrapper assemble the result itself.
+5. Record `{site: "consolidator", shape: "stripped", outcome: "recovered" |
+"stopped-again"}`. A second stop writes the `consolidator-safeguards-stop`
+   `pr-review-result.json` and the supervisor escalates it; the owner's `done`
+   re-runs only Step 3.5 (`resume.md` step-8 row).
 
 ## Recording and reporting
 

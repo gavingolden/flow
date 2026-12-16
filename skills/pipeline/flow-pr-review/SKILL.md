@@ -310,6 +310,7 @@ artifact's list.
 | `"escalated"` | `task-tool-unavailable: pr-review-fix-applier` | `["1", "2", "3", "4", "5"]` | Fix-Applier-owned Steps `["6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
 | `"escalated"` | `consolidator-schema-failure` | `["1", "1.5", "2", "3"]` | `["3.5", "4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
 | `"escalated"` | `consolidator-missing-artifact` | `["1", "1.5", "2", "3"]` | `["3.5", "4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
+| `"escalated"` | `consolidator-safeguards-stop` | `["1", "1.5", "2", "3"]` | `["3.5", "4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
 | `"escalated"` | `fix-applier-missing-artifact` | `["1", "2", "3", "4", "5", "8"]` | `["8c", "9", "10", "11", "12", "13"]` |
 | `"escalated"` | `review-setup-incomplete` | `["1", "1.5"]` | `["2", "3", "3.5", "4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
 | `"escalated"` | `intent-drift` | `["1", "1.5", "2", "3", "3.5", "3.6"]` | `["4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
@@ -332,6 +333,9 @@ existing run, not to fabricate one. `--resume-from 8c` also takes
 `.browserItems`): it skips the command-item run and 8c.ii, still runs
 `flow-ui-validate` then `flow-ui-preflight`, drives only the listed items, then
 jumps to Step 12, recomputing the audit M/N from the live body.
+`--resume-from 3.5` on an artifact whose `escalation_tag` is `consolidator-safeguards-stop` first rewrites it to `status: "partial"`,
+`escalation_tag: null`, `completed_steps: ["1", "1.5", "2", "3"]` (the named exception in `result-artifact-write-protocol.md`),
+then runs Step 3.5 in slim mode when `.flow-tmp/consolidator-safeguards-stopped` exists.
 
 # Instructions
 
@@ -834,11 +838,11 @@ may write `scope_verdict` to `$ARTIFACT_PATH` (see
 
 After the subagent returns:
 
-1. **Existence check**: `test -s "$ARTIFACT_PATH"`. On missing or empty artifact,
-   escalate `NEEDS HUMAN: consolidator-missing-artifact` per the
-   `consolidator-missing-artifact` recipe in
-   [references/escalation-recipes.md](references/escalation-recipes.md) — do not
-   retry the Task call.
+1. **Existence check**: `test -s "$ARTIFACT_PATH"`. On a missing or empty artifact, a safeguards stop (failure text
+   to `.flow-tmp/safeguards-stop-consolidator.txt`, `flow-safeguards parse` gives `stopped:true`) follows the Consolidator
+   shape in [safeguards-stop-retry.md](../flow-pipeline/references/safeguards-stop-retry.md): at most one safeguards
+   re-spawn inside this exemption. Any other missing artifact escalates `NEEDS HUMAN: consolidator-missing-artifact`
+   per its recipe in [references/escalation-recipes.md](references/escalation-recipes.md).
 2. **Schema validation**: `flow-agent-finding-schema --validate "$ARTIFACT_PATH"`.
    On exit 1, escalate `NEEDS HUMAN: consolidator-schema-failure` per the
    `consolidator-schema-failure` recipe in the same file. Both recipes apply the
