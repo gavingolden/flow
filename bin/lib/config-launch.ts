@@ -35,13 +35,14 @@ export type ConfigLaunchOptions = {
 export type Row = { setting: string; value: string; source: string };
 
 /**
- * The two dim footer lines this table prints. Exported so `config-all.ts`'s
+ * The dim footer lines this table prints. Exported so `config-all.ts`'s
  * aggregate view prints the identical text under its own launch section
  * rather than letting the two views drift.
  */
 export const LAUNCH_FOOTERS: readonly string[] = [
   "a config edit changes the NEXT launch only, never a pipeline already running",
   "model is shown for reference — set it with models.default (there is no launch.model)",
+  "disabledFeatures and autoCompactWindow cover feature pipelines only; epic-design and epic-run windows keep every feature and use Claude Code's own window",
 ];
 
 /**
@@ -51,6 +52,20 @@ export const LAUNCH_FOOTERS: readonly string[] = [
  */
 export const EFFORT_UNSET_SOURCE =
   "not set by flow — Claude Code's own setting applies (your saved /effort level for the model, or the model default)";
+
+/** Source string for a window flow did not set; mirrors `EFFORT_UNSET_SOURCE`. */
+export const AUTOCOMPACT_UNSET_SOURCE =
+  "not set by flow — Claude Code's own setting applies (your saved /autocompact window for the model, or the model default)";
+
+/** Source string for a `--slug` pipeline whose state has no switch list. */
+const DISABLED_FEATURES_PREDATES_SOURCE =
+  "this pipeline was launched before this setting existed; it takes the current setting at its next `flow feature resume`";
+
+function formatValue(value: unknown): string {
+  if (Array.isArray(value))
+    return value.length > 0 ? value.join(", ") : "(none)";
+  return String(value);
+}
 
 const BUILT_IN: Record<keyof LaunchDefaults, { value: string; note: string }> =
   {
@@ -65,6 +80,11 @@ const BUILT_IN: Record<keyof LaunchDefaults, { value: string; note: string }> =
       value: "(none)",
       note: "flow decides per run whether to interview",
     },
+    disabledFeatures: {
+      value: "artifact, workflows, connectors, syncedSkills",
+      note: "all four off",
+    },
+    autoCompactWindow: { value: "(none)", note: "" },
   };
 
 /**
@@ -167,7 +187,7 @@ export function buildLaunchRows(
     if (stateValue !== undefined) {
       return {
         setting: entry.key,
-        value: String(stateValue),
+        value: formatValue(stateValue),
         source: "this run (fixed at launch)",
       };
     }
@@ -175,8 +195,15 @@ export function buildLaunchRows(
     if (configValue !== undefined) {
       return {
         setting: entry.key,
-        value: String(configValue),
+        value: formatValue(configValue),
         source: `config (launch.${entry.key})`,
+      };
+    }
+    if (state && entry.key === "disabledFeatures") {
+      return {
+        setting: entry.key,
+        value: "(none)",
+        source: DISABLED_FEATURES_PREDATES_SOURCE,
       };
     }
     const builtIn = BUILT_IN[entry.key];
@@ -186,7 +213,9 @@ export function buildLaunchRows(
       source:
         entry.key === "effort"
           ? EFFORT_UNSET_SOURCE
-          : `built-in (${builtIn.note})`,
+          : entry.key === "autoCompactWindow"
+            ? AUTOCOMPACT_UNSET_SOURCE
+            : `built-in (${builtIn.note})`,
     };
   });
 
@@ -195,7 +224,7 @@ export function buildLaunchRows(
   // before an expensive run see the model in the same glance. With --slug,
   // `state.model` (populated whenever a model actually reached the session,
   // whether from `--model` or from config at launch time) is the completed
-  // resolution, same rule as the five rows above.
+  // resolution, same rule as the rows above.
   const stateModel = state?.model;
   let modelValue: string;
   let modelSource: string;

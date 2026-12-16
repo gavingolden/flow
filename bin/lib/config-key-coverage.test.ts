@@ -47,7 +47,7 @@ function renderedKeys(): Set<string> {
   // CONFIG_KEYS holds bare grains (default, planning, implement, ...)
   // against the SINGLE doc row `models.*` — collapse to one entry.
   if (CONFIG_KEYS.length > 0) keys.add("models.*");
-  // LAUNCH_CONFIG_KEYS holds bare effort/autoMerge/... against FIVE
+  // LAUNCH_CONFIG_KEYS holds bare effort/autoMerge/... against SEVEN
   // separate `launch.<key>` doc rows — one entry each.
   for (const entry of LAUNCH_CONFIG_KEYS) keys.add(`launch.${entry.key}`);
   // EFFORT_CONFIG_KEYS holds bare role keys against the SINGLE doc row

@@ -47,7 +47,7 @@ Usage:
                                         the three are mutually exclusive; absent any of them, an interactive
                                         terminal is asked once per optional module and a non-interactive run
                                         defaults to core only)
-  flow feature create [--tmux|--no-tmux] [--auto-merge|--no-auto-merge] [--wait-for-copilot|--no-wait-for-copilot] [--research|--no-research] [--interview|--no-interview] [--copilot-review <auto|always|never>] [--effort <low|medium|high|xhigh|max>] [--model <opus|haiku|sonnet|fable>] [--model-<phase> <alias>] [--slug <slug>] [--skills-from <checkout>] <description>
+  flow feature create [--tmux|--no-tmux] [--auto-merge|--no-auto-merge] [--wait-for-copilot|--no-wait-for-copilot] [--research|--no-research] [--interview|--no-interview] [--copilot-review <auto|always|never>] [--effort <low|medium|high|xhigh|max>] [--autocompact <size>] [--model <opus|haiku|sonnet|fable>] [--model-<phase> <alias>] [--slug <slug>] [--skills-from <checkout>] <description>
                                         start a new pipeline (plain launcher by default; --tmux opts into a tmux window)
                                         (--no-auto-merge stops at gated regardless of rubric; --auto-merge puts the
                                         rubric back in charge (cancels launch.autoMerge: false);
@@ -61,6 +61,7 @@ Usage:
                                         and config.json's launch.interviewMode);
                                         --copilot-review controls Copilot review opt-in, default auto;
                                         --effort sets the Claude Code reasoning-effort level for the claude session;
+                                        --autocompact sets its auto-compact window (auto, or at least 100k such as 600k or 1M);
                                         --model sets the whole-session Claude model alias;
                                         --skills-from runs the supervisor on a private copy of that checkout's skills;
                                         --model-<phase> overrides just one phase — planning/implement/review/verify/
@@ -92,7 +93,8 @@ Usage:
                                         asks once on interactive installs)
   flow config launch [--slug <name>] [--json]
                                         show the resolved launch-time behaviour defaults
-                                        (effort/autoMerge/waitForCopilot/forceResearch/interviewMode)
+                                        (effort/autoMerge/waitForCopilot/forceResearch/interviewMode/
+                                        disabledFeatures/autoCompactWindow)
                                         and where each resolved from
   flow ls [--cost [--detail]] [--all-repos] [--all|-a] [--waits [--since <YYYY-MM-DD>]]
                                         list this repo's pipelines (--all-repos/--all/-a for
@@ -123,7 +125,7 @@ export const HELP_TEXT: Record<string, string> = {
   feature: `flow feature — start or resume a pipeline
 
 Usage:
-  flow feature create [--tmux|--no-tmux] [--auto-merge|--no-auto-merge] [--wait-for-copilot|--no-wait-for-copilot] [--research|--no-research] [--interview|--no-interview] [--copilot-review <auto|always|never>] [--effort <low|medium|high|xhigh|max>] [--model <opus|haiku|sonnet|fable>] [--model-<phase> <alias>] [--slug <slug>] [--skills-from <checkout>] <description>
+  flow feature create [--tmux|--no-tmux] [--auto-merge|--no-auto-merge] [--wait-for-copilot|--no-wait-for-copilot] [--research|--no-research] [--interview|--no-interview] [--copilot-review <auto|always|never>] [--effort <low|medium|high|xhigh|max>] [--autocompact <size>] [--model <opus|haiku|sonnet|fable>] [--model-<phase> <alias>] [--slug <slug>] [--skills-from <checkout>] <description>
   flow feature resume <name> [<name> ...] [--yes] [--tmux|--no-tmux]
 
 Subcommands:
@@ -171,6 +173,9 @@ Options (create):
   --effort <low|medium|high|xhigh|max>
                         Claude Code reasoning-effort level for the pipeline's claude session;
                         also settable via ~/.flow/config.json launch.effort
+  --autocompact <size>  auto-compact window for the pipeline's claude session: auto, or at
+                        least 100k such as 600k, 1M or 600000; unset passes nothing (also
+                        settable via ~/.flow/config.json launch.autoCompactWindow)
   --model <opus|haiku|sonnet|fable>
                         whole-session Claude model alias (omit for the default; also settable via
                         ~/.flow/config.json models.default)
@@ -327,7 +332,8 @@ Subcommands:
 
   launch                print each launch-time behaviour default (effort,
                         auto-merge, Copilot wait, forced research, interview
-                        mode), with a SOURCE column showing whether it
+                        mode, switched-off Claude Code features, auto-compact
+                        window), with a SOURCE column showing whether it
                         resolved from a per-run flag/recorded state, from
                         ~/.flow/config.json's launch.<key>, or from the
                         built-in default

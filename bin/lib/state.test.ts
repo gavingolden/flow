@@ -405,6 +405,44 @@ describe("state", () => {
     expect(readState("effort-bad", dir)).toBeNull();
   });
 
+  describe("launch-time lean fields", () => {
+    const write = (name: string, extra: Record<string, unknown>) => {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, `${name}.json`),
+        JSON.stringify({
+          slug: name,
+          phase: "reviewing",
+          repo: "/tmp/repo",
+          updatedAt: "2026-05-17T00:00:00Z",
+          ...extra,
+        }),
+      );
+    };
+
+    it("readState accepts autoCompactWindow as a string", () => {
+      write("acw-string", { autoCompactWindow: "600k" });
+      expect(readState("acw-string", dir)?.autoCompactWindow).toBe("600k");
+    });
+
+    it("readState returns null for autoCompactWindow as a number", () => {
+      write("acw-number", { autoCompactWindow: 600000 });
+      expect(readState("acw-number", dir)).toBeNull();
+    });
+
+    it("readState still accepts a string the size check would refuse", () => {
+      write("acw-refused", { autoCompactWindow: "50k" });
+      expect(readState("acw-refused", dir)?.autoCompactWindow).toBe("50k");
+    });
+
+    it("readState still accepts a malformed disabledFeatures", () => {
+      write("df-string", { disabledFeatures: "connectors" });
+      write("df-unknown", { disabledFeatures: ["connectors", "bogus"] });
+      expect(readState("df-string", dir)).not.toBeNull();
+      expect(readState("df-unknown", dir)).not.toBeNull();
+    });
+  });
+
   it.each(["opus", "haiku", "sonnet", "fable"] as const)(
     "readState accepts model='%s'",
     (value) => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { AUTO_COMPACT_EXPECTED } from "./autocompact-window";
 import {
   collectLaunchConfigWarnings,
   LAUNCH_CONFIG_KEYS,
@@ -14,7 +15,7 @@ const reader =
     raw;
 
 describe("readLaunchDefaults", () => {
-  it("reads back each of the five valid launch keys", () => {
+  it("reads back each of the seven valid launch keys", () => {
     const cfg = reader({
       launch: {
         effort: "high",
@@ -22,6 +23,8 @@ describe("readLaunchDefaults", () => {
         waitForCopilot: false,
         forceResearch: true,
         interviewMode: "skip",
+        disabledFeatures: ["artifact", "connectors"],
+        autoCompactWindow: "600k",
       },
     });
     expect(readLaunchDefaults(cfg)).toEqual({
@@ -30,6 +33,8 @@ describe("readLaunchDefaults", () => {
       waitForCopilot: false,
       forceResearch: true,
       interviewMode: "skip",
+      disabledFeatures: ["artifact", "connectors"],
+      autoCompactWindow: "600k",
     });
   });
 
@@ -133,7 +138,7 @@ describe("readLaunchDefaults", () => {
     expect(warnings.some((w) => w.includes("launch.autoMerg"))).toBe(true);
   });
 
-  it("calls the injected read exactly once even with all five keys present", () => {
+  it("calls the injected read exactly once even with all seven keys present", () => {
     let calls = 0;
     const read: ReadConfigFile = () => {
       calls += 1;
@@ -144,6 +149,8 @@ describe("readLaunchDefaults", () => {
           waitForCopilot: true,
           forceResearch: true,
           interviewMode: "skip",
+          disabledFeatures: ["artifact"],
+          autoCompactWindow: "1M",
         },
       };
     };
@@ -162,12 +169,83 @@ describe("readLaunchDefaults", () => {
   it("LAUNCH_CONFIG_KEYS has one row per LaunchDefaults key", () => {
     expect(LAUNCH_CONFIG_KEYS.map((e) => e.key).sort()).toEqual(
       [
+        "autoCompactWindow",
         "autoMerge",
+        "disabledFeatures",
         "effort",
         "forceResearch",
         "interviewMode",
         "waitForCopilot",
       ].sort(),
+    );
+  });
+  describe("disabledFeatures", () => {
+    const df = (value: unknown) =>
+      readLaunchDefaults(reader({ launch: { disabledFeatures: value } }))
+        .disabledFeatures;
+
+    it("leaves disabledFeatures undefined when the key is absent", () => {
+      expect(readLaunchDefaults(reader({ launch: {} })).disabledFeatures).toBe(
+        undefined,
+      );
+    });
+
+    it("reads a one-name list and accepts an empty list", () => {
+      expect(df(["workflows"])).toEqual(["workflows"]);
+      expect(df([])).toEqual([]);
+    });
+
+    it("collapses duplicates", () => {
+      expect(df(["artifact", "artifact", "connectors"])).toEqual([
+        "artifact",
+        "connectors",
+      ]);
+    });
+
+    it("warns by name on a misspelt entry, drops it and keeps the rest", () => {
+      const cfg = reader({
+        launch: { disabledFeatures: ["artifact", "conectors"] },
+      });
+      expect(readLaunchDefaults(cfg).disabledFeatures).toEqual(["artifact"]);
+      const warnings = collectLaunchConfigWarnings(cfg);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("launch.disabledFeatures");
+      expect(warnings[0]).toContain("'conectors'");
+    });
+
+    it("refuses a non-list whole, with a warning naming the expected list", () => {
+      expect(df("artifact")).toBeUndefined();
+      const warnings = collectLaunchConfigWarnings(
+        reader({ launch: { disabledFeatures: "artifact" } }),
+      );
+      expect(warnings.join("\n")).toContain(
+        "a list drawn from: artifact, workflows, connectors, syncedSkills",
+      );
+    });
+  });
+
+  describe("autoCompactWindow", () => {
+    it("resolves a valid size through the size check", () => {
+      expect(
+        readLaunchDefaults(reader({ launch: { autoCompactWindow: "600k" } }))
+          .autoCompactWindow,
+      ).toBe("600k");
+      expect(
+        readLaunchDefaults(reader({ launch: { autoCompactWindow: 600000 } }))
+          .autoCompactWindow,
+      ).toBe("600000");
+    });
+
+    it.each(["50k", "5000", "big"])(
+      "warns with the expected sizes and resolves %s to undefined",
+      (value) => {
+        const cfg = reader({ launch: { autoCompactWindow: value } });
+        expect(readLaunchDefaults(cfg).autoCompactWindow).toBeUndefined();
+        const warnings = collectLaunchConfigWarnings(cfg);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain(AUTO_COMPACT_EXPECTED);
+        expect(warnings[0]).toContain("ignoring");
+      },
     );
   });
 });
