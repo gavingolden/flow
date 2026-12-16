@@ -9,6 +9,7 @@ import {
   hasPrReviewCommit,
   parseArgs,
   probeCi,
+  probeCombiningOnlyRerun,
   probeSkillAdditions,
   run,
   CONTINUE_PHASE_BY_STEP,
@@ -481,6 +482,22 @@ describe("decide() — needs-human awaiting-human mode (Story 2)", () => {
       expect(r.resumeAt).toBe("step-8");
       expect(r.reason).toContain(pending);
     }
+  });
+
+  it("flags combiningOnly on step-8 only when the combining-only rerun precondition holds", () => {
+    const base = {
+      state: baseState({ phase: "reviewing" }),
+      headCommit: { subject: "review: applied findings", body: "" },
+      pendingReviewEscalation: "partial",
+    };
+    expect(
+      decide(makeInputs({ ...base, combiningOnlyRerun: true })).context
+        .combiningOnly,
+    ).toBe(true);
+    expect(
+      decide(makeInputs({ ...base, combiningOnlyRerun: false })).context
+        .combiningOnly,
+    ).toBeUndefined();
   });
 
   it("resumes a non-needs-human reviewing phase at step-8 despite a pr-review HEAD commit when a consolidator-safeguards-stop escalation is pending", () => {
@@ -1297,6 +1314,34 @@ describe("gatherInputs — checkpointExists reflects freshness, not bare presenc
       JSON.stringify({ status: "complete", escalation_tag: null }),
     );
     expect(probe()).toBeNull();
+  });
+
+  it("probeCombiningOnlyRerun requires pending tag, lens outputs, no consolidator result, and a matching head sha", () => {
+    initWorktree();
+    const tmp = path.join(worktreeRoot, ".flow-tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const ghHead =
+      (oid: string): GhRunner =>
+      () => ({
+        stdout: JSON.stringify({ headRefOid: oid }),
+        stderr: "",
+        exitCode: 0,
+      });
+    const probe = (pending: string | null, oid = "abc"): boolean =>
+      probeCombiningOnlyRerun(worktreeRoot, pending, 7, ghHead(oid));
+    fs.writeFileSync(
+      path.join(tmp, "review-scope.json"),
+      JSON.stringify({ head_sha: "abc" }),
+    );
+    expect(probe("partial")).toBe(false); // no lens outputs yet
+    fs.writeFileSync(path.join(tmp, "agent-output-bug-detection.json"), "{}");
+    expect(probe("partial")).toBe(true);
+    expect(probe("consolidator-safeguards-stop")).toBe(true);
+    expect(probe("other-tag")).toBe(false);
+    expect(probe(null)).toBe(false);
+    expect(probe("partial", "zzz")).toBe(false);
+    fs.writeFileSync(path.join(tmp, "consolidator-result.json"), "{}");
+    expect(probe("partial")).toBe(false);
   });
 
   it("a freshly-armed manual checkpoint IS reported as existing", () => {

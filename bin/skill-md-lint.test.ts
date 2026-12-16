@@ -13457,14 +13457,14 @@ describe("consolidator safeguards-stop recovery contracts", () => {
     expect(text).not.toContain("do not retry the Task call");
   });
 
-  it("the resume.md step-8 row routes done to a combining-only re-run only under all three conditions", () => {
+  it("the resume.md step-8 row routes to a combining-only re-run only when the helper sets combiningOnly", () => {
     const row = read(
       "skills/pipeline/flow-pipeline/references/phases/resume.md",
     )
       .split("\n")
       .find((l) => l.startsWith("| `step-8` |")) as string;
-    expect(row).toContain("consolidator-safeguards-stop");
-    expect(row).toContain("head_sha");
+    expect(row).toContain(".context.combiningOnly");
+    expect(row).toContain("head SHA");
     expect(row).toContain("consolidator-result.json");
     expect(row).toContain("--resume-from 3.5");
     expect(row).toContain("resets the tag");

@@ -145,6 +145,8 @@ export type DecisionContext = {
   prState?: "OPEN" | "MERGED" | "CLOSED";
   planExists?: boolean;
   headCommitSubject?: string;
+  /** True on a step-8 resume that should run `/flow-pr-review <PR> --resume-from 3.5` (combining step only) instead of a full review. */
+  combiningOnly?: boolean;
   hasSkillAdditions?: boolean;
   /** Present (true) only when the slug has a private skill copy to sync. */
   hasOverlay?: boolean;
@@ -235,6 +237,8 @@ export type Inputs = {
   headCommit: HeadCommit | null;
   /** Unfinished review in the worktree `pr-review-result.json`: its `escalation_tag` when `escalated`, `"partial"` when `partial` (a resumed run reset it); null when absent/complete/unreadable. */
   pendingReviewEscalation?: string | null;
+  /** The unfinished review can be resumed at its combining step (3.5): same head SHA, lens outputs present, no consolidator result yet. */
+  combiningOnlyRerun?: boolean;
 };
 
 // --- Phase sets ------------------------------------------------------------
@@ -743,7 +747,9 @@ export function decide(inputs: Inputs): DecisionResult {
     return {
       resumeAt: "step-8",
       reason: `unfinished pr-review result (${inputs.pendingReviewEscalation})`,
-      context: ctx,
+      context: inputs.combiningOnlyRerun
+        ? { ...ctx, combiningOnly: true }
+        : ctx,
     };
   }
   if (!hasPrReviewCommit(inputs.headCommit)) {
@@ -809,6 +815,37 @@ export function probePendingReviewEscalation(
       : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * True when an unfinished review can resume at step 3.5: the consolidator-stop
+ * tag or a partial result, the review scope's `head_sha` equals the PR head,
+ * lens `agent-output-*.json` files exist, and no `consolidator-result.json` yet.
+ */
+export function probeCombiningOnlyRerun(
+  worktreePath: string,
+  pending: string | null,
+  prNumber: number,
+  gh: GhRunner,
+): boolean {
+  if (pending !== "consolidator-safeguards-stop" && pending !== "partial")
+    return false;
+  const tmp = path.join(worktreePath, ".flow-tmp");
+  try {
+    if (fs.existsSync(path.join(tmp, "consolidator-result.json"))) return false;
+    if (!fs.readdirSync(tmp).some((f) => /^agent-output-.*\.json$/.test(f)))
+      return false;
+    const scope = JSON.parse(
+      fs.readFileSync(path.join(tmp, "review-scope.json"), "utf8"),
+    ) as { head_sha?: unknown };
+    const head = gh(["pr", "view", String(prNumber), "--json", "headRefOid"]);
+    if (head.exitCode !== 0) return false;
+    const oid = (JSON.parse(head.stdout) as { headRefOid?: unknown })
+      .headRefOid;
+    return typeof scope.head_sha === "string" && scope.head_sha === oid;
+  } catch {
+    return false;
   }
 }
 
@@ -1042,6 +1079,15 @@ export function gatherInputs(
     pr.kind === "found"
       ? probeCi(pr.number, gh)
       : { kind: "no-checks-reported" as const };
+  const combiningOnlyRerun =
+    worktree.kind === "present" && pr.kind === "found"
+      ? probeCombiningOnlyRerun(
+          worktree.path,
+          pendingReviewEscalation,
+          pr.number,
+          gh,
+        )
+      : false;
 
   return {
     slug,
@@ -1057,6 +1103,7 @@ export function gatherInputs(
     ciState,
     headCommit,
     pendingReviewEscalation,
+    combiningOnlyRerun,
   };
 }
 
