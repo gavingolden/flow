@@ -76,7 +76,7 @@ describe("grade-rules known-bad PR 1311 strings", () => {
     expect(r.offending).toContain("7 of 10 left");
   });
 
-  it("fails no-contradiction on a re-follow that reuses a slot and uses one", () => {
+  it("fails no-contradiction on the real re-follow line that frames a free follow as ownership", () => {
     expect(
       checkSurface("no-contradiction", items["2-refollow-contradiction"]).pass,
     ).toBe(false);
@@ -106,6 +106,19 @@ describe("grade-rules known-bad PR 1311 strings", () => {
       expect(checkSurface(id, ROUND3_FOLLOW).pass, id).toBe(true);
       expect(checkSurface(id, ROUND3_REFOLLOW).pass, id).toBe(true);
     }
+  });
+
+  it("fails no-contradiction when a free re-follow also says it uses a slot", () => {
+    expect(
+      checkSurface(
+        "no-contradiction",
+        dialog(
+          "Follow AAPL again?",
+          ["Following it again doesn't use another slot.", "This uses 1 slot."],
+          ["Cancel", "Follow"],
+        ),
+      ).pass,
+    ).toBe(false);
   });
 
   it("passes no-contradiction on an Undo result", () => {

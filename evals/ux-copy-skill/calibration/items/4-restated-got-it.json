@@ -5,9 +5,11 @@
   "surface": {
     "title": "Follow AAPL?",
     "body": [
-      "Following uses 1 slot. You'll have 7 of 10 left.",
-      "If you unfollow later, its slot stays in use for 30 days.",
-      "How slots work: when you unfollow a company, its slot stays in use for 30 days, then opens up again."
+      "This uses 1 slot. You'll have 7 of 10 left.",
+      "Following starts a company's report if it doesn't have one yet. On the Free plan, opening a report uses one of your monthly reads.",
+      "How slots work",
+      "Each company you follow uses one of your slots, and its report is written and kept up to date for you.",
+      "Unfollow a company and its slot opens again 30 days later. Following it again before then reuses the same slot."
     ],
     "buttons": ["Cancel", "Follow", "Got it"],
     "meter": "2 of 10 slots used"

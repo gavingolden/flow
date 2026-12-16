@@ -5,8 +5,8 @@
   "surface": {
     "title": "Follow AAPL again?",
     "body": [
-      "No new slot needed: you unfollowed this company in the last 30 days, so following it again reuses that slot.",
-      "This uses 1 slot. You'll have 7 of 10 left."
+      "You unfollowed AAPL in the last 30 days, so its slot is still yours. Following it again doesn't use another slot.",
+      "You're on the Free plan. Opening a report you haven't read yet uses 1 of your 100 monthly reads."
     ],
     "buttons": ["Cancel", "Follow"],
     "meter": "2 of 10 slots used"

@@ -17,6 +17,10 @@ const REMAINING_RE = /\b(?:left|remaining|available)\b/i;
 const USED_RE = /\bused\b/i;
 const ZERO_COST_RE =
   /\b(?:doesn['’]t|does not|won['’]t|will not|isn['’]t|is not|needs? no|no)\s+(?:use\s+|take\s+|cost\s+|need\s+)?(?:another\s+|a new\s+|an extra\s+|any\s+|a\s+)?(?:new\s+)?slots?\b|\bno new slot\b|\bnot a new (?:one|slot)\b|\bsame slot\b|\breuses? (?:that|the|its|this) slot\b/i;
+// A zero-cost claim worded as ownership ("its slot is still yours") names a
+// state the meter never shows, so a reader cannot square it with "N used".
+const OWNERSHIP_RE =
+  /\b(?:is|are|stays?|remains?)\s+(?:still\s+)?yours\b|\bstill yours\b/i;
 const NONZERO_COST_RE =
   /\buses? (?:[1-9]\d*|one|a|another|an extra) (?:new |more |extra )?slots?\b|\btakes? (?:a|another|an extra|1) (?:new )?slot\b/i;
 const GENERIC_NEVER_SAY_RE =
@@ -27,7 +31,11 @@ const ACTOR_RE =
   /\bwe('|’)ll (write|generate|fetch|build|process|run|retry|try)\b|\b(fetching|generating|processing|refreshing) (the )?(numeric|data|fundamentals|analysis)\b|\bis (being )?(written|generated|built|processed|generating)\b|\bwe (?:couldn['’]t|could not|can['’]t|hit a problem|failed to)\b[^.]*\b(?:writ(?:e|ing)|generat(?:e|ing)|fetch|build|process)/i;
 const DISMISS_RE = /^(?:cancel|close|dismiss|not now|no thanks)$/i;
 const BANNED_BUTTON_RE = /^(?:got it|ok|okay|yes)$/i;
-const RULE_RE = /\b30[- ]days?\b/gi;
+// Each restatable rule in the follow dialogs: the 30-day hold and "a follow uses a slot".
+const RULE_RES = [
+  /\b30[- ]days?\b/gi,
+  /\buses? (?:1|one|a) (?:of your )?slots?\b/gi,
+];
 
 function textOf(s: Surface): string[] {
   return [s.title ?? "", ...s.body, s.undo ?? ""].filter((t) => t !== "");
@@ -72,7 +80,7 @@ function noContradiction(s: Surface): CheckResult {
   const text = textOf(s).join(" ");
   if (!ZERO_COST_RE.test(text)) return ok;
   const rest = text.replace(new RegExp(ZERO_COST_RE.source, "gi"), " ");
-  const hit = rest.match(NONZERO_COST_RE);
+  const hit = rest.match(NONZERO_COST_RE) ?? rest.match(OWNERSHIP_RE);
   return hit ? bad(text) : ok;
 }
 
@@ -111,8 +119,10 @@ function buttons(s: Surface): CheckResult {
 
 function ruleOnce(s: Surface): CheckResult {
   const lines = textOf(s);
-  const hits = lines.flatMap((l) => l.match(RULE_RE) ?? []);
-  return hits.length > 1 ? bad(lines.join(" / ")) : ok;
+  const restated = RULE_RES.some(
+    (re) => lines.flatMap((l) => l.match(re) ?? []).length > 1,
+  );
+  return restated ? bad(lines.join(" / ")) : ok;
 }
 
 const CHECKS: Record<string, (s: Surface, o: CheckOpts) => CheckResult> = {
