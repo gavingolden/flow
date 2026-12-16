@@ -66,7 +66,7 @@ Where it names the system's own work, not the reader's: server, database, backen
 ## Working order
 
 1. Read `.flow/copy-glossary.md` if present. When absent, take nouns and counting direction from the surface's existing meter and labels; propose a glossary only as a note, never commit one.
-2. Decide whether this is a dialog at all (R6). When a task contract or type signature requires a dialog, keep the contracted interface, state the zero cost without contradicting the meter, and note the Undo alternative.
+2. Decide whether this is a dialog at all (R6). When a task contract or type signature requires a dialog, keep the contracted interface and state the cost the code charges (zero only when it charges nothing), without contradicting the meter; when the action is free and easily undone, also note the Undo alternative.
 3. Write the facts from the code before any wording: what the click charges, the current state with its denominator, the undo rule, the waiting and failed states. Never invent a number.
 4. Draft the whole surface from scratch, not line by line. Exception: text the owner quotes with an explicit "verbatim", "exact words" or "use this exact string" stays as given (a casual phrasing, or a string drafted in a plan, is intent to translate); when it breaks a rule, note the rule id and an alternative.
 5. Check R1-R8 and run the translation procedure on every string.
