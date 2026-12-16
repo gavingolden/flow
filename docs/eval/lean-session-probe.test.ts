@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FLOW_USED_TOOLS } from "../../bin/lib/lean-session-settings";
 import {
   diffSurfaces,
+  probeFailure,
   requestFault,
   type SessionSurface,
   sessionSurface,
@@ -155,5 +156,33 @@ describe("requestFault", () => {
     expect(
       requestFault([init(), assistant(0, 0, 0), result()].join("\n")),
     ).toBe("zero request usage");
+  });
+});
+
+describe("probeFailure", () => {
+  const base = {
+    tokensSaved: 1,
+    removedTools: [],
+    removedMcpServers: [],
+    removedSkills: [],
+    missingRequired: [],
+    unprovenSwitches: [],
+    unobservedSwitches: [],
+  } satisfies Parameters<typeof probeFailure>[0];
+
+  it("should pass a clean comparison and keep unobserved switches informational", () => {
+    expect(probeFailure(base)).toBeUndefined();
+    expect(
+      probeFailure({ ...base, unobservedSwitches: ["artifact"] }),
+    ).toBeUndefined();
+  });
+
+  it("should fail on a missing required tool or an unproven switch and name it", () => {
+    expect(probeFailure({ ...base, missingRequired: ["Bash"] })).toContain(
+      "missing required: Bash",
+    );
+    expect(
+      probeFailure({ ...base, unprovenSwitches: ["connectors"] }),
+    ).toContain("unproven switches: connectors");
   });
 });

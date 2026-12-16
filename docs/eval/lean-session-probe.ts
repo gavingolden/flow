@@ -5,8 +5,10 @@
  * the session and the tokens the last request saved.
  *
  * Usage: bun docs/eval/lean-session-probe.ts [--json]
- * Exit 0 on a completed comparison; exit 2 with a named reason when `claude`
- * is missing, not logged in, or an arm produced no init event.
+ * Exit 0 on a completed comparison that proves every switch; exit 1 when a
+ * required tool is missing or a switch is unproven (unobserved switches stay
+ * informational); exit 2 with a named reason when `claude` is missing, not
+ * logged in, or an arm produced no init event.
  *
  * Runs against the real home folder (a substitute home loads no connectors or
  * synced skills in either arm) and a temp cwd. Never touches the user's own
@@ -30,6 +32,19 @@ export { diffSurfaces, requestFault, sessionSurface };
 export type { SessionSurface, SurfaceDiff };
 
 class ProbeError extends Error {}
+
+/** The stderr line naming what failed, or undefined when the comparison passes. */
+export function probeFailure(d: SurfaceDiff): string | undefined {
+  const parts = [
+    d.missingRequired.length
+      ? `missing required: ${d.missingRequired.join(", ")}`
+      : "",
+    d.unprovenSwitches.length
+      ? `unproven switches: ${d.unprovenSwitches.join(", ")}`
+      : "",
+  ].filter(Boolean);
+  return parts.length ? `lean-session-probe: ${parts.join("; ")}` : undefined;
+}
 
 function sessionIdOf(stdout: string): string | undefined {
   const { events } = parseStream(stdout);
@@ -115,6 +130,11 @@ async function main(): Promise<void> {
         ? JSON.stringify({ before, after, diff }, null, 2)
         : renderText(before, after, diff),
     );
+    const failure = probeFailure(diff);
+    if (failure) {
+      console.error(failure);
+      process.exitCode = 1;
+    }
   } catch (err) {
     if (err instanceof ProbeError) {
       console.error(`lean-session-probe: ${err.message}`);
