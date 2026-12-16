@@ -626,6 +626,22 @@ describe("render — needs-human (per-reason mapping)", () => {
     expect(finalLine(out)).toBe("NEEDS HUMAN: coder-safeguards-stop");
   });
 
+  it("maps consolidator-safeguards-stop to its own recipe, with the closed-window path", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "consolidator-safeguards-stop",
+    });
+    expect(out).not.toContain(
+      `NEXT ACTION: ${NEXT_ACTION_BY_REASON[CATCH_ALL_REASON]}`,
+    );
+    expect(out).toContain(
+      "Reply done to re-run only the review's combining step",
+    );
+    expect(out).toContain("stopped the review's combining step twice");
+    expect(out).toContain("flow feature resume <slug>");
+    expect(finalLine(out)).toBe("NEEDS HUMAN: consolidator-safeguards-stop");
+  });
+
   it("files an unmapped reason under unclassified with its text as the detail", () => {
     const out = render({ status: "needs-human", reason: "made-up-tag" });
     expect(out).toContain(
