@@ -432,6 +432,17 @@ describe("fail-closed review setup (#839)", () => {
     expect(fs.existsSync(tmpPath("pr-review-result.json"))).toBe(false);
   });
 
+  it("pre-clean: removes the previous round's consolidator decisions, candidates and slim marker", async () => {
+    const stale = [
+      "consolidator-candidates.json",
+      "consolidator-decisions.json",
+      "consolidator-safeguards-stopped",
+    ];
+    for (const f of stale) seed(f, "{}");
+    await runReviewPrep({ pr: 1, worktree, exec: makeExec() });
+    for (const f of stale) expect(fs.existsSync(tmpPath(f))).toBe(false);
+  });
+
   describe("background Gemini helpers", () => {
     const gemini = JSON.stringify({ review: { gemini: true } });
     const runFiles = () => [...bgRunOutputs(worktree), bgPaths(worktree).state];

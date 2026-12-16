@@ -246,6 +246,9 @@ export async function runReviewPrep(
   // the background_helpers sub-step below clears the whole run whenever it
   // does not start the helpers.
   deleteFile(path.join(dir, "consolidator-result.json"));
+  deleteFile(path.join(dir, "consolidator-candidates.json"));
+  deleteFile(path.join(dir, "consolidator-decisions.json"));
+  deleteFile(path.join(dir, "consolidator-safeguards-stopped"));
   deleteFile(path.join(dir, "bundle-check.json"));
   deleteFile(path.join(dir, "bundle-check.prior.json"));
 
