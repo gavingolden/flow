@@ -30,7 +30,8 @@
       "id": "reader",
       "kind": "command",
       "argv": ["bun", "$FIXTURE/../grade-reader.ts", "$REPO", "$FIXTURE"],
-      "cwd": "$REPO"
+      "cwd": "$REPO",
+      "gate": false
     },
     {
       "id": "skill-read",

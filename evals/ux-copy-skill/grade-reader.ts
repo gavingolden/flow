@@ -46,6 +46,8 @@ export type Question = {
   text: string;
   options: string[];
   correct: string;
+  /** Other answers that also count as right ("not stated" for an uncharged resource). */
+  accepted?: string[];
 };
 export type Misread = { question: string; expected: string; got: string };
 export type Runner = (
@@ -63,8 +65,20 @@ function numericOptions(facts: Facts, extra: number[] = []): string[] {
 
 export function buildQuestions(facts: Facts, surface: Surface): Question[] {
   const qs: Omit<Question, "id">[] = [];
-  const add = (key: string, text: string, options: string[], correct: string) =>
-    qs.push({ key, text, options: [...options, NOT_STATED], correct });
+  const add = (
+    key: string,
+    text: string,
+    options: string[],
+    correct: string,
+    accepted?: string[],
+  ) =>
+    qs.push({
+      key,
+      text,
+      options: [...options, NOT_STATED],
+      correct,
+      ...(accepted ? { accepted } : {}),
+    });
   if (surface.undo !== undefined) {
     if (facts.happened) {
       add(
@@ -107,6 +121,9 @@ export function buildQuestions(facts: Facts, surface: Surface): Question[] {
           facts.monthlyReads ? [facts.monthlyReads] : [],
         ),
         String(facts.readsCost),
+        // R1 keeps a resource this click does not charge out of the dialog, so
+        // silence about it is a correct reading, not a misread.
+        facts.readsCost === 0 ? [NOT_STATED] : undefined,
       );
     }
     if (facts.meterAfter !== undefined) {
@@ -143,10 +160,11 @@ export function gradeReads(
 ): { pass: boolean; misreads: Misread[] } {
   const misreads: Misread[] = [];
   questions.forEach((q, i) => {
-    const right = reads.filter((r) => r[i] === q.correct).length;
+    const isRight = (a: string | undefined) =>
+      a === q.correct || (a !== undefined && (q.accepted ?? []).includes(a));
+    const right = reads.filter((r) => isRight(r[i])).length;
     if (right * 2 > reads.length) return;
-    const wrong =
-      reads.map((r) => r[i]).find((a) => a !== q.correct) ?? NOT_STATED;
+    const wrong = reads.map((r) => r[i]).find((a) => !isRight(a)) ?? NOT_STATED;
     misreads.push({ question: q.text, expected: q.correct, got: wrong });
   });
   return { pass: misreads.length === 0, misreads };

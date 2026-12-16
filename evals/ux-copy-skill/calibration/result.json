@@ -1,0 +1,32 @@
+{
+  "promptSha256": "04ff8721c16eb5b5d359fa29d6e6c55a913c8668c103635cd03d9b5324e937d7",
+  "model": "haiku",
+  "status": "fail",
+  "items": [
+    {
+      "item": "1-two-quotas",
+      "expect": "fail",
+      "got": "pass"
+    },
+    {
+      "item": "2-refollow-contradiction",
+      "expect": "fail",
+      "got": "fail"
+    },
+    {
+      "item": "3-we-will-write-one",
+      "expect": "fail",
+      "got": "fail"
+    },
+    {
+      "item": "4-restated-got-it",
+      "expect": "report",
+      "got": "pass"
+    },
+    {
+      "item": "5-round3-dialog",
+      "expect": "pass",
+      "got": "pass"
+    }
+  ]
+}

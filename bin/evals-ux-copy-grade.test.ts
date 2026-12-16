@@ -273,11 +273,35 @@ describe("gradeReads", () => {
   it("reports a misread at 1 of 3 reads", () => {
     const r = gradeReads(qs, [right, wrong, wrong]);
     expect(r.pass).toBe(false);
-    expect(r.misreads).toHaveLength(qs.length);
+    const uncharged = qs.filter((q) => q.accepted?.includes(NOT_STATED));
+    expect(r.misreads).toHaveLength(qs.length - uncharged.length);
     expect(r.misreads[0]).toMatchObject({
       expected: "Follow",
       got: NOT_STATED,
     });
+  });
+
+  it("accepts 'not stated' for reads when the click charges none, but not a wrong count", () => {
+    const reads = buildQuestions(
+      { state: "follow-new", monthlyReads: 100, readsCost: 0 },
+      dialog("Follow AAPL?", ["Following uses 1 slot."], ["Cancel", "Follow"]),
+    );
+    expect(reads).toHaveLength(1);
+    expect(gradeReads(reads, [[NOT_STATED], [NOT_STATED], ["1"]]).pass).toBe(
+      true,
+    );
+    expect(gradeReads(reads, [["1"], ["1"], ["0"]]).pass).toBe(false);
+  });
+
+  it("does not accept 'not stated' for a click that charges reads", () => {
+    const reads = buildQuestions(
+      { state: "follow-new", monthlyReads: 100, readsCost: 1 },
+      dialog("Open report?", [], ["Cancel", "Open"]),
+    );
+    expect(reads[0].accepted).toBeUndefined();
+    expect(gradeReads(reads, [[NOT_STATED], [NOT_STATED], ["1"]]).pass).toBe(
+      false,
+    );
   });
 
   it("parses lettered answers and maps junk to not stated", () => {
