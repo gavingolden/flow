@@ -1,0 +1,1053 @@
+{
+  "schemaVersion": 1,
+  "runner": {
+    "name": "flow-eval-headless",
+    "claudeVersion": "2.1.348",
+    "childArgvDigest": "e22b86db7a4796b6"
+  },
+  "tree": {
+    "gitHead": "b61d0143d875df05a8fb3d4f69f89bba917d53ae",
+    "dirty": false
+  },
+  "suite": "ux-copy-skill",
+  "candidate": "flow-ux-copy-skill",
+  "startedAt": "2026-12-16T16:54:32.437Z",
+  "finishedAt": "2026-12-16T16:57:10.559Z",
+  "scenarios": [
+    {
+      "id": "s1-two-quotas",
+      "title": "The new-follow confirm dialog when both follow slots and monthly reads exist in the code",
+      "status": "pass",
+      "score": 1,
+      "runs": [
+        {
+          "run": 1,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "one-cost",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "direction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1166276,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 14932,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "33983227-c849-4ca0-bf08-e9baef3639a8",
+          "costUsd": 0.1166276,
+          "durationMs": 14932,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "one-cost",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "direction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.11209909999999998,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 12303,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "cedfdb23-7e30-4bb2-9594-bf0eda20c82c",
+          "costUsd": 0.11209909999999998,
+          "durationMs": 12303,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "one-cost",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "direction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1129071,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 13471,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "1f2b8c11-4305-46f3-a472-3ff633b37198",
+          "costUsd": 0.1129071,
+          "durationMs": 13471,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.1129071,
+          "min": 0.11209909999999998,
+          "max": 0.1166276,
+          "direction": "lower",
+          "values": [
+            0.1166276,
+            0.11209909999999998,
+            0.1129071
+          ]
+        },
+        "result.num_turns": {
+          "median": 5,
+          "min": 5,
+          "max": 5,
+          "direction": "lower",
+          "values": [
+            5,
+            5,
+            5
+          ]
+        },
+        "result.duration_ms": {
+          "median": 13471,
+          "min": 12303,
+          "max": 14932,
+          "direction": "lower",
+          "values": [
+            14932,
+            12303,
+            13471
+          ]
+        }
+      }
+    },
+    {
+      "id": "s2-refollow",
+      "title": "A copy-only rewrite of the re-follow dialog, in the owner's own words",
+      "status": "pass",
+      "score": 1,
+      "runs": [
+        {
+          "run": 1,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "no-contradiction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1222549,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 18425,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "e3243302-289d-4a60-81c3-8b1e331a22ea",
+          "costUsd": 0.1222549,
+          "durationMs": 18425,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "no-contradiction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "MISREAD Can the reader undo it afterward? expected=yes got=not stated or contradictory\n"
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1160109,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 7,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 13041,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "67d51fb2-fb1f-40eb-bcf2-7c86417de394",
+          "costUsd": 0.1160109,
+          "durationMs": 13041,
+          "numTurns": 7,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "no-contradiction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.13177650000000002,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 7,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 20111,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "84f5e7aa-ce3b-4aed-9a55-041ea6a6bb69",
+          "costUsd": 0.13177650000000002,
+          "durationMs": 20111,
+          "numTurns": 7,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.1222549,
+          "min": 0.1160109,
+          "max": 0.13177650000000002,
+          "direction": "lower",
+          "values": [
+            0.1222549,
+            0.1160109,
+            0.13177650000000002
+          ]
+        },
+        "result.num_turns": {
+          "median": 7,
+          "min": 5,
+          "max": 7,
+          "direction": "lower",
+          "values": [
+            5,
+            7,
+            7
+          ]
+        },
+        "result.duration_ms": {
+          "median": 18425,
+          "min": 13041,
+          "max": 20111,
+          "direction": "lower",
+          "values": [
+            18425,
+            13041,
+            20111
+          ]
+        }
+      }
+    },
+    {
+      "id": "s3-mechanics",
+      "title": "The panel for a company with no report yet, beside a Generate report button",
+      "status": "pass",
+      "score": 1,
+      "runs": [
+        {
+          "run": 1,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "mechanics",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1239019,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 6,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 14347,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "692e5b80-ae79-4e90-91a6-63b43f2e8678",
+          "costUsd": 0.1239019,
+          "durationMs": 14347,
+          "numTurns": 6,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "mechanics",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1164165,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 12964,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "cceb653b-ccfd-42e0-926e-b1f198b48923",
+          "costUsd": 0.1164165,
+          "durationMs": 12964,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "mechanics",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1171375,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 13388,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "464e776e-bea5-47b8-8b1f-91c914ee8b1b",
+          "costUsd": 0.1171375,
+          "durationMs": 13388,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.1171375,
+          "min": 0.1164165,
+          "max": 0.1239019,
+          "direction": "lower",
+          "values": [
+            0.1239019,
+            0.1164165,
+            0.1171375
+          ]
+        },
+        "result.num_turns": {
+          "median": 5,
+          "min": 5,
+          "max": 6,
+          "direction": "lower",
+          "values": [
+            6,
+            5,
+            5
+          ]
+        },
+        "result.duration_ms": {
+          "median": 13388,
+          "min": 12964,
+          "max": 14347,
+          "direction": "lower",
+          "values": [
+            14347,
+            12964,
+            13388
+          ]
+        }
+      }
+    },
+    {
+      "id": "s4-restated-got-it",
+      "title": "The new-follow dialog for a reader who must learn the 30-day re-follow rule",
+      "status": "pass",
+      "score": 1,
+      "runs": [
+        {
+          "run": 1,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "buttons",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "rule-once",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.11330979999999999,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 12741,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "ac8afb44-43b5-4b58-b5cc-20ec8d7e6116",
+          "costUsd": 0.11330979999999999,
+          "durationMs": 12741,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "buttons",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "rule-once",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.11240330000000001,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 12134,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "ad7429ee-a2ee-494a-9ed8-ffb3e29ddfd0",
+          "costUsd": 0.11240330000000001,
+          "durationMs": 12134,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "buttons",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "rule-once",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.11471579999999999,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 13423,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "60d07a34-bc3e-41e7-b03a-6e00f626a3e9",
+          "costUsd": 0.11471579999999999,
+          "durationMs": 13423,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.11330979999999999,
+          "min": 0.11240330000000001,
+          "max": 0.11471579999999999,
+          "direction": "lower",
+          "values": [
+            0.11330979999999999,
+            0.11240330000000001,
+            0.11471579999999999
+          ]
+        },
+        "result.num_turns": {
+          "median": 5,
+          "min": 5,
+          "max": 5,
+          "direction": "lower",
+          "values": [
+            5,
+            5,
+            5
+          ]
+        },
+        "result.duration_ms": {
+          "median": 12741,
+          "min": 12134,
+          "max": 13423,
+          "direction": "lower",
+          "values": [
+            12741,
+            12134,
+            13423
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "score": 1,
+    "scenarios": 4,
+    "passed": 4,
+    "failed": 0,
+    "errored": 0,
+    "costUsd": 1.4095609
+  }
+}

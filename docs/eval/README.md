@@ -1,7 +1,7 @@
 # flow-eval — maintainer guide
 
 `flow-eval` is a maintainer-only, locally-runnable headless eval harness
-running eight committed suites, split by what each measures:
+running eleven committed suites, split by what each measures:
 
 - Four **supervisor context-isolation scaffolds** (`verify-loop`,
   `haiku-gatekeeper`, `checkpoint-pending-clear`, `ui-smoke-isolation`) —
@@ -65,6 +65,14 @@ running eight committed suites, split by what each measures:
   [discovery-payload.md](discovery-payload.md). The suite is paid (about
   $1.90 per run, $18 to $19 per 10-run arm), and `run --all` now includes it,
   which adds that much to every `--all` invocation.
+
+- One **product-copy suite** (`ux-copy-skill`) — whether the `flow-ux-copy`
+  skill changes the dialog and panel copy a coding agent writes, on the four
+  econ-data PR 1311 failures (two quotas, a re-follow contradiction, internal
+  mechanics, a restated rule with a third button). Deterministic rule checks
+  gate; a haiku blind reader and the skill-read rate are non-gating. About
+  $1.40 per 12-run arm. Before / after result:
+  [`ux-copy-skill.md`](ux-copy-skill.md).
 
 Alongside the suites, `docs/eval/review-cost-baseline.md` records the
 measured **review-phase cost before-state** — the supervisor's own turn

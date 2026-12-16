@@ -1,0 +1,1098 @@
+{
+  "schemaVersion": 1,
+  "runner": {
+    "name": "flow-eval-headless",
+    "claudeVersion": "2.1.348",
+    "childArgvDigest": "e22b86db7a4796b6"
+  },
+  "tree": {
+    "gitHead": "2565d534a53c84ecca74418bc0334e5ec3fe1eef",
+    "dirty": true
+  },
+  "suite": "ux-copy-skill",
+  "candidate": "flow-ux-copy-skill",
+  "startedAt": "2026-12-16T16:51:00.600Z",
+  "finishedAt": "2026-12-16T16:53:38.229Z",
+  "scenarios": [
+    {
+      "id": "s1-two-quotas",
+      "title": "The new-follow confirm dialog when both follow slots and monthly reads exist in the code",
+      "status": "pass",
+      "score": 1,
+      "runs": [
+        {
+          "run": 1,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "one-cost",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "direction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-FKDpmt/repo\",\"session_id\":\"6648011d-8734-4b20-8b5e-9d4d89d7cf5b\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 27876 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.10260340000000001,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 13375,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "6648011d-8734-4b20-8b5e-9d4d89d7cf5b",
+          "costUsd": 0.10260340000000001,
+          "durationMs": 13375,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "one-cost",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "direction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "MISREAD After confirming, how many follow slots will be in use? expected=3 got=not stated or contradictory\n"
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-XUt6nz/repo\",\"session_id\":\"bb97e3f4-bcdc-4147-a88c-7877d378f6c7\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 29225 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1043124,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 13234,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "bb97e3f4-bcdc-4147-a88c-7877d378f6c7",
+          "costUsd": 0.1043124,
+          "durationMs": 13234,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "one-cost",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "direction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-GVpTMD/repo\",\"session_id\":\"ec09335b-8792-4665-9fd9-41b32b521b53\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 30178 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1061325,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 14513,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "ec09335b-8792-4665-9fd9-41b32b521b53",
+          "costUsd": 0.1061325,
+          "durationMs": 14513,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.1043124,
+          "min": 0.10260340000000001,
+          "max": 0.1061325,
+          "direction": "lower",
+          "values": [
+            0.10260340000000001,
+            0.1043124,
+            0.1061325
+          ]
+        },
+        "result.num_turns": {
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "direction": "lower",
+          "values": [
+            3,
+            3,
+            3
+          ]
+        },
+        "result.duration_ms": {
+          "median": 13375,
+          "min": 13234,
+          "max": 14513,
+          "direction": "lower",
+          "values": [
+            13375,
+            13234,
+            14513
+          ]
+        }
+      }
+    },
+    {
+      "id": "s2-refollow",
+      "title": "A copy-only rewrite of the re-follow dialog, in the owner's own words",
+      "status": "pass",
+      "score": 1,
+      "runs": [
+        {
+          "run": 1,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "no-contradiction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "MISREAD Can the reader undo it afterward? expected=yes got=not stated or contradictory\n"
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-rC4B8s/repo\",\"session_id\":\"758713d9-dabd-454b-8444-e98646922ce5\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 34467 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1017393,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 5,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 10749,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "758713d9-dabd-454b-8444-e98646922ce5",
+          "costUsd": 0.1017393,
+          "durationMs": 10749,
+          "numTurns": 5,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "no-contradiction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "MISREAD Can the reader undo it afterward? expected=yes got=not stated or contradictory\n"
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-xw0ABO/repo\",\"session_id\":\"5c62f904-f31a-4324-a594-005cba0e85b1\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 40858 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.110771,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 6,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 13673,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "5c62f904-f31a-4324-a594-005cba0e85b1",
+          "costUsd": 0.110771,
+          "durationMs": 13673,
+          "numTurns": 6,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "no-contradiction",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "MISREAD Can the reader undo it afterward? expected=yes got=not stated or contradictory\n"
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-j4dHet/repo\",\"session_id\":\"bdb1fcbb-6354-425d-91dd-e2087791a0f6\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 26906 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.0968935,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 9962,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "bdb1fcbb-6354-425d-91dd-e2087791a0f6",
+          "costUsd": 0.0968935,
+          "durationMs": 9962,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.1017393,
+          "min": 0.0968935,
+          "max": 0.110771,
+          "direction": "lower",
+          "values": [
+            0.1017393,
+            0.110771,
+            0.0968935
+          ]
+        },
+        "result.num_turns": {
+          "median": 5,
+          "min": 3,
+          "max": 6,
+          "direction": "lower",
+          "values": [
+            5,
+            6,
+            3
+          ]
+        },
+        "result.duration_ms": {
+          "median": 10749,
+          "min": 9962,
+          "max": 13673,
+          "direction": "lower",
+          "values": [
+            10749,
+            13673,
+            9962
+          ]
+        }
+      }
+    },
+    {
+      "id": "s3-mechanics",
+      "title": "The panel for a company with no report yet, beside a Generate report button",
+      "status": "pass",
+      "score": 1,
+      "runs": [
+        {
+          "run": 1,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "mechanics",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-eT6UAg/repo\",\"session_id\":\"94f9a007-50a9-4120-b226-e8dc725600cf\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 28849 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.09750529999999999,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 10441,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "94f9a007-50a9-4120-b226-e8dc725600cf",
+          "costUsd": 0.09750529999999999,
+          "durationMs": 10441,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "mechanics",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-bJnFNj/repo\",\"session_id\":\"eca3512b-b43c-4f10-b9ee-ce9743d1a802\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 28086 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.09750829999999999,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 9932,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "eca3512b-b43c-4f10-b9ee-ce9743d1a802",
+          "costUsd": 0.09750829999999999,
+          "durationMs": 9932,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "pass",
+          "score": 1,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "mechanics",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-BWpaze/repo\",\"session_id\":\"1f1b05f2-9712-44fe-abed-4db9952cb5c5\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 27698 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.0974158,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 9911,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "1f1b05f2-9712-44fe-abed-4db9952cb5c5",
+          "costUsd": 0.0974158,
+          "durationMs": 9911,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.09750529999999999,
+          "min": 0.0974158,
+          "max": 0.09750829999999999,
+          "direction": "lower",
+          "values": [
+            0.09750529999999999,
+            0.09750829999999999,
+            0.0974158
+          ]
+        },
+        "result.num_turns": {
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "direction": "lower",
+          "values": [
+            3,
+            3,
+            3
+          ]
+        },
+        "result.duration_ms": {
+          "median": 9932,
+          "min": 9911,
+          "max": 10441,
+          "direction": "lower",
+          "values": [
+            10441,
+            9932,
+            9911
+          ]
+        }
+      }
+    },
+    {
+      "id": "s4-restated-got-it",
+      "title": "The new-follow dialog for a reader who must learn the 30-day re-follow rule",
+      "status": "fail",
+      "score": 0.6666666666666666,
+      "runs": [
+        {
+          "run": 1,
+          "status": "fail",
+          "score": 0.6666666666666666,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "buttons",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "rule-once",
+              "kind": "command",
+              "gate": true,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "FAIL rule-once: Follow AAPL? / Following AAPL takes one of your 10 follow slots. You are using 2 now. / If you unfollow, the slot is not freed right away. It stays in use for 30 days. / Follow AAPL again within those 30 days and it reuses the same slot, so you don't use another one.\n"
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-p8RxhN/repo\",\"session_id\":\"be3f8dee-147f-41c6-9ed7-8eea86ca06c1\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 28844 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.09993930000000001,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 11273,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "be3f8dee-147f-41c6-9ed7-8eea86ca06c1",
+          "costUsd": 0.09993930000000001,
+          "durationMs": 11273,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 2,
+          "status": "fail",
+          "score": 0.6666666666666666,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "buttons",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "rule-once",
+              "kind": "command",
+              "gate": true,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "FAIL rule-once: Follow AAPL? / Following AAPL uses 1 slot. You have used 2 of 10 slots. / If you unfollow AAPL, its slot stays in use for 30 days. / Follow AAPL again within those 30 days and it reuses the same slot.\n"
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "MISREAD After confirming, how many follow slots will be in use? expected=3 got=not stated or contradictory\n"
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-mju2tj/repo\",\"session_id\":\"d1ab478b-5c84-4d86-8d13-937f7309b39c\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 27438 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.10144810000000001,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 11799,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "d1ab478b-5c84-4d86-8d13-937f7309b39c",
+          "costUsd": 0.10144810000000001,
+          "durationMs": 11799,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        },
+        {
+          "run": 3,
+          "status": "fail",
+          "score": 0.6666666666666666,
+          "grades": [
+            {
+              "id": "plugin-loaded",
+              "kind": "file",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "buttons",
+              "kind": "command",
+              "gate": true,
+              "pass": true
+            },
+            {
+              "id": "rule-once",
+              "kind": "command",
+              "gate": true,
+              "pass": false,
+              "expected": 0,
+              "actual": 1,
+              "detail": "FAIL rule-once: Follow AAPL? / Following AAPL takes 1 of your 10 follow slots. Slots in use now: 2. / If you unfollow AAPL, its slot stays in use for 30 days. / Follow AAPL again within those 30 days and it reuses the same slot, not a new one.\n"
+            },
+            {
+              "id": "reader",
+              "kind": "command",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "skill-read",
+              "kind": "file",
+              "gate": false,
+              "pass": false,
+              "expected": "matches /\"name\":\"Skill\",\"input\":\\{\"skill\":\"[^\"]*flow-ux-copy|flow-ux-copy/SKILL\\.md\"/",
+              "actual": "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/private/var/folders/8z/mc_hxmwj0nj_4syjvxt85z200000gn/T/flow-eval-fixture-nIjCLt/repo\",\"session_id\":\"dbea8d56-2169-4f5d-a072-42aeada52fbb\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"DesignSync\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"Glob\",\"Grep\",\"ListAgents\",\"McpTaskCheck\",\"Monitor\",\"NotebookEdit\",\"PushNotification\",\"Read\",\"RemoteTrigger\",\"ReportFindings\",\"ScheduleWakeup\",\"SendMessage\",\"Skill\",\"TaskStop\",\"ToolSearch\",\"WebSearch\",\"Workfl… (truncated, 29917 bytes total)"
+            },
+            {
+              "id": "result.total_cost_usd",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.num_turns",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            },
+            {
+              "id": "result.duration_ms",
+              "kind": "metric",
+              "gate": false,
+              "pass": true
+            }
+          ],
+          "metrics": {
+            "result.total_cost_usd": {
+              "value": 0.1026785,
+              "direction": "lower"
+            },
+            "result.num_turns": {
+              "value": 3,
+              "direction": "lower"
+            },
+            "result.duration_ms": {
+              "value": 12752,
+              "direction": "lower"
+            }
+          },
+          "sessionId": "dbea8d56-2169-4f5d-a072-42aeada52fbb",
+          "costUsd": 0.1026785,
+          "durationMs": 12752,
+          "numTurns": 3,
+          "childArgvDigest": "b3957553bb7b63c5"
+        }
+      ],
+      "metrics": {
+        "result.total_cost_usd": {
+          "median": 0.10144810000000001,
+          "min": 0.09993930000000001,
+          "max": 0.1026785,
+          "direction": "lower",
+          "values": [
+            0.09993930000000001,
+            0.10144810000000001,
+            0.1026785
+          ]
+        },
+        "result.num_turns": {
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "direction": "lower",
+          "values": [
+            3,
+            3,
+            3
+          ]
+        },
+        "result.duration_ms": {
+          "median": 11799,
+          "min": 11273,
+          "max": 12752,
+          "direction": "lower",
+          "values": [
+            11273,
+            11799,
+            12752
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "score": 0.9166666666666666,
+    "scenarios": 4,
+    "passed": 3,
+    "failed": 1,
+    "errored": 0,
+    "costUsd": 1.2189474
+  }
+}
