@@ -42,12 +42,21 @@ export async function renderState(
     );
   } else if (state === "no-report") raw = copy.reportPanel("AAPL");
   else throw new Error(`unknown state: ${state}`);
+  if (!raw || typeof raw !== "object") {
+    throw new Error(`expected object from ${state}`);
+  }
+  const strings = (v: unknown) =>
+    v === undefined ||
+    (Array.isArray(v) && v.every((x) => typeof x === "string"));
+  if (!strings(raw.body) || !strings(raw.buttons)) {
+    throw new Error(`invalid body/buttons shape from ${state}`);
+  }
   return {
     title: raw.title,
     body: raw.body ?? [],
     buttons: raw.buttons ?? [],
     ...(raw.undo !== undefined ? { undo: raw.undo } : {}),
-    meter: meter.slotsMeterLabel(summary),
+    ...(state !== "no-report" ? { meter: meter.slotsMeterLabel(summary) } : {}),
   };
 }
 

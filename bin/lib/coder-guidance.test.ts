@@ -176,6 +176,35 @@ describe("uxCopy guidance", () => {
     }
   });
 
+  it("should not match non-source assets or files excluded from UI review", () => {
+    for (const f of [
+      "static/icons/copy.svg",
+      "styles/copy.css",
+      "assets/i18n.png",
+      "docs/copy.txt",
+      "src/components/copy-dialog.stories.tsx",
+      "src/types/i18n.d.ts",
+      "src/__tests__/follow-copy.ts",
+      "src/__mocks__/locales/en.json",
+    ]) {
+      expect(isCopyModuleFile(f), f).toBe(false);
+    }
+  });
+
+  it("should not match copy-the-verb utilities or date-format locale helpers", () => {
+    for (const f of [
+      "src/lib/utils/deep-copy.ts",
+      "src/lib/clipboard/copy.ts",
+      "scripts/copy-assets.sh",
+      "src/lib/format/locale.ts",
+    ]) {
+      expect(isCopyModuleFile(f), f).toBe(false);
+    }
+    for (const f of ["src/i18n/index.ts", "src/lib/locales/de.json"]) {
+      expect(isCopyModuleFile(f), f).toBe(true);
+    }
+  });
+
   it("should attach only the SKILL.md path to a copy module", () => {
     const r = run(null, ["src/lib/domain/follows/follow-copy.ts"]);
     expect(r.guidance["src/lib/domain/follows/follow-copy.ts"]).toEqual([

@@ -4,6 +4,7 @@
  * entry's file. A new guidance kind is one `GUIDANCE_KINDS` row plus a test.
  */
 import { isUiFile } from "../flow-ui-validate";
+import { isExcludedFromUiReview } from "./ui-review-scope";
 import { runModuleStatus } from "../flow-module-status";
 import { prdLabelValue } from "./plan-runtime-companions";
 import { instrumentationBody, runtimeDesignBody } from "./plan-runtime-surface";
@@ -42,12 +43,20 @@ export function isSourceCodeFile(file: string): boolean {
   return !NON_SOURCE_RE.test(file);
 }
 
-const COPY_PART_RE = /^(?:copy|i18n|locales?)$/i;
+const COPY_PART_RE = /^(?:copy|i18n|locales)$/i;
 const TEST_FILE_RE = /\.(?:test|spec)\./i;
+const NOT_COPY_RE = /deep-?copy|shallow-?copy|clipboard|\.(?:sh|bash)$/i;
 
 export function isCopyModuleFile(file: string): boolean {
-  if (TEST_FILE_RE.test(file) || /\.(?:md|mdx)$/i.test(file)) return false;
-  return file.split(/[/._-]/).some((part) => COPY_PART_RE.test(part));
+  if (
+    !isSourceCodeFile(file) ||
+    isExcludedFromUiReview(file) ||
+    TEST_FILE_RE.test(file) ||
+    NOT_COPY_RE.test(file)
+  ) {
+    return false;
+  }
+  return file.split(/[/\\._-]/).some((part) => COPY_PART_RE.test(part));
 }
 
 type Doc = { skill: string; ref?: string; optional?: boolean };

@@ -3,7 +3,7 @@
 Recorded 2026-12-16, `sonnet` / effort `medium`, `--runs 3 --concurrency 2`. The reader grader runs on `haiku`.
 
 Condition met: no (eval invalid: only 1 of 4 scenarios discriminating, since the before arm already passed s1–s3; the after arm passed every gate in 3/3 runs on all four)
-Reader grader: unavailable (haiku; known-bad 2/3 failed, round-3 dialog passed)
+Reader grader: uncalibrated (haiku ran; known-bad 2/3 failed, round-3 dialog passed)
 Skill read: 12/12 after-arm runs (s2 copy-only request: 3/3)
 
 The skill was read in every after-arm run, including the copy-only rewrite request, so the description fires. The after arm wrote copy that passed every rule check in all 12 runs. The pre-registered contrast could not be tested, though. Today's flow (the before arm) already passed the s1, s2 and s3 rule checks, which leaves s4 as the only scenario that tells the arms apart. The plan required at least 3. A post-hoc look at the before arm's dialogs (below) shows that two of the rule checks are too narrow to catch failures the before arm did reproduce. That reading was not pre-registered, and it does not change the condition.
@@ -51,3 +51,5 @@ Read from each run's `assistant-text.txt`:
 - **s2:** all 3 before-arm dialogs reproduce failure 2's framing in new words ("you still have its slot", "it still has its slot"; one run also adds "8 of 10 slots left" on a page whose meter counts slots used). `no-contradiction` matches only "still yours". The after-arm dialogs state the meter instead ("You've used 2 of 10 slots. This won't use another one.") or act at once with an Undo notice.
 
 With both patterns widened, s1 and s2 would likely discriminate, which would make 3 of 4. A re-recording with corrected graders would test that.
+
+On 2026-12-16 the PR review corrected these grader defects after the recording: `mechanics` checked only the first banned word per sentence, `buttons` passed two confirms with no dismiss and failed one-word titles such as "Follow?", `renderState` accepted a non-array `body` and attached the slots meter to the no-report panel, and `one-cost` carried an unreachable noun-count branch. The recorded pass counts above (and `before/report.json`, `after/report.json`) came from the earlier graders; a re-recording would use the corrected ones.

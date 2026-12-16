@@ -25,7 +25,7 @@ Basis: house rule from PR 1311.
 Check: every count has a denominator and a stated starting point.
 
 - Fail: "Following again doesn't use another slot." The reader never learns how many they have.
-- Pass: "You unfollowed AAPL on Dec 2, so it still holds a slot. Following it again uses that same slot, not a new one. You'll still have 8 of 10 slots in use."
+- Pass: "You unfollowed AAPL on Dec 2, so it still holds a slot. Following it again uses that same slot, not a new one. You'll still have 8 of 10 left."
 
 Basis: house rule from PR 1311; Plain Numbers guidance on giving a number its context.
 

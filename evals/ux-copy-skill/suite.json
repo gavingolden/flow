@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ux-copy-skill",
   "candidate": "flow-ux-copy-skill",
-  "description": "Measures whether the flow-ux-copy skill changes the copy an agent writes for a follows dialog and panel: one cost per click, one counting direction, no contradiction, no system mechanics, one confirm and one dismiss. Rule checks are deterministic regexes over the rendered surface; a calibrated blind reader (haiku) answers multiple-choice questions about it; skill-read, cost, turns and duration are non-gating metrics. R8 (waiting and failed states) is not measured.",
+  "description": "Measures whether the flow-ux-copy skill changes the copy an agent writes for a follows dialog and panel: one cost per click, one counting direction, no contradiction, no system mechanics, one confirm and one dismiss, each rule stated once. Rule checks are deterministic regexes over the rendered surface; an uncalibrated, non-gating blind reader (haiku) answers multiple-choice questions about it; skill-read, cost, turns and duration are non-gating metrics. R8 (waiting and failed states) is not measured.",
   "scenarios": [
     "s1-two-quotas",
     "s2-refollow",

@@ -12,7 +12,6 @@ export type CheckOpts = { internalNames?: string[] };
 
 const READS_RE =
   /\b(?:\d+ (?:of (?:your |the )?)?(?:\d+ )?(?:monthly |free )?reads?|monthly reads?|reads? (?:left|used|remaining|this month))\b/i;
-const SLOT_RE = /\bslots?\b/i;
 const REMAINING_RE = /\b(?:left|remaining|available)\b/i;
 const USED_RE = /\bused\b/i;
 const ZERO_COST_RE =
@@ -55,9 +54,7 @@ function oneCost(s: Surface): CheckResult {
   const lines = textOf(s);
   const reads = lines.find((l) => READS_RE.test(l));
   if (reads) return bad(reads);
-  const nouns = new Set<string>();
-  for (const l of lines) if (SLOT_RE.test(l)) nouns.add("slot");
-  return nouns.size > 1 ? bad(lines.join(" / ")) : ok;
+  return ok;
 }
 
 function direction(s: Surface): CheckResult {
@@ -96,10 +93,12 @@ function mechanics(s: Surface, opts: CheckOpts): CheckResult {
     const name = names.find((n) => lower.includes(n));
     if (name) return bad(sent);
     if (ACTOR_RE.test(sent)) return bad(sent);
-    const generic = sent.match(GENERIC_NEVER_SAY_RE);
-    if (generic && !exempt(generic[0])) return bad(sent);
-    const verb = sent.match(PROCESS_VERB_RE);
-    if (verb && !exempt(verb[0])) return bad(sent);
+    const generics = sent.matchAll(
+      new RegExp(GENERIC_NEVER_SAY_RE.source, "gi"),
+    );
+    if ([...generics].some((m) => !exempt(m[0]))) return bad(sent);
+    const verbs = sent.matchAll(new RegExp(PROCESS_VERB_RE.source, "gi"));
+    if ([...verbs].some((m) => !exempt(m[0]))) return bad(sent);
   }
   return ok;
 }
@@ -109,8 +108,15 @@ function buttons(s: Surface): CheckResult {
   const label = s.buttons.join(" | ");
   if (s.buttons.length !== 2) return bad(label);
   if (s.buttons.some((b) => BANNED_BUTTON_RE.test(b.trim()))) return bad(label);
+  const dismisses = s.buttons.filter((b) => DISMISS_RE.test(b.trim()));
+  if (dismisses.length !== 1) return bad(label);
   const confirm = s.buttons.find((b) => !DISMISS_RE.test(b.trim()));
-  const verb = (s.title ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  const verb =
+    (s.title ?? "")
+      .trim()
+      .split(/\s+/)[0]
+      ?.replace(/^[^\w]+|[^\w]+$/g, "")
+      .toLowerCase() ?? "";
   if (!confirm || verb === "" || !confirm.toLowerCase().startsWith(verb)) {
     return bad(label);
   }

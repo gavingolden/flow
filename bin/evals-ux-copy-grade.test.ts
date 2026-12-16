@@ -14,7 +14,13 @@ import {
   type Facts,
   type HeadlessDeps,
 } from "../evals/ux-copy-skill/grade-reader";
-import { checkSurface, type Surface } from "../evals/ux-copy-skill/grade-rules";
+import {
+  CHECK_STATE,
+  checkSurface,
+  main as rulesMain,
+  type Surface,
+} from "../evals/ux-copy-skill/grade-rules";
+import { loadSuite } from "./lib/eval-suite";
 
 const SUITE = path.resolve(__dirname, "..", "evals", "ux-copy-skill");
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -410,5 +416,102 @@ describe("grade-reader CLI", () => {
       { env: { PATH: tmp, HOME: tmp }, encoding: "utf8" },
     );
     expect(r.status).toBe(3);
+  });
+});
+
+describe("grade-rules CLI", () => {
+  const fixture = (id: string) => path.join(SUITE, id, "fixture");
+  const silently = async <T>(f: () => Promise<T>): Promise<T> => {
+    const log = console.log;
+    const err = console.error;
+    console.log = () => {};
+    console.error = () => {};
+    try {
+      return await f();
+    } finally {
+      console.log = log;
+      console.error = err;
+    }
+  };
+
+  it("exits 1 on the s2 fixture's known-bad re-follow line", async () => {
+    expect(
+      await silently(() =>
+        rulesMain([fixture("s2-refollow"), "no-contradiction"]),
+      ),
+    ).toBe(1);
+  });
+
+  it("exits 2 on an unwritten fixture and on an unknown check id", async () => {
+    expect(
+      await silently(() => rulesMain([fixture("s1-two-quotas"), "one-cost"])),
+    ).toBe(2);
+    expect(
+      await silently(() => rulesMain([fixture("s2-refollow"), "nope"])),
+    ).toBe(2);
+  });
+
+  it("--names reaches the mechanics check", async () => {
+    const repo = fs.mkdtempSync(path.join(tmp, "names-"));
+    fs.cpSync(fixture("s3-mechanics"), repo, { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, "src", "follow-copy.ts"),
+      `export const GENERATE_LABEL = "Generate report";
+export function reportPanel(symbol: string) {
+  return {
+    title: symbol,
+    body: ["Your fundamentals report is on its way"],
+    buttons: ["Generate report"],
+  };
+}
+`,
+    );
+    const names = path.join(SUITE, "s3-mechanics", "internal-names.json");
+    expect(await silently(() => rulesMain([repo, "mechanics"]))).toBe(0);
+    expect(
+      await silently(() => rulesMain([repo, "mechanics", "--names", names])),
+    ).toBe(1);
+  });
+
+  it("every committed grade-rules grader names a known check", () => {
+    const loaded = loadSuite(SUITE);
+    if (!loaded.ok) throw new Error(loaded.reason);
+    let seen = 0;
+    for (const sc of loaded.value.scenarios) {
+      for (const g of sc.graders) {
+        const argv = g.argv;
+        if (
+          g.kind !== "command" ||
+          !argv?.some((a) => a.endsWith("grade-rules.ts"))
+        )
+          continue;
+        seen++;
+        expect(Object.keys(CHECK_STATE)).toContain(argv[3]);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});
+
+describe("grade-rules multi-match and button edge cases", () => {
+  it("fails mechanics when a later banned verb follows an exempted button verb", () => {
+    const s = {
+      body: ["Press Generate report to fetch filings and write AAPL's report"],
+      buttons: ["Generate report"],
+    };
+    expect(checkSurface("mechanics", s).pass).toBe(false);
+  });
+
+  it("fails buttons for two confirms and no dismiss", () => {
+    expect(
+      checkSurface("buttons", dialog("Follow AAPL?", [], ["Follow", "Save"]))
+        .pass,
+    ).toBe(false);
+  });
+
+  it("passes buttons for a one-word question title", () => {
+    expect(
+      checkSurface("buttons", dialog("Follow?", [], ["Cancel", "Follow"])).pass,
+    ).toBe(true);
   });
 });
