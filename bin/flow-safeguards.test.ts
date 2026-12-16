@@ -332,6 +332,15 @@ describe("renderSafeguardsNote", () => {
     expect(renderSafeguardsNote([rec])).not.toContain("Whitespace-only");
   });
 
+  it("names the consolidator site in the note", () => {
+    const note = renderSafeguardsNote([
+      { ...rec, site: "consolidator", outcome: "recovered" },
+    ]);
+    expect(note).toContain(
+      "The review's combining step: recovered on one automatic retry",
+    );
+  });
+
   it("calls a skipped agent a reviewer, not a lens", () => {
     const note = renderSafeguardsNote([
       { ...rec, site: "lens:security", outcome: "skipped" },
@@ -356,6 +365,14 @@ describe("retry records", () => {
 
   it("accepts a lens site with the none shape and a skipped outcome", () => {
     expect(validateRetryRecord(rec)).toEqual({ ok: true, record: rec });
+  });
+
+  it("accepts the consolidator site", () => {
+    const consolidator = { ...rec, site: "consolidator" };
+    expect(validateRetryRecord(consolidator)).toEqual({
+      ok: true,
+      record: consolidator,
+    });
   });
 
   it.each([

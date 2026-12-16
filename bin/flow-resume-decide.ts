@@ -145,6 +145,8 @@ export type DecisionContext = {
   prState?: "OPEN" | "MERGED" | "CLOSED";
   planExists?: boolean;
   headCommitSubject?: string;
+  /** True on a step-8 resume that should run `/flow-pr-review <PR> --resume-from 3.5` (combining step only) instead of a full review. */
+  combiningOnly?: boolean;
   hasSkillAdditions?: boolean;
   /** Present (true) only when the slug has a private skill copy to sync. */
   hasOverlay?: boolean;
@@ -233,6 +235,10 @@ export type Inputs = {
   hasOverlay?: boolean;
   ciState: CiState;
   headCommit: HeadCommit | null;
+  /** Unfinished review in the worktree `pr-review-result.json`: its `escalation_tag` when `escalated`, `"partial"` when `partial` (a resumed run reset it); null when absent/complete/unreadable. */
+  pendingReviewEscalation?: string | null;
+  /** The unfinished review can be resumed at its combining step (3.5): same head SHA, lens outputs present, no consolidator result yet. */
+  combiningOnlyRerun?: boolean;
 };
 
 // --- Phase sets ------------------------------------------------------------
@@ -735,6 +741,17 @@ export function decide(inputs: Inputs): DecisionResult {
 
   // Row 8 — pr-review commit on HEAD.
   if (inputs.headCommit) ctx.headCommitSubject = inputs.headCommit.subject;
+  // An unfinished review outranks the review-commit check: a HEAD carrying an
+  // earlier round's `review:` commit must not skip the retry or resumed run.
+  if (inputs.pendingReviewEscalation) {
+    return {
+      resumeAt: "step-8",
+      reason: `unfinished pr-review result (${inputs.pendingReviewEscalation})`,
+      context: inputs.combiningOnlyRerun
+        ? { ...ctx, combiningOnly: true }
+        : ctx,
+    };
+  }
   if (!hasPrReviewCommit(inputs.headCommit)) {
     return {
       resumeAt: "step-8",
@@ -776,6 +793,61 @@ export type Deps = {
   /** Private-skill-copy probe seam (test only). */
   hasOverlay?: (slug: string) => boolean;
 };
+
+/** Returns the `escalation_tag` of an escalated, or "partial" for a partial, <worktree>/.flow-tmp/pr-review-result.json; else null. */
+export function probePendingReviewEscalation(
+  worktreePath: string,
+): string | null {
+  try {
+    const raw = fs.readFileSync(
+      path.join(worktreePath, ".flow-tmp", "pr-review-result.json"),
+      "utf8",
+    );
+    const parsed = JSON.parse(raw) as {
+      status?: unknown;
+      escalation_tag?: unknown;
+    };
+    if (parsed.status === "partial") return "partial";
+    return parsed.status === "escalated" &&
+      typeof parsed.escalation_tag === "string" &&
+      parsed.escalation_tag
+      ? parsed.escalation_tag
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when an unfinished review can resume at step 3.5: the consolidator-stop
+ * tag or a partial result, the review scope's `head_sha` equals the PR head,
+ * lens `agent-output-*.json` files exist, and no `consolidator-result.json` yet.
+ */
+export function probeCombiningOnlyRerun(
+  worktreePath: string,
+  pending: string | null,
+  prNumber: number,
+  gh: GhRunner,
+): boolean {
+  if (pending !== "consolidator-safeguards-stop" && pending !== "partial")
+    return false;
+  const tmp = path.join(worktreePath, ".flow-tmp");
+  try {
+    if (fs.existsSync(path.join(tmp, "consolidator-result.json"))) return false;
+    if (!fs.readdirSync(tmp).some((f) => /^agent-output-.*\.json$/.test(f)))
+      return false;
+    const scope = JSON.parse(
+      fs.readFileSync(path.join(tmp, "review-scope.json"), "utf8"),
+    ) as { head_sha?: unknown };
+    const head = gh(["pr", "view", String(prNumber), "--json", "headRefOid"]);
+    if (head.exitCode !== 0) return false;
+    const oid = (JSON.parse(head.stdout) as { headRefOid?: unknown })
+      .headRefOid;
+    return typeof scope.head_sha === "string" && scope.head_sha === oid;
+  } catch {
+    return false;
+  }
+}
 
 /** Reads <worktree>/.flow-tmp/plan.md and returns true iff present + non-empty. */
 export function probePlan(worktreePath: string): boolean {
@@ -976,6 +1048,7 @@ export function gatherInputs(
       hasSkillAdditions: false,
       ciState: { kind: "no-checks-reported" },
       headCommit: null,
+      pendingReviewEscalation: null,
     };
   }
 
@@ -995,6 +1068,10 @@ export function gatherInputs(
       : false;
   const headCommit =
     worktree.kind === "present" ? probeHeadCommit(worktree.path, git) : null;
+  const pendingReviewEscalation =
+    worktree.kind === "present"
+      ? probePendingReviewEscalation(worktree.path)
+      : null;
   const branch =
     worktree.kind === "present" ? probeBranch(worktree.path, git) : null;
   const pr = branch ? probePr(branch, gh) : { kind: "none" as const };
@@ -1002,6 +1079,15 @@ export function gatherInputs(
     pr.kind === "found"
       ? probeCi(pr.number, gh)
       : { kind: "no-checks-reported" as const };
+  const combiningOnlyRerun =
+    worktree.kind === "present" && pr.kind === "found"
+      ? probeCombiningOnlyRerun(
+          worktree.path,
+          pendingReviewEscalation,
+          pr.number,
+          gh,
+        )
+      : false;
 
   return {
     slug,
@@ -1016,6 +1102,8 @@ export function gatherInputs(
     hasOverlay: hasOverlay(slug),
     ciState,
     headCommit,
+    pendingReviewEscalation,
+    combiningOnlyRerun,
   };
 }
 

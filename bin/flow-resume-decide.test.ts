@@ -9,6 +9,7 @@ import {
   hasPrReviewCommit,
   parseArgs,
   probeCi,
+  probeCombiningOnlyRerun,
   probeSkillAdditions,
   run,
   CONTINUE_PHASE_BY_STEP,
@@ -433,6 +434,82 @@ describe("decide() — needs-human awaiting-human mode (Story 2)", () => {
       state: { ...inputs.state, phase: "ci-wait" },
     });
     expect(r.context.continueAt).toBe(direct.resumeAt);
+  });
+
+  it("resolves continueAt step-8 for a paused reviewing phase whose HEAD is a pr-review commit when a consolidator-safeguards-stop escalation is pending", () => {
+    const pausedAtReviewing = (
+      pendingReviewEscalation: string | null,
+    ): DecisionResult =>
+      decide(
+        makeInputs({
+          state: baseState({
+            phase: "needs-human",
+            phaseLog: [
+              { phase: "reviewing", at: "2026-01-01T00:00:00Z" },
+              { phase: "needs-human", at: "2026-01-01T01:00:00Z" },
+            ],
+          }),
+          worktree: PRESENT_WORKTREE,
+          ciState: { kind: "all-terminal" },
+          headCommit: { subject: "review: applied findings", body: "" },
+          pendingReviewEscalation,
+        }),
+      );
+    const pending = pausedAtReviewing("consolidator-safeguards-stop");
+    expect(pending.resumeAt).toBe("awaiting-human");
+    expect(pending.context.continueAt).toBe("step-8");
+    expect(pending.context.continuePhase).toBe("reviewing");
+
+    const none = pausedAtReviewing(null);
+    expect(none.resumeAt).toBe("awaiting-human");
+    expect(none.context.continueAt).toBe("step-9");
+
+    expect(pausedAtReviewing("some-other-tag").context.continueAt).toBe(
+      "step-8",
+    );
+    expect(pausedAtReviewing("partial").context.continueAt).toBe("step-8");
+  });
+
+  it("resumes at step-8 over a pr-review HEAD commit for a partial (resumed-run) or any-tag escalated result", () => {
+    for (const pending of ["partial", "some-other-tag"]) {
+      const r = decide(
+        makeInputs({
+          state: baseState({ phase: "reviewing" }),
+          headCommit: { subject: "review: applied findings", body: "" },
+          pendingReviewEscalation: pending,
+        }),
+      );
+      expect(r.resumeAt).toBe("step-8");
+      expect(r.reason).toContain(pending);
+    }
+  });
+
+  it("flags combiningOnly on step-8 only when the combining-only rerun precondition holds", () => {
+    const base = {
+      state: baseState({ phase: "reviewing" }),
+      headCommit: { subject: "review: applied findings", body: "" },
+      pendingReviewEscalation: "partial",
+    };
+    expect(
+      decide(makeInputs({ ...base, combiningOnlyRerun: true })).context
+        .combiningOnly,
+    ).toBe(true);
+    expect(
+      decide(makeInputs({ ...base, combiningOnlyRerun: false })).context
+        .combiningOnly,
+    ).toBeUndefined();
+  });
+
+  it("resumes a non-needs-human reviewing phase at step-8 despite a pr-review HEAD commit when a consolidator-safeguards-stop escalation is pending", () => {
+    const r = decide(
+      makeInputs({
+        state: baseState({ phase: "reviewing" }),
+        headCommit: { subject: "review: applied findings", body: "" },
+        pendingReviewEscalation: "consolidator-safeguards-stop",
+      }),
+    );
+    expect(r.resumeAt).toBe("step-8");
+    expect(r.reason).toContain("consolidator-safeguards-stop");
   });
 
   it("computes continueAt from the phase before a skipped gated entry in phaseLog", () => {
@@ -1190,6 +1267,81 @@ describe("gatherInputs — checkpointExists reflects freshness, not bare presenc
     const state = readState("consumed-slug", stateDir)!;
     const inputs = gatherInputs("consumed-slug", state, gh, git, stateDir);
     expect(inputs.checkpointExists).toBe(false);
+  });
+
+  it("reports a pending value for an escalated or partial pr-review-result.json, not a complete one", () => {
+    initWorktree();
+    seedState("esc-slug", { phase: "reviewing" });
+    const result = path.join(
+      worktreeRoot,
+      ".flow-tmp",
+      "pr-review-result.json",
+    );
+    const probe = (): string | null | undefined =>
+      gatherInputs(
+        "esc-slug",
+        readState("esc-slug", stateDir)!,
+        gh,
+        git,
+        stateDir,
+      ).pendingReviewEscalation;
+    expect(probe()).toBeNull();
+
+    fs.mkdirSync(path.dirname(result), { recursive: true });
+    fs.writeFileSync(
+      result,
+      JSON.stringify({
+        status: "escalated",
+        escalation_tag: "consolidator-safeguards-stop",
+      }),
+    );
+    expect(probe()).toBe("consolidator-safeguards-stop");
+
+    fs.writeFileSync(
+      result,
+      JSON.stringify({ status: "escalated", escalation_tag: "other-tag" }),
+    );
+    expect(probe()).toBe("other-tag");
+
+    fs.writeFileSync(
+      result,
+      JSON.stringify({ status: "partial", escalation_tag: null }),
+    );
+    expect(probe()).toBe("partial");
+
+    fs.writeFileSync(
+      result,
+      JSON.stringify({ status: "complete", escalation_tag: null }),
+    );
+    expect(probe()).toBeNull();
+  });
+
+  it("probeCombiningOnlyRerun requires pending tag, lens outputs, no consolidator result, and a matching head sha", () => {
+    initWorktree();
+    const tmp = path.join(worktreeRoot, ".flow-tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const ghHead =
+      (oid: string): GhRunner =>
+      () => ({
+        stdout: JSON.stringify({ headRefOid: oid }),
+        stderr: "",
+        exitCode: 0,
+      });
+    const probe = (pending: string | null, oid = "abc"): boolean =>
+      probeCombiningOnlyRerun(worktreeRoot, pending, 7, ghHead(oid));
+    fs.writeFileSync(
+      path.join(tmp, "review-scope.json"),
+      JSON.stringify({ head_sha: "abc" }),
+    );
+    expect(probe("partial")).toBe(false); // no lens outputs yet
+    fs.writeFileSync(path.join(tmp, "agent-output-bug-detection.json"), "{}");
+    expect(probe("partial")).toBe(true);
+    expect(probe("consolidator-safeguards-stop")).toBe(true);
+    expect(probe("other-tag")).toBe(false);
+    expect(probe(null)).toBe(false);
+    expect(probe("partial", "zzz")).toBe(false);
+    fs.writeFileSync(path.join(tmp, "consolidator-result.json"), "{}");
+    expect(probe("partial")).toBe(false);
   });
 
   it("a freshly-armed manual checkpoint IS reported as existing", () => {

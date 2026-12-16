@@ -83,7 +83,7 @@ Stay in-process for skills; shell out for scripts; never delegate.
 >
 > **A `SendMessage` continuation of a partial (`maxTurns`) agent stays inside its exemption — not an eighth site.** See `references/partial-result-continuation.md`.
 >
-> A safeguards re-spawn stays inside #1 and #6.
+> A safeguards re-spawn stays inside #1, #6 and #7.
 >
 > **Task-tool exemption #1: `/flow-pr-review` Independent Multi-Agent
 > Review.**

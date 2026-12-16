@@ -126,7 +126,8 @@ origin HEAD`, never forced. Contract:
     at most one safeguards re-spawn inside this same exemption.
   - **Task-tool exemption: `/flow-pipeline` → `/flow-pr-review` Independent
     Consolidator-Validator Subagent.** Step 3.5's one consolidator
-    agent, default Sonnet.
+    agent, default Sonnet. A safeguards stop gets at most one safeguards
+    re-spawn inside this same exemption.
   - **Task-tool exemption: `/flow-pipeline` → `/flow-verify` Independent
     UI-Driver Subagent.** The browser-drive agent (`flow-ui-driver`), on a
     `ran:true`/`bootstrap` `flow-ui-validate` verdict only, writing

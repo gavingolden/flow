@@ -2,8 +2,9 @@
 
 Shared contract for `/flow-coder` and `/flow-pr-review`: what to do when a
 spawned agent is stopped by Anthropic safeguards. The retry is a fresh spawn
-**inside** the owning exemption (the Edit-Applier exemption, or the
-Multi-Agent Review exemption) — never a ninth Task-tool site.
+**inside** the owning exemption (the Edit-Applier exemption, the
+Multi-Agent Review exemption, or the Consolidator-Validator exemption) — never
+a ninth Task-tool site.
 
 ## Why
 
@@ -78,6 +79,49 @@ A lens still stopped (or skipped) gets `.flow-tmp/lens-skip-<lens>.json`
 retry ran and 2 after a retry); mandatory lenses additionally get a
 DECISION Test Step via `flow-safeguards decision-items`. `intent-guess` is
 never retried — only a `skipped` line is recorded.
+
+## Consolidator shape (`/flow-pr-review` Step 3.5)
+
+A stopped consolidator writes no `consolidator-result.json`. On that missing
+artifact, save the Task text to `.flow-tmp/safeguards-stop-consolidator.txt`
+and run `flow-safeguards parse` on it (Detection above); only `stopped:true`
+enters this path, any other missing artifact escalates
+`consolidator-missing-artifact` as before.
+
+1. Write the marker `.flow-tmp/consolidator-safeguards-stopped` (it keys slim
+   mode; `review-prep` deletes it at the next round start, `--resume-from`
+   keeps it).
+2. Delete `.flow-tmp/consolidator-decisions.json`,
+   `.flow-tmp/consolidator-candidates.json` and
+   `.flow-tmp/consolidator-result.json.tmp` so a partial file from the stopped
+   run is never read as fresh.
+3. Spawn one fresh consolidator with the unchanged prompt plus
+   `SAFEGUARDS RETRY: a previous run was stopped (request <id>); build
+candidates with --slim and quote no reviewer text`. The slim candidate list
+   carries no finding bodies and no reviewer reasoning, so the retry is a
+   different request, never a re-send.
+4. The consolidator shape allows at most one safeguards re-spawn per
+   `/flow-pr-review` invocation, counted separately from the delta-scope widen
+   re-spawn (a widen after a recovered retry runs slim, because the marker
+   exists). A spawn that already ran slim (marker present before it started)
+   and is stopped is never re-spawned: record `stopped-again` and escalate,
+   since a second slim request would be identical. Never `SendMessage` the stopped agent, never use the
+   [partial-result continuation](partial-result-continuation.md), and never
+   have the wrapper assemble the result itself.
+5. Step 3.5 entered with the marker already present (`--resume-from 3.5`
+   after `done`, or the widened re-run): first do step 2's deletions, then
+   spawn the first consolidator with the step 3 `SAFEGUARDS RETRY:` line
+   already in the prompt, so the resumed run is slim from the start.
+6. Record `{site: "consolidator", shape: "stripped", outcome: "recovered" |
+"stopped-again"}`, in the retry log, before the escalation write (the
+   escalation summary reads both request ids from that record, so the order
+   matters; a no-retry record leaves the retry id null). A second stop, or a stop of an already-slim spawn, writes the `consolidator-safeguards-stop`
+   `pr-review-result.json` and the supervisor escalates it; the owner's `done`
+   re-runs only Step 3.5 (`resume.md` step-8 row).
+   That `done` is the one owner-authorized exception to step 3's
+   never-a-re-send rule: it re-runs the combining step on the same slim
+   candidates by an explicit owner decision, never automatically and at most
+   once per `done`.
 
 ## Recording and reporting
 

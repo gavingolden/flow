@@ -207,6 +207,52 @@ flow-pr-review-result-schema --validate "$RESULT_PATH.tmp" \
   && mv "$RESULT_PATH.tmp" "$RESULT_PATH"
 ```
 
+## `consolidator-safeguards-stop`
+
+Raised by Step 3.5 when the consolidator's one automatic retry (the
+Consolidator shape in
+[safeguards-stop-retry.md](../../flow-pipeline/references/safeguards-stop-retry.md))
+is also stopped by Anthropic safeguards, or when a spawn that already ran
+slim (marker present, e.g. after `done` or a widened re-run) is stopped,
+which gets no further retry. Steps 1, 1.5, 2, and 3 ran
+before the bail; Steps 3.5 onward did not, and every reviewer artifact
+is saved. The summary names both request IDs when a retry ran, otherwise
+only the first (`REQ_FIRST`, `REQ_RETRY`, both read from the last
+`consolidator` record in `.flow-tmp/safeguards-retries.jsonl`, which is
+written before this escalation). The next action is the
+owner's `done` reply, which re-runs only Step 3.5
+(`--resume-from 3.5`).
+
+This is an escalation write — same contract as
+`consolidator-missing-artifact` above. The read-before-overwrite guard
+in [result-artifact-write-protocol.md](result-artifact-write-protocol.md)
+DOES apply, so a more specific tag already on disk is never overwritten.
+
+```bash
+RESULT_PATH="$WORKTREE/.flow-tmp/pr-review-result.json"
+[ "$(jq -r '.status' "$RESULT_PATH" 2>/dev/null || true)" = "escalated" ] && exit 0
+LOG="$WORKTREE/.flow-tmp/safeguards-retries.jsonl"
+REQ_FIRST=$(jq -rs '[.[]|select(.site=="consolidator")]|last|.firstRequestId // ""' "$LOG" 2>/dev/null)
+REQ_RETRY=$(jq -rs '[.[]|select(.site=="consolidator")]|last|.retryRequestId // ""' "$LOG" 2>/dev/null)
+REQ_FIRST=${REQ_FIRST:-unknown}
+if [ -n "$REQ_RETRY" ]; then
+  SUMMARY="Anthropic safeguards stopped the review's combining step twice (requests $REQ_FIRST and $REQ_RETRY), including one automatic retry; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step."
+else
+  SUMMARY="Anthropic safeguards stopped the review's combining step (request $REQ_FIRST) with no automatic retry left; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step."
+fi
+jq -n \
+  --arg summary "$SUMMARY" \
+  '{
+    status: "escalated",
+    completed_steps: ["1", "1.5", "2", "3"],
+    missed_steps: ["3.5", "4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"],
+    escalation_tag: "consolidator-safeguards-stop",
+    summary: $summary
+  }' > "$RESULT_PATH.tmp"
+flow-pr-review-result-schema --validate "$RESULT_PATH.tmp" \
+  && mv "$RESULT_PATH.tmp" "$RESULT_PATH"
+```
+
 ## `intent-drift`
 
 Raised by Step 3.6's "Intent-mismatch resolution" sub-step when the

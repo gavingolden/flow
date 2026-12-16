@@ -49,6 +49,11 @@
  * presence of `consolidated_findings` key → consolidator result). Exits
  * 0 with `{ok: true}` on stdout for shape-valid input; exits 1 with
  * `{ok: false, reason, path}` on stderr for shape-invalid input.
+ *
+ * Consolidator modes (implemented in `consolidator-assemble.ts`):
+ * `--candidates <dir> --out <path> [--slim]` lists the stable-id candidate
+ * findings; `--assemble <dir> --decisions <path> --out <path>` builds,
+ * validates and atomically writes `consolidator-result.json`.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -686,7 +691,7 @@ export function validateConsolidatorResult(
 // The six canonical kebab-case review-agent names plus the optional gemini
 // and product lenses, matching agent-prompts.md and
 // flow-consolidator-instructions/SKILL.md.
-const CANONICAL_LENSES = [
+export const CANONICAL_LENSES = [
   "bug-detection",
   "security",
   "pattern-consistency",
@@ -813,6 +818,7 @@ export async function collectLensNegativesFromDir(
  */
 export function collectLensNegativesFromDirSync(
   dir: string,
+  lenses: readonly string[] = ALL_LENS_NAMES,
 ): CollectedLensNegatives {
   const acc: CollectedLensNegatives = {
     lens_rejected_alternatives: [],
@@ -820,7 +826,7 @@ export function collectLensNegativesFromDirSync(
     lens_negatives_missing: [],
   };
 
-  for (const lens of ALL_LENS_NAMES) {
+  for (const lens of lenses) {
     const filePath = `${dir}/agent-output-${lens}.json`;
     if (!existsSync(filePath)) continue;
 
@@ -838,6 +844,10 @@ export function collectLensNegativesFromDirSync(
 }
 
 async function cliMain(argv: string[]): Promise<number> {
+  const { runConsolidatorCli } = await import("./consolidator-cli");
+  const rc = await runConsolidatorCli(argv);
+  if (rc !== null) return rc;
+
   const collectIdx = argv.indexOf("--collect-lens-negatives");
   if (collectIdx !== -1) {
     if (collectIdx === argv.length - 1) {
