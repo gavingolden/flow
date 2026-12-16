@@ -230,10 +230,15 @@ RESULT_PATH="$WORKTREE/.flow-tmp/pr-review-result.json"
 [ "$(jq -r '.status' "$RESULT_PATH" 2>/dev/null || true)" = "escalated" ] && exit 0
 LOG="$WORKTREE/.flow-tmp/safeguards-retries.jsonl"
 REQ_FIRST=$(jq -r 'select(.site=="consolidator") | .firstRequestId // "unknown"' "$LOG" 2>/dev/null | tail -1)
-REQ_RETRY=$(jq -r 'select(.site=="consolidator") | .retryRequestId // "unknown"' "$LOG" 2>/dev/null | tail -1)
-REQ_FIRST=${REQ_FIRST:-unknown}; REQ_RETRY=${REQ_RETRY:-unknown}
+REQ_RETRY=$(jq -r 'select(.site=="consolidator") | .retryRequestId // empty' "$LOG" 2>/dev/null | tail -1)
+REQ_FIRST=${REQ_FIRST:-unknown}
+if [ -n "$REQ_RETRY" ]; then
+  SUMMARY="Anthropic safeguards stopped the review's combining step twice (requests $REQ_FIRST and $REQ_RETRY), including one automatic retry; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step."
+else
+  SUMMARY="Anthropic safeguards stopped the review's combining step (request $REQ_FIRST) with no automatic retry left; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step."
+fi
 jq -n \
-  --arg summary "Anthropic safeguards stopped the review's combining step twice (requests $REQ_FIRST and $REQ_RETRY), including one automatic retry; every reviewer result is saved in .flow-tmp. Reply done to re-run only the combining step." \
+  --arg summary "$SUMMARY" \
   '{
     status: "escalated",
     completed_steps: ["1", "1.5", "2", "3"],

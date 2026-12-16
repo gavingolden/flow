@@ -118,6 +118,10 @@ candidates with --slim and quote no reviewer text`. The slim candidate list
    matters). A second stop writes the `consolidator-safeguards-stop`
    `pr-review-result.json` and the supervisor escalates it; the owner's `done`
    re-runs only Step 3.5 (`resume.md` step-8 row).
+   That `done` is the one owner-authorized exception to step 3's
+   never-a-re-send rule: it re-runs the combining step on the same slim
+   candidates by an explicit owner decision, never automatically and at most
+   once per `done`.
 
 ## Recording and reporting
 

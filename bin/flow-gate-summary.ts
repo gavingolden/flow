@@ -708,7 +708,7 @@ export const WHY_BY_REASON: Record<string, string> = {
   "coder-safeguards-stop":
     "The code-edit agent was stopped by Anthropic safeguards twice, including one automatic retry without its guidance reads.",
   "consolidator-safeguards-stop":
-    "Anthropic safeguards stopped the review's combining step twice, including one automatic retry; every review result is saved.",
+    "Anthropic safeguards stopped the review's combining step and it could not recover by itself; every review result is saved.",
   "smoketest-needs-creds":
     "The UI check could not use the test-user credentials: they were not found, or a permission check refused access.",
   "state-file-missing-on-start":
