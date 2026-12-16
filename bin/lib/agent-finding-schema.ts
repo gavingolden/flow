@@ -844,7 +844,7 @@ export function collectLensNegativesFromDirSync(
 }
 
 async function cliMain(argv: string[]): Promise<number> {
-  const { runConsolidatorCli } = await import("./consolidator-assemble");
+  const { runConsolidatorCli } = await import("./consolidator-cli");
   const rc = await runConsolidatorCli(argv);
   if (rc !== null) return rc;
 
