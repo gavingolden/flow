@@ -464,8 +464,23 @@ describe("decide() — needs-human awaiting-human mode (Story 2)", () => {
     expect(none.context.continueAt).toBe("step-9");
 
     expect(pausedAtReviewing("some-other-tag").context.continueAt).toBe(
-      "step-9",
+      "step-8",
     );
+    expect(pausedAtReviewing("partial").context.continueAt).toBe("step-8");
+  });
+
+  it("resumes at step-8 over a pr-review HEAD commit for a partial (resumed-run) or any-tag escalated result", () => {
+    for (const pending of ["partial", "some-other-tag"]) {
+      const r = decide(
+        makeInputs({
+          state: baseState({ phase: "reviewing" }),
+          headCommit: { subject: "review: applied findings", body: "" },
+          pendingReviewEscalation: pending,
+        }),
+      );
+      expect(r.resumeAt).toBe("step-8");
+      expect(r.reason).toContain(pending);
+    }
   });
 
   it("resumes a non-needs-human reviewing phase at step-8 despite a pr-review HEAD commit when a consolidator-safeguards-stop escalation is pending", () => {
@@ -1237,7 +1252,7 @@ describe("gatherInputs — checkpointExists reflects freshness, not bare presenc
     expect(inputs.checkpointExists).toBe(false);
   });
 
-  it("reports a pending escalation_tag only for an escalated pr-review-result.json", () => {
+  it("reports a pending value for an escalated or partial pr-review-result.json, not a complete one", () => {
     initWorktree();
     seedState("esc-slug", { phase: "reviewing" });
     const result = path.join(
@@ -1264,6 +1279,18 @@ describe("gatherInputs — checkpointExists reflects freshness, not bare presenc
       }),
     );
     expect(probe()).toBe("consolidator-safeguards-stop");
+
+    fs.writeFileSync(
+      result,
+      JSON.stringify({ status: "escalated", escalation_tag: "other-tag" }),
+    );
+    expect(probe()).toBe("other-tag");
+
+    fs.writeFileSync(
+      result,
+      JSON.stringify({ status: "partial", escalation_tag: null }),
+    );
+    expect(probe()).toBe("partial");
 
     fs.writeFileSync(
       result,

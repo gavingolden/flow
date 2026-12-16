@@ -233,7 +233,7 @@ export type Inputs = {
   hasOverlay?: boolean;
   ciState: CiState;
   headCommit: HeadCommit | null;
-  /** `escalation_tag` of a worktree `pr-review-result.json` whose status is `escalated`; null when absent/unreadable. */
+  /** Unfinished review in the worktree `pr-review-result.json`: its `escalation_tag` when `escalated`, `"partial"` when `partial` (a resumed run reset it); null when absent/complete/unreadable. */
   pendingReviewEscalation?: string | null;
 };
 
@@ -737,10 +737,12 @@ export function decide(inputs: Inputs): DecisionResult {
 
   // Row 8 — pr-review commit on HEAD.
   if (inputs.headCommit) ctx.headCommitSubject = inputs.headCommit.subject;
-  if (inputs.pendingReviewEscalation === "consolidator-safeguards-stop") {
+  // An unfinished review outranks the review-commit check: a HEAD carrying an
+  // earlier round's `review:` commit must not skip the retry or resumed run.
+  if (inputs.pendingReviewEscalation) {
     return {
       resumeAt: "step-8",
-      reason: "pending consolidator-safeguards-stop escalation",
+      reason: `unfinished pr-review result (${inputs.pendingReviewEscalation})`,
       context: ctx,
     };
   }
@@ -786,7 +788,7 @@ export type Deps = {
   hasOverlay?: (slug: string) => boolean;
 };
 
-/** Returns the `escalation_tag` of an escalated <worktree>/.flow-tmp/pr-review-result.json, else null. */
+/** Returns the `escalation_tag` of an escalated, or "partial" for a partial, <worktree>/.flow-tmp/pr-review-result.json; else null. */
 export function probePendingReviewEscalation(
   worktreePath: string,
 ): string | null {
@@ -799,8 +801,10 @@ export function probePendingReviewEscalation(
       status?: unknown;
       escalation_tag?: unknown;
     };
+    if (parsed.status === "partial") return "partial";
     return parsed.status === "escalated" &&
-      typeof parsed.escalation_tag === "string"
+      typeof parsed.escalation_tag === "string" &&
+      parsed.escalation_tag
       ? parsed.escalation_tag
       : null;
   } catch {
