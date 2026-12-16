@@ -705,6 +705,109 @@ describe("runNew --resume", () => {
     expect(written.procStartedAt).toBeUndefined();
   });
 
+  it.each([
+    ["the launch fails", "failed", false],
+    ["the launch is confirmed", "started", true],
+  ] as const)(
+    "tmux resume saves the back-filled list and clears an invalid window only when %s",
+    (_label, status, saved) => {
+      writeState(
+        {
+          slug: "tmux-save",
+          phase: "verifying",
+          repo: repoDir,
+          autoCompactWindow: "50k",
+          updatedAt: new Date().toISOString(),
+        },
+        stateDir,
+      );
+      tmuxMock.windowExists.mockReturnValue(true);
+      tmuxMock.respawnWindowVerified.mockReturnValue({ status, stderr: "" });
+      runNew("tmux-save", {
+        resume: true,
+        stateDir,
+        retrySleepMs: 0,
+        readConfig: () => ({}),
+      });
+      const after = readState("tmux-save", stateDir)!;
+      expect(after.disabledFeatures).toEqual(
+        saved
+          ? ["artifact", "workflows", "connectors", "syncedSkills"]
+          : undefined,
+      );
+      expect(after.autoCompactWindow).toBe(saved ? undefined : "50k");
+    },
+  );
+
+  it("tmux resume saves the back-filled list even when the pane pid cannot be resolved", () => {
+    seedState("tmux-save-nopid");
+    tmuxMock.windowExists.mockReturnValue(true);
+    tmuxMock.panePid.mockReset().mockReturnValue(null);
+    runNew("tmux-save-nopid", {
+      resume: true,
+      stateDir,
+      readConfig: () => ({}),
+    });
+    const after = readState("tmux-save-nopid", stateDir)!;
+    expect(after.disabledFeatures).toEqual([
+      "artifact",
+      "workflows",
+      "connectors",
+      "syncedSkills",
+    ]);
+    expect(after.pid).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "links a Google file",
+      "see https://docs.google.com/document/d/1",
+      false,
+      true,
+    ],
+    ["has no Google link", "plain request", undefined, false],
+    ["has no request file", undefined, undefined, false],
+  ] as const)(
+    "resume of a legacy pipeline whose request %s back-fills connectors accordingly",
+    (_label, request, _unused, kept) => {
+      seedState("legacy-google");
+      if (request !== undefined)
+        fs.writeFileSync(requestFilePath("legacy-google", stateDir), request);
+      tmuxMock.windowExists.mockReturnValue(true);
+      runNew("legacy-google", {
+        resume: true,
+        stateDir,
+        readConfig: () => ({}),
+      });
+      const list = readState("legacy-google", stateDir)!.disabledFeatures!;
+      expect(list.includes("connectors")).toBe(!kept);
+      expect(errors.join("\n").includes("kept connectors on")).toBe(kept);
+    },
+  );
+
+  it("resume leaves a saved switch list alone even when the request links a Google file", () => {
+    writeState(
+      {
+        slug: "saved-list",
+        phase: "verifying",
+        repo: repoDir,
+        disabledFeatures: ["connectors"],
+        updatedAt: new Date().toISOString(),
+      },
+      stateDir,
+    );
+    fs.writeFileSync(
+      requestFilePath("saved-list", stateDir),
+      "https://drive.google.com/file/d/1",
+    );
+    tmuxMock.windowExists.mockReturnValue(true);
+    runNew("saved-list", { resume: true, stateDir, readConfig: () => ({}) });
+    expect(readState("saved-list", stateDir)!.disabledFeatures).toEqual([
+      "connectors",
+    ]);
+    expect(errors.join("\n")).not.toContain("kept connectors on");
+  });
+
   it("surfaces the tmux failure when the verified respawn returns non-ok", () => {
     seedState("respawn-fail");
     tmuxMock.windowExists.mockReturnValue(true);
@@ -862,7 +965,6 @@ describe("runNew --resume", () => {
     expect(after).toEqual({
       ...before,
       seed: flowPipelineResumeSeed("resume-timeout"),
-      disabledFeatures: [...LEAN_FEATURES],
     });
   });
 

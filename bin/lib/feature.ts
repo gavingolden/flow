@@ -1592,10 +1592,30 @@ function runResume(
   // the saved values and never the live setting. A pipeline saved before the
   // list existed (or with a malformed one) takes the current setting, saved
   // only on a path that actually relaunches.
-  const resumeDisabled =
-    sanitizeDisabledFeatures(state.disabledFeatures) ??
+  const savedDisabled = sanitizeDisabledFeatures(state.disabledFeatures);
+  let resumeDisabled: readonly LeanFeature[] =
+    savedDisabled ??
     readLaunchDefaults(options.readConfig).disabledFeatures ??
     LEAN_FEATURES;
+  // A back-filled list gets the same Google-file rule as `flow feature create`;
+  // a saved list is never changed.
+  if (savedDisabled == null && resumeDisabled.includes("connectors")) {
+    let request = "";
+    try {
+      request = fs.readFileSync(
+        requestFilePath(slug, options.stateDir),
+        "utf8",
+      );
+    } catch {
+      // no readable request text: treat as no link
+    }
+    if (requestLinksGoogleFile(request)) {
+      resumeDisabled = resumeDisabled.filter((f) => f !== "connectors");
+      console.error(
+        "flow feature resume: kept connectors on for this pipeline — the request links a Google Docs or Drive file",
+      );
+    }
+  }
   const saveDisabled =
     JSON.stringify(state.disabledFeatures) !== JSON.stringify(resumeDisabled);
   // A saved window that no longer parses is cleared from state on relaunch so
@@ -1743,7 +1763,6 @@ function runResume(
           ...preClear,
           seed,
           seedIngest: undefined,
-          ...savedKnobs,
         },
         options.stateDir,
       );
@@ -1809,13 +1828,18 @@ function runResume(
     // vanished (never happens in practice: the window pre-existed the
     // resume) or the pane's pid can't be resolved.
     if (result.status !== "failed") {
+      // The back-filled switch list and the cleared invalid window are saved
+      // here, on a confirmed launch, whether or not the pane pid resolves.
       const pid = panePid(slug);
-      if (pid != null) {
-        const current = readState(slug, options.stateDir);
-        if (current != null) {
-          const procStartedAt = pidStartEpoch(pid) ?? undefined;
+      const current = readState(slug, options.stateDir);
+      if (current != null) {
+        const procStartedAt =
+          pid != null ? (pidStartEpoch(pid) ?? undefined) : undefined;
+        const liveness =
+          pid != null ? { pid, procStartedAt, launcher: "tmux" as const } : {};
+        if (pid != null || Object.keys(savedKnobs).length > 0) {
           writeState(
-            { ...current, pid, procStartedAt, launcher: "tmux" },
+            { ...current, ...liveness, ...savedKnobs },
             options.stateDir,
           );
         }
