@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Merges the UI, metrics and system-design rule paths each edit-set entry must
+ * Merges the UI, copy, metrics and system-design rule paths each edit-set entry must
  * read into that entry's `skill_docs`, in place, so `/flow-coder` hands the
  * coding agent a complete edit-set without the caller composing the paths.
  *

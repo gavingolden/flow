@@ -77,11 +77,22 @@ describe("flow-coder-guidance", () => {
     const f = writeEditSet([{ file: "a.svelte", skill_docs: ["/mine.md"] }]);
     const r = exec(base(f));
     const set = JSON.parse(fs.readFileSync(f, "utf8"));
-    expect(JSON.parse(r.out).added).toBe(5);
+    expect(JSON.parse(r.out).added).toBe(6);
     expect(set[0].skill_docs[0]).toBe("/mine.md");
     expect(set[0].skill_docs).toContain(
       "/skills/flow-ui-ux/references/accessibility.md",
     );
+  });
+
+  it("should add the flow-ux-copy path to a .svelte entry but not to a server messages file", () => {
+    const f = writeEditSet([
+      { file: "a.svelte", skill_docs: [] },
+      { file: "src/lib/server/messages.ts", skill_docs: [] },
+    ]);
+    exec(base(f));
+    const set = JSON.parse(fs.readFileSync(f, "utf8"));
+    expect(set[0].skill_docs).toContain("/skills/flow-ux-copy/SKILL.md");
+    expect(set[1].skill_docs).not.toContain("/skills/flow-ux-copy/SKILL.md");
   });
 
   it("should still merge planned paths when the caller's skill_docs hold duplicates", () => {

@@ -34,6 +34,8 @@ const DESIGN = [
   "/skills/flow-tailwind-shadcn/SKILL.md",
 ];
 
+const COPY = "/skills/flow-ux-copy/SKILL.md";
+
 const planFor = (docs: string[]) => ({
   "src/lib/components/BrushOverlay.svelte": docs,
 });
@@ -284,6 +286,38 @@ describe("checkSkillsRead with planned guidance", () => {
       `${UNSUPPLIED_TITLE_PREFIX}system design`,
     );
     expect(checkIssueBody(r.untrackedBody as string).misses).toEqual([]);
+  });
+});
+
+describe("checkSkillsRead copy clause", () => {
+  it("names copy in the gap title when a supplied copy skill stays unread", () => {
+    const set = [
+      {
+        file: "src/lib/domain/follow-copy.ts",
+        skill_docs: [...TESTING_DOCS, COPY],
+      },
+    ];
+    const r = checkSkillsRead(
+      { status: "complete", skills_read: TESTING_DOCS },
+      set,
+      { "src/lib/domain/follow-copy.ts": [COPY] },
+    );
+    expect(r.untrackedTitle).toBe(`${SKIPPED_TITLE_PREFIX}copy guidance`);
+  });
+
+  it("raises no gap when the copy skill was read", () => {
+    const set = [
+      {
+        file: "src/lib/domain/follow-copy.ts",
+        skill_docs: [...TESTING_DOCS, COPY],
+      },
+    ];
+    const r = checkSkillsRead(
+      { status: "complete", skills_read: [...TESTING_DOCS, COPY] },
+      set,
+      { "src/lib/domain/follow-copy.ts": [COPY] },
+    );
+    expect(r.untrackedTitle).toBeNull();
   });
 });
 
@@ -619,7 +653,7 @@ describe("flow-coder-skills-check CLI", () => {
     expect(r.status).toBe(0);
     const out = JSON.parse(r.stdout.trim());
     expect(out.missingDesign).toEqual(DESIGN.slice(0, 4));
-    expect(out.unsupplied).toEqual(DESIGN);
+    expect(out.unsupplied).toEqual([...DESIGN, COPY]);
     expect(out.untrackedTitle).toContain("UI edits skipped required design");
     expect(out.untrackedTitle).toContain(UNSUPPLIED_TITLE_PREFIX);
     expect(out.untrackedTitle).toContain(

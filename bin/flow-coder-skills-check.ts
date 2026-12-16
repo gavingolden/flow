@@ -2,8 +2,8 @@
 /**
  * Deterministic final-report check for the `/flow-coder` wrapper: works out
  * which of the paths the edit-set entries were required to read (per-entry
- * `skill_docs`, plus the planned guidance `--plan` computes: design, metrics
- * and system-design paths) the code agent really read, and whether before or
+ * `skill_docs`, plus the planned guidance `--plan` computes: design, copy,
+ * metrics and system-design paths) the code agent really read, and whether before or
  * after its first edit / flow's follow-up, and emits one small JSON verdict.
  *
  * Evidence: the agent's own subagent transcript (found from the artifact path
@@ -106,7 +106,7 @@ function isDesignDoc(p: string): boolean {
   return p.split(path.sep).join("/").includes("/flow-ui-ux/");
 }
 
-const GUIDANCE_CLAUSES = ["metrics", "system design", TAILWIND_CLAUSE];
+const GUIDANCE_CLAUSES = ["copy", "metrics", "system design", TAILWIND_CLAUSE];
 
 function unsuppliedClause(p: string): string | null {
   const n = p.split(path.sep).join("/");
@@ -114,6 +114,7 @@ function unsuppliedClause(p: string): string | null {
     return "metrics";
   }
   if (n.includes("/flow-system-design/")) return "system design";
+  if (n.includes("/flow-ux-copy/")) return "copy";
   if (n.includes("/flow-tailwind-shadcn/")) return TAILWIND_CLAUSE;
   return null;
 }

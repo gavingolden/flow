@@ -1,6 +1,6 @@
 /**
  * Which rule docs `/flow-coder` must put on each edit-set entry's `skill_docs`:
- * UI, metrics and system-design guidance, computed from the plan and the
+ * UI, copy, metrics and system-design guidance, computed from the plan and the
  * entry's file. A new guidance kind is one `GUIDANCE_KINDS` row plus a test.
  */
 import { isUiFile } from "../flow-ui-validate";
@@ -8,7 +8,7 @@ import { runModuleStatus } from "../flow-module-status";
 import { prdLabelValue } from "./plan-runtime-companions";
 import { instrumentationBody, runtimeDesignBody } from "./plan-runtime-surface";
 
-export type GuidanceKind = "ui" | "metrics" | "systemDesign";
+export type GuidanceKind = "ui" | "metrics" | "systemDesign" | "uxCopy";
 
 export type PlanGates = {
   metrics: boolean;
@@ -42,6 +42,14 @@ export function isSourceCodeFile(file: string): boolean {
   return !NON_SOURCE_RE.test(file);
 }
 
+const COPY_PART_RE = /^(?:copy|i18n|locales?)$/i;
+const TEST_FILE_RE = /\.(?:test|spec)\./i;
+
+export function isCopyModuleFile(file: string): boolean {
+  if (TEST_FILE_RE.test(file) || /\.(?:md|mdx)$/i.test(file)) return false;
+  return file.split(/[/._-]/).some((part) => COPY_PART_RE.test(part));
+}
+
 type Doc = { skill: string; ref?: string; optional?: boolean };
 
 const PLATFORM_DOCS = new Set(["gcp", "cloudflare", "aws"]);
@@ -63,6 +71,13 @@ export const GUIDANCE_KINDS: readonly {
       { skill: "flow-ui-ux", ref: "references/accessibility.md" },
       { skill: "flow-tailwind-shadcn", optional: true },
     ],
+  },
+  {
+    kind: "uxCopy",
+    on: () => true,
+    appliesTo: (f) =>
+      (isUiFile(f) && isSourceCodeFile(f)) || isCopyModuleFile(f),
+    docs: () => [{ skill: "flow-ux-copy" }],
   },
   {
     kind: "metrics",

@@ -46,7 +46,7 @@ threads the whole section). Strip fenced code blocks (the ASCII topology diagram
 from the threaded body before appending — the diagram is a
 plan-review aid; only the normative prose reaches the implementer.
 
-**Guidance paths.** UI, metrics and system-design rule paths are merged into
+**Guidance paths.** UI, copy, metrics and system-design rule paths are merged into
 each edit-set entry's `skill_docs` by `flow-coder-guidance` inside
 `/flow-coder` (Step 5 passes `GUIDANCE_PLAN`), not here; a new guidance kind
 registers as a `GUIDANCE_KINDS` row in `bin/lib/coder-guidance.ts`, with a test.

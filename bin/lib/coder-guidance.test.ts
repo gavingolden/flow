@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeGuidance,
+  isCopyModuleFile,
   isSourceCodeFile,
   planGates,
   resolveViaModuleStatus,
@@ -117,13 +118,14 @@ describe("computeGuidance", () => {
     ]);
   });
 
-  it("should give a .svelte file the four UI paths then the stack skill with a null plan", () => {
+  it("should give a .svelte file the four UI paths, the stack skill, then the copy skill with a null plan", () => {
     expect(run(null, ["a.svelte"]).guidance["a.svelte"]).toEqual([
       "/skills/flow-ui-ux/SKILL.md",
       "/skills/flow-ui-ux/references/layout.md",
       "/skills/flow-ui-ux/references/visual-design.md",
       "/skills/flow-ui-ux/references/accessibility.md",
       "/skills/flow-tailwind-shadcn/SKILL.md",
+      "/skills/flow-ux-copy/SKILL.md",
     ]);
   });
 
@@ -133,7 +135,7 @@ describe("computeGuidance", () => {
         ? { skip: "flow: stacks module not installed", inactive: true }
         : fake(skill, ref);
     const r = run(null, ["a.svelte"], resolve);
-    expect(r.guidance["a.svelte"]).toHaveLength(4);
+    expect(r.guidance["a.svelte"]).toHaveLength(5);
     expect(r.skips).toEqual([]);
   });
 
@@ -149,10 +151,44 @@ describe("computeGuidance", () => {
     expect(r.skips).toEqual([
       "flow-ui-ux references/layout.md: skill-path-not-found",
     ]);
-    expect(calls).toBe(5);
+    expect(calls).toBe(6);
     expect(r.guidance["b.svelte"]).not.toContain(
       "/skills/flow-ui-ux/references/layout.md",
     );
+  });
+});
+
+describe("uxCopy guidance", () => {
+  it("should match copy modules and locale files but not tests, markdown or messages", () => {
+    for (const f of [
+      "src/lib/domain/follows/follow-copy.ts",
+      "src/locales/en.json",
+    ]) {
+      expect(isCopyModuleFile(f)).toBe(true);
+    }
+    for (const f of [
+      "src/lib/domain/follows/follow.test.ts",
+      "README.md",
+      "src/lib/server/messages.ts",
+      "docs/copy.md",
+    ]) {
+      expect(isCopyModuleFile(f)).toBe(false);
+    }
+  });
+
+  it("should attach only the SKILL.md path to a copy module", () => {
+    const r = run(null, ["src/lib/domain/follows/follow-copy.ts"]);
+    expect(r.guidance["src/lib/domain/follows/follow-copy.ts"]).toEqual([
+      "/skills/flow-ux-copy/SKILL.md",
+    ]);
+  });
+
+  it("should give a bare stylesheet and a server messages file no copy skill", () => {
+    const r = run(null, ["styles.css", "src/lib/server/messages.ts"]);
+    expect(r.guidance["styles.css"]).not.toContain(
+      "/skills/flow-ux-copy/SKILL.md",
+    );
+    expect(r.guidance["src/lib/server/messages.ts"]).toEqual([]);
   });
 });
 

@@ -62,7 +62,7 @@ strong prior via a mechanical pre-check).
 One more **optional** caller argument, `GUIDANCE_PLAN` (the literal `auto`; its
 presence opts in and its value is never forwarded), is passed only by
 `/flow-new-feature` Step 5, on every wider-scope run including `mode:fix`
-re-entries. It makes this wrapper merge the UI, metrics and system-design rule
+re-entries. It makes this wrapper merge the UI, copy, metrics and system-design rule
 paths into each entry's `skill_docs` via `flow-coder-guidance` before the
 spawn, and the merge resolves the run's plan itself, so Step 5's paths arrive
 through that merge, not through the caller. Every other caller omits it and sees

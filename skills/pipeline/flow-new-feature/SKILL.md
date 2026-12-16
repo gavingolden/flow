@@ -589,7 +589,7 @@ Decide whether to delegate edits to `/flow-coder` based on the **hybrid threshol
    GUIDANCE_PLAN: auto   (always passed, mode:fix re-entries included)
    ```
 
-   `/flow-coder` merges the UI, metrics and system-design guidance paths into
+   `/flow-coder` merges the UI, copy, metrics and system-design guidance paths into
    each entry's `skill_docs` from the run's own plan; this step composes none.
 
 `/flow-coder` is itself a thin wrapper that spawns one **Independent
