@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDecision, decisionDir } from "./decision-store";
+import { createDecision, decisionDir, DECISION_FILES } from "./decision-store";
 import { staleAfterMs } from "./exec-review-queue";
 import { appendManagerLog, readManagerLog } from "./manager-log";
 import { readPauseEvidence } from "./manager-pause-evidence";
@@ -376,6 +376,77 @@ describe("readPauseEvidence", () => {
       pipelineRepliedAt: ago(10 * MIN),
     });
     expect(out.p?.liveEscalation?.ts).toBe(ago(15 * MIN));
+  });
+
+  it("should derive finishedAt from the decision log, landedAt from the judge file, and no sentAt for a note", () => {
+    const enteredAt = ago(60 * MIN);
+    const s = plan({
+      phaseLog: [{ phase: "plan-pending-review", at: enteredAt }],
+    });
+    writeState(s, stateDir);
+    const base = {
+      repo: "flow",
+      slug: "p",
+      kind: "plan" as const,
+      pauseKey: "plan-approval" as const,
+      stamp: `plan-pending-review@${enteredAt}`,
+      taskPaths: [],
+      evidenceKey: "",
+    };
+    createDecision(home, {
+      ...base,
+      id: "d-fin",
+      state: "finished",
+      createdAt: ago(30 * MIN),
+      result: { action: "approve", messageKind: "approve" },
+    });
+    createDecision(home, {
+      ...base,
+      id: "d-land",
+      state: "landed",
+      createdAt: ago(25 * MIN),
+    });
+    fs.writeFileSync(
+      path.join(decisionDir(home, "d-land"), DECISION_FILES.judge),
+      "{}",
+    );
+    appendManagerLog(
+      {
+        ts: ago(20 * MIN),
+        kind: "decision",
+        repo: "flow",
+        slug: "p",
+        key: "decision:d-fin",
+      },
+      { home },
+    );
+    appendManagerLog(
+      {
+        ts: ago(19 * MIN),
+        kind: "manager-send",
+        repo: "flow",
+        slug: "p",
+        decisionId: "d-fin",
+        pauseKey: "plan-approval",
+        messageKind: "note",
+      },
+      { home },
+    );
+
+    const out = readPauseEvidence(
+      [s],
+      home,
+      readManagerLog({}, home),
+      stateDir,
+    );
+    const byId = Object.fromEntries(
+      (out.p?.decisions ?? []).map((d) => [d.id, d]),
+    );
+
+    expect(byId["d-fin"]?.finishedAt).toBe(ago(20 * MIN));
+    expect(byId["d-fin"]?.sentAt).toBeUndefined();
+    expect(byId["d-land"]?.landedAt).toBeDefined();
+    expect(byId["d-land"]?.finishedAt).toBeUndefined();
   });
 
   it("should read nothing for a pipeline not at a decidable pause and survive an empty home", () => {

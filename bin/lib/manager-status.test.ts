@@ -588,6 +588,7 @@ describe("head lines", () => {
       ...extra,
       mode: "drive" as const,
       limits: { ...extra.limits, atExchangeLimit: ["p"] },
+      evidence: { p: judging },
     };
     const out = renderManagerStatus([plan, gated, busy], NOW, limited);
     expect(out).toContain("Live pipelines: 3 · 2 need you · 0 awaiting");
@@ -601,6 +602,32 @@ describe("head lines", () => {
     expect(unpicked).toContain(
       "manager's answer not picked up — answer in window p",
     );
+  });
+
+  it("in drive mode a queued judgment at the commitment cap is the owner's, one under it the manager's", () => {
+    const queued: PauseEvidence = {
+      decisions: [
+        {
+          id: "d1",
+          state: "queued",
+          createdAt: minutesAgo(1),
+          hasMessage: false,
+        },
+      ],
+    };
+    const at = (commitments: number) =>
+      renderManagerStatus([plan], NOW, {
+        ...extra,
+        mode: "drive",
+        limits: { ...extra.limits, commitments, commitmentCap: 30 },
+        evidence: { p: queued },
+      });
+    const full = at(30);
+    expect(full).toContain("manager's commitment limit reached");
+    expect(full).toContain("Live pipelines: 1 · 1 need you");
+    const under = at(29);
+    expect(under).toContain("the manager is deciding");
+    expect(under).toContain("Live pipelines: 1 · 0 need you");
   });
 
   it("in drive mode a plan the manager is judging is not worded as waiting on the owner", () => {

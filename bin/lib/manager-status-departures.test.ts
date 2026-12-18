@@ -3,7 +3,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { statusText } from "./manager-ctl-status";
-import { writeManagerRecord } from "./manager-record";
+import { createDecision, pauseStamp } from "./decision-store";
+import { readManagerRecord, writeManagerRecord } from "./manager-record";
 import { updateScope } from "./manager-scope";
 import {
   departureBaseline,
@@ -290,6 +291,39 @@ describe("statusText snapshot", () => {
       at: at(8),
       rows: { gone: { phase: "gating" }, kept: { phase: "gated" } },
     });
+  });
+
+  it("in drive mode joins a running judgment on disk to the row and the must-show head line", async () => {
+    writeManagerRecord({ ...readManagerRecord(home)!, mode: "drive" }, home);
+    const pause = st({
+      slug: "pl",
+      phase: "plan-pending-review",
+      phaseLog: [{ phase: "plan-pending-review", at: at(11) }],
+    });
+    writeState(pause, stateDir);
+    createDecision(home, {
+      id: "d-run",
+      repo: "flow",
+      slug: "pl",
+      kind: "plan",
+      pauseKey: "plan-approval",
+      stamp: pauseStamp(pause),
+      state: "running",
+      createdAt: "2026-12-01T11:58:00.000Z",
+      startedAt: "2026-12-01T11:59:00.000Z",
+      taskPaths: [],
+      evidenceKey: "",
+    });
+
+    const text = await statusText(deps({ FLOW_MANAGER: "1" }));
+
+    const row = text.split("\n").find((l) => l.startsWith("| pl |"))!;
+    expect(row).toContain("the manager is deciding");
+    const head = text.split("\n").find((l) => l.startsWith("Live pipelines:"))!;
+    expect(head).toContain(
+      "1 awaiting the manager's decision · 0 with the pipeline (answer sent)",
+    );
+    expect(readPrinted(home)!.mustShow).toContain(head);
   });
 
   it("without FLOW_MANAGER prints the same text and leaves the snapshot alone", async () => {
