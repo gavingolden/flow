@@ -10,7 +10,7 @@ import { computeCost, type CostBreakdown } from "./cost";
 import { readManagerRecord } from "./manager-record";
 import { readScope, stateInScope } from "./manager-scope";
 import {
-  handedBackSlugs,
+  holdersFor,
   renderManagerStatus,
   statusHeadLines,
 } from "./manager-status";
@@ -52,7 +52,7 @@ export async function statusText(d: StatusDeps): Promise<string> {
     };
   }
   const mode = readManagerRecord(d.home)?.mode ?? null;
-  const facts = statusFacts(states, d.home, d.now);
+  const facts = statusFacts(states, d.home, d.now, undefined, d.stateDir);
   const table = renderManagerStatus(
     states,
     d.now,
@@ -86,7 +86,11 @@ export async function statusText(d: StatusDeps): Promise<string> {
         mode,
         rows,
         mustShow: [
-          ...statusHeadLines(live, mode, handedBackSlugs(facts)),
+          ...statusHeadLines(
+            live,
+            mode,
+            holdersFor(live, { ...facts, mode }, d.now),
+          ),
           ...departures,
         ],
         verified: false,

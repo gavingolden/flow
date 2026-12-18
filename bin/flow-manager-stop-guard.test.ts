@@ -88,7 +88,7 @@ describe("shouldBlock", () => {
 
 const MODE = "Mode: drive — prepared messages are sent to pipelines";
 const LIVE =
-  "Live pipelines: 2 · 1 need you · 1 awaiting the manager's decision";
+  "Live pipelines: 2 · 1 need you · 1 awaiting the manager's decision · 0 with the pipeline (answer sent)";
 const printed = (verified = false) =>
   writePrinted(
     {

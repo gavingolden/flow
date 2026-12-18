@@ -49,6 +49,12 @@ export function canStart(
   return { ok: true };
 }
 
+/** How long a running judgment may run before it counts as stale; a live pid gets more limits. */
+export function staleAfterMs(meta: Pick<DecisionMeta, "pid">): number {
+  const limitMs = (EXEC_TIMEOUT_SEC + STALE_GRACE_SEC) * 1000;
+  return meta.pid === undefined ? limitMs : LIVE_PID_LIMITS * limitMs;
+}
+
 export function isStale(
   meta: DecisionMeta,
   nowMs: number,
@@ -57,11 +63,7 @@ export function isStale(
   if (meta.state !== "running") return false;
   if (meta.pid !== undefined && !alive(meta.pid)) return true;
   const ranMs = nowMs - Date.parse(meta.startedAt ?? "");
-  const limitMs = (EXEC_TIMEOUT_SEC + STALE_GRACE_SEC) * 1000;
-  return (
-    !Number.isNaN(ranMs) &&
-    ranMs > (meta.pid === undefined ? limitMs : LIVE_PID_LIMITS * limitMs)
-  );
+  return !Number.isNaN(ranMs) && ranMs > staleAfterMs(meta);
 }
 
 export type StartResult =
