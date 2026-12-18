@@ -1,0 +1,63 @@
+/**
+ * Reads the owner's solution pick from a plan's `## Scope Boundary` section
+ * and holds the one list of moving-part kinds the interview playbook, the
+ * planning instructions and the reviewer brief all quote. Imports nothing
+ * from bin/flow-*.ts: both flow-plan-lint.ts and plan-review-prompt.ts
+ * depend on it.
+ */
+
+export type ScopeLabel = "Ceiling" | "Not chosen" | "Plan adds";
+
+export const MOVING_PART_KINDS =
+  "a command, helper or agent; a pause or question put to the owner; saved state; a step or phase in a run; a model or paid call; a setting or flag; written rules agents follow, where each new skill, new reference file or new numbered section of rules is its own part and edits to existing rules together are one";
+
+/**
+ * Returns the first line inside `## Scope Boundary` (heading to the next
+ * `#`/`##` heading) that starts with `<label>:` followed by non-space text,
+ * normalized to `<label>: <rest>`. A leading `- `/`* ` and `**` or backticks
+ * around the label are accepted. Null when the section or the line is absent.
+ */
+export function extractScopeLine(
+  planText: string,
+  label: ScopeLabel,
+): string | null {
+  const lines = planText.split("\n");
+  const start = lines.findIndex((l) => /^##\s+Scope Boundary\s*$/i.test(l));
+  if (start === -1) return null;
+  const pattern = new RegExp(
+    `^\\s*(?:[-*]\\s+)?(?:\\*\\*|\`)?${label}:(?:\\*\\*|\`)?\\s*(\\S.*)$`,
+  );
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^#{1,2} /.test(lines[i])) break;
+    const m = lines[i].match(pattern);
+    if (m) return `${label}: ${m[1].trim()}`;
+  }
+  return null;
+}
+
+/**
+ * Advisory: a feature plan needs a pick or a named skip. The one miss fires
+ * for a missing `Ceiling:` line or a bare `Ceiling: none`; the line's text is
+ * otherwise not read, and nothing about the plan's size is counted.
+ */
+export function checkSolutionPick(
+  planText: string,
+  misses: string[],
+  opts: { intent?: string },
+): void {
+  if (opts.intent !== "feature") return;
+  const ceiling = extractScopeLine(planText, "Ceiling");
+  const bareNone =
+    ceiling !== null &&
+    /^Ceiling:\s*none/i.test(ceiling) &&
+    !isNamedSkip(ceiling);
+  if (ceiling !== null && !bareNone) return;
+  misses.push(
+    "feature plan has no solution pick and no named skip — '## Scope Boundary' carries no 'Ceiling:' line (a pick, or 'Ceiling: none — <reason>')",
+  );
+}
+
+/** True for `Ceiling: none — <reason>`: a skip the planner could name. */
+export function isNamedSkip(ceilingLine: string): boolean {
+  return /^(?:Ceiling:\s*)?none\s*[—–-]+\s*\S/i.test(ceilingLine.trim());
+}

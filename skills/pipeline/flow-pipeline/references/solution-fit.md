@@ -32,11 +32,14 @@ to the interview digest or the `SOLUTION-FIT:` line below.
 **Confident** if and only if the case cites a `path:line` or a zero-hit
 grep AND names a concrete alternative.
 
-- **Confident:** seed the intent interview's first question (Q1) using
-  the grammar in [interview-playbook.md](interview-playbook.md) `## 3`:
+- **Confident:** hold the alternative for the intent interview, per
+  [interview-playbook.md](interview-playbook.md) `## 9`. On a feature
+  request it is one option on the solutions menu, never the seed of Q1.
+  On any other request it is asked as Q2, beside the goal question,
+  using the grammar in `## 3` (the template below, numbered Q2):
 
   ```
-  Q1. <Title>
+  Q2. <Title>
   <what the answer decides and why it matters>
     a) <the concrete alternative> — + <upside> − <downside>
     b) as requested — + <upside> − <downside>

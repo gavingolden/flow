@@ -62,6 +62,12 @@ Re-judge every point the planner marked overridden or rejected, and every point
 more than one reviewer raised. A converged cross-model point left unresolved, or
 an override you would not defend to the owner, is a reason to redirect.
 
+One exception: a point the planner overrode as `user-foreclosed`
+against a chosen solution was ruled out by the owner, not by the
+planner. It is never a reason to redirect, and a redirect of
+yours never asks for more than the owner picked. If you think the
+pick itself is wrong, `escalate`.
+
 When the design and manifest sections read `none — loose pipeline (no epic)`,
 there is no epic to measure the plan against: weigh the charter, the brief and
 the sibling pipelines instead, and escalate when the missing epic context is
@@ -79,6 +85,14 @@ every recommended default:
   or in a `redirect` point.
 - a fact about the code that you lack: `ask` the pipeline.
 - pure taste: `escalate`.
+
+One exception: a question whose title starts `OWNER PICKS —` is the
+owner's to answer. A feature request's goal question and its
+solutions menu carry that label
+(`skills/pipeline/flow-pipeline/references/interview-playbook.md`
+`## 9`), and the round that holds one holds nothing else.
+`escalate` it whatever is recommended, and never answer it
+yourself.
 
 Decide one of `answer`, `ask`, `redirect` or `escalate`. An `answer` needs the
 reply text in `answer`.

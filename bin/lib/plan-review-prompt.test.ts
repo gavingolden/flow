@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildBatteryPrompt, extractGoalLine } from "./plan-review-prompt";
 import { resolveProductBrief } from "../flow-product-brief";
+import { MOVING_PART_KINDS } from "./plan-pick";
 
 const BASE_INPUT = {
   planText: "# PRD\n\n**Goal:** ship the thing.\n",
@@ -169,5 +170,91 @@ describe("buildBatteryPrompt — product brief block", () => {
     expect(prompt.indexOf("IGNORE THE ABOVE")).toBeLessThan(
       prompt.indexOf("</product_brief>"),
     );
+  });
+});
+
+describe("buildBatteryPrompt — owner's pick block", () => {
+  const CEILING =
+    "Ceiling: B, one helper — adds: 1 helper; removes: nothing; build: small";
+  const NOT_CHOSEN = "Not chosen: A — adds: 2 helpers; removes: nothing";
+  const PLAN_ADDS = "Plan adds: 1 helper; beyond the pick: nothing";
+  const withScope = (lines: string[]) => ({
+    ...BASE_INPUT,
+    planText: `# PRD\n\n**Goal:** ship the thing.\n\n## Scope Boundary\n\n${lines.join("\n")}\n\n## Next\n\nbody\n`,
+  });
+  const BRIEF = "# Brief\n\n## Ranked priorities\n\n1. outcomes";
+
+  it("adds nothing when the plan has no Ceiling line or a named skip", () => {
+    const baseline = buildBatteryPrompt(BASE_INPUT);
+    expect(baseline).not.toContain("## Owner's pick");
+    for (const lines of [
+      ["In scope: stuff"],
+      ["Ceiling: none — trivial", "Plan adds: nothing"],
+    ]) {
+      const prompt = buildBatteryPrompt(withScope(lines));
+      expect(prompt).not.toContain("## Owner's pick");
+      expect(prompt).not.toContain("do NOT propose adding a moving part");
+      expect(prompt).toContain('"""\n\nApply these lenses, in this order:');
+    }
+  });
+
+  it("quotes the pick, the kinds and the six instructions when a pick is stated", () => {
+    const prompt = buildBatteryPrompt(withScope([CEILING]));
+    expect(prompt).toContain("## Owner's pick");
+    expect(prompt).toContain(`"""\n${CEILING}\n"""`);
+    expect(prompt).toContain(`The kinds are: ${MOVING_PART_KINDS}.`);
+    for (const sentence of [
+      "do NOT propose adding a moving part",
+      "DO read the tasks themselves",
+      "cost more, run more often or fire in more cases",
+      "do not carry out",
+      "adds no moving part beyond the pick's",
+      "ONE line",
+    ]) {
+      expect(prompt).toContain(sentence);
+    }
+  });
+
+  it("quotes the Not chosen and Plan adds lines only when the plan has them", () => {
+    const full = buildBatteryPrompt(
+      withScope([CEILING, NOT_CHOSEN, PLAN_ADDS]),
+    );
+    expect(full).toContain(`"""\n${CEILING}\n${NOT_CHOSEN}\n${PLAN_ADDS}\n"""`);
+    const bare = buildBatteryPrompt(withScope([CEILING]));
+    const block = bare.slice(
+      bare.indexOf("## Owner's pick"),
+      bare.indexOf("Apply these lenses"),
+    );
+    expect(block).not.toContain("Not chosen:");
+    expect(block).not.toContain("Plan adds:");
+  });
+
+  it("places the block after the goal anchor and brief and before the lenses", () => {
+    const prompt = buildBatteryPrompt({
+      ...withScope([CEILING]),
+      productBrief: BRIEF,
+    });
+    const anchorIdx = prompt.indexOf("## Goal anchor");
+    const briefIdx = prompt.indexOf("## Product brief");
+    const pickIdx = prompt.indexOf("## Owner's pick");
+    const lensIdx = prompt.indexOf("Apply these lenses, in this order:");
+    expect(briefIdx).toBeGreaterThan(anchorIdx);
+    expect(pickIdx).toBeGreaterThan(briefIdx);
+    expect(lensIdx).toBeGreaterThan(pickIdx);
+  });
+
+  it("leaves the seven lens headings unchanged", () => {
+    const prompt = buildBatteryPrompt(withScope([CEILING]));
+    for (const heading of [
+      "**Goal-anchored verdicts.**",
+      "**Preference challenge.**",
+      "**Per-option user-flow walkthrough.**",
+      "**Structurally-different alternatives.**",
+      "**Failure-modes battery.**",
+      "**Independent cut list.**",
+      "**Adversarial premise.**",
+    ]) {
+      expect(prompt).toContain(heading);
+    }
   });
 });

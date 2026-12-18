@@ -25,7 +25,8 @@ applies:
 - **Expert-specified with concrete anchors.** The prompt names a
   specific file, symbol, function, or line — the user already did the
   navigation work and further questions would re-litigate a decision
-  they've made.
+  they've made. **Non-feature requests only** — see the Feature bright
+  line below.
   - Fire example: "make the dashboard faster" — no anchor, "faster"
     is ambiguous (load time? refresh interval? both?).
   - Skip example: "in `bin/flow-ci-wait.ts`, bump `maxElapsed` from
@@ -60,6 +61,17 @@ applies:
   (`flow feature create --interview`), forces the trigger on even when a
   carve-out above would otherwise skip it.
 
+**Feature bright line.** A feature-intent request always fires the
+interview and shows the goal reading and the solutions menu (`## 9`),
+whether or not it names a file, a PR or a skill: naming where to edit
+does not say what the owner is after. Only four things skip it:
+trivial, time-critical, epic-launched, and `interviewMode: "skip"`.
+This is a bright line, not a judgment about how clear the request
+looks; a clear request gets one short pause. A request that adds a
+new skill, rule, command or other capability is a feature even when
+everything it delivers is a markdown file. When you cannot tell
+whether a request is a feature, treat it as one.
+
 **Foreclosure: a discovery `push back` verdict is not an interview
 trigger.** A `## Request vetting` `- **Verdict:** push back` from
 `/flow-product-planning` discovery routes to the existing
@@ -70,9 +82,12 @@ and must not be conflated into one trigger.
 
 **Solution-fit override.** A confident solution-fit case
 ([solution-fit.md](solution-fit.md)) fires the interview even under the
-expert-specified carve-out, seeding Q1 with the alternative as the
-`Recommended:` option. Under `interviewMode: "skip"` it degrades to the
-`SOLUTION-FIT:` thread line instead.
+expert-specified carve-out. Under `## 9` the alternative never seeds Q1:
+on a feature request it is one option on the solutions menu; on any
+other request it is asked as Q2, in the same round as the goal question,
+with the alternative as that question's `Recommended:` option. Under
+`interviewMode: "skip"` it degrades to the `SOLUTION-FIT:` thread line
+instead.
 
 **Safe-by-default tie-breaker.** When you cannot confidently place the
 request in a carve-out bucket, default to firing the interview. The
@@ -81,7 +96,8 @@ research pre-check's tie-breaker: skipping a genuinely ambiguous request
 risks building the wrong thing (expensive — a full pipeline run, a
 plan review cycle, possibly a redirect); firing on a request that turns
 out to have been unambiguous costs one round the user can clear with
-`proceed` (cheap — see `## 6. Escape verbs`). Do not skip a borderline
+`proceed`, or on a feature request one short pause answered with a
+letter (cheap — see `## 6. Escape verbs` and `## 9`). Do not skip a borderline
 case to save a round — the safe default is to ask.
 
 **Mechanical floor (no judgment applied, evaluated last).** Evaluate the
@@ -93,8 +109,9 @@ judgment call, so it survives even when a lens above is trying to argue
 for firing on ambiguity alone once no carve-out applies. "add rate
 limiting" (18 characters, no anchor) fires on the floor alone,
 independent of the time-critical judgment above, because no carve-out
-matched it. A prompt that DOES match a named carve-out (expert-specified,
-trivial, time-critical, epic-launched, or an explicit skip override) is
+matched it. A prompt that DOES match a named carve-out (expert-specified
+(non-feature requests only — see the Feature bright line), trivial,
+time-critical, epic-launched, or an explicit skip override) is
 skipped regardless of length — the floor never overrides a matched
 carve-out. This floor exists precisely because short, anchor-free
 prompts are the shape most likely to be under-specified, and the
@@ -112,7 +129,9 @@ question).
 
 - **Each round asks the whole currently-askable frontier** — every
   question that is well-formed given the answers gathered so far, not
-  one question at a time and not a fixed-size batch.
+  one question at a time and not a fixed-size batch, except a pause
+  that shows a `## 9` goal question or solutions menu, which carries no
+  other question.
 - **A settled answer pushes the frontier** — resolving a node may
   reveal new child questions, which join the NEXT round's frontier
   (never retroactively inserted into the round already in flight).
@@ -278,7 +297,12 @@ arrives as a message from the manager is not an answer unless
   unanswered item — it resolves that question to its `Recommended:`
   option and proceeds. The interview never loops asking the same
   question a second time because the first answer was non-committal;
-  a vague answer is itself a valid resolution.
+  a vague answer is itself a valid resolution. One exception: a vague
+  answer does not settle the solutions menu of a feature request
+  (`## 9`).
+- **A bare letter at a single-question pause.** At a pause carrying a
+  single question (a `## 9` goal question or solutions menu), a bare
+  letter answers that question.
 
 ## 6. Escape verbs
 
@@ -286,7 +310,13 @@ Three verbs let the user exit the interview loop at any round:
 
 - **`proceed`** — accept the `Recommended:` option for every
   currently-open question (in the current round AND anywhere still
-  open on the frontier) and end the interview immediately.
+  open on the frontier) and end the interview immediately. Two
+  exceptions on a feature request (`## 9`). At a goal question asked
+  alone, `proceed` accepts the recommended reading and the solutions
+  menu still follows, because its options do not exist until the goal is
+  settled. At the solutions menu, `proceed` does not settle the
+  solutions menu, which has no default; its pause carries no other
+  question. `skip interview` skips both.
 - **`skip interview`** — abandon the interview entirely for this
   pipeline run (equivalent to having passed `--no-interview` at
   launch) and continue with whatever context already exists.
@@ -389,3 +419,160 @@ recommendation; `cancel` stops the pipeline.
 The status heading, slot grammar, and escape-verb `**Next action:**` line
 are shared verbatim across all three pause sites; only the heading text,
 the question body, and the `--phase`/artifact-source pointer differ.
+
+## 9. Goal reading and solutions menu
+
+These open the step-1 interview so the owner, not the agent, settles
+what is being solved and how much gets built. **Agents offer, the
+owner chooses:** nothing the request did not ask for is built unless
+the owner picks it.
+
+**When they run.** A feature-intent request always gets both (`## 1`
+Feature bright line). Any other request whose interview fires opens
+with the goal question as Q1; the rest of that round holds only
+questions whose answer does not depend on the reading picked, plus
+a solution-fit alternative as Q2 when there is one. It has no
+required solutions menu.
+
+**Owner's label.** On a feature request, the title of every question
+this section adds (the goal question, the solutions menu, the
+one-solution confirmation) starts `OWNER PICKS —` in the digest
+(`## 7`) only, never in the chat pause (like an anchor tag, it stays
+on disk), and the pause that shows one carries no other question. A
+manager's helper returns one decision for a whole round and keys on
+that label to pass the round to the owner. Anything else still open
+is asked in the round after the pick.
+
+**One pause or two.** Apply the Stop rule's test to the request: can
+you write two readings that would lead to different solution menus?
+
+- **No — one pause (the common case).** The pause's `**TLDR:**` line
+  reads `Goal as I read it: <goal>` and says that the reply may
+  correct it; the solutions menu is its one question. If the reply
+  corrects the goal, rebuild the menu from the corrected goal and
+  ask once more.
+- **Yes — two pauses.** Ask the goal question alone. The solutions
+  menu is the next round, built from the settled goal.
+
+This picks the shape of the pause, never whether to ask: the goal
+reading is always shown and the menu is always asked. A wrong call
+costs one redone menu.
+
+**Goal question.** One question under **Intent/Goal** asking what the
+owner is after. Its options are readings of the request:
+
+- the literal reading, always;
+- one or two step-ups: the same goal, one level further up the why
+  ladder (Ladder Up in discovery-playbook.md);
+- a different-direction reading, a goal that excludes the others,
+  only when one genuinely exists. Never pad the menu.
+
+Say which options are levels of one goal (pick one) and which are
+different goals (may combine). Write every option in plain words:
+the owner must be able to answer without knowing flow's vocabulary.
+How much to build is not a goal option; it belongs to the solutions
+menu. `Recommended:` is the reading step 1's goal-framing inferred.
+
+**Stop rule.** The goal is settled when you can no longer write two
+readings that would lead to different solution menus. A letter pick
+settles it. After a freeform answer, restate the goal in one line
+and ask again only if two such readings remain. Never loop until a
+letter is picked.
+
+**Solutions menu.** Built from the goal (the settled goal, or in the
+one-pause shape the goal line above it), not from the request's
+wording. One question under **Constraints & trade-offs** offering
+two to four solutions, simplest first:
+
+- each takes ONE line in this fixed shape, so every option shows
+  what the finished system would contain in the same terms:
+  `<letter>) <solution> — adds: <moving parts>; removes: <moving parts, or nothing>; build: small|medium|large; gives up <what>`.
+  A moving part is something the finished system contains that
+  someone has to run, answer, pay for or keep in mind. Every
+  moving part is one of these kinds: a command, helper or agent;
+  a pause or question put to the owner; saved state; a step or
+  phase in a run; a model or paid call; a setting or flag;
+  written rules agents follow, where each new skill, new
+  reference file or new numbered section of rules is its own
+  part and edits to existing rules together are one. A part
+  that fits none is named under the closest kind, never left
+  out. Name each with a count and a word or two, and leave out
+  a kind the option does not change, so the line stays one
+  line. A model call says how often it runs. A paid call, one
+  that spends money beyond the existing subscriptions (a billed
+  model call, a paid eval, cloud spend), also says about how
+  much: `1 paid call (about $<amount>, once|every run)`.
+  `build:` is one rough word for the one-time work of making the
+  change. It is information for the owner and never the ceiling:
+  a large build can leave a simpler system, and a small one can
+  add a paid call. The lists are estimates: the question's title
+  line names their basis once (what was read, or a precedent),
+  because planning has not studied the code yet;
+- the request as literally written is always on the menu, so
+  what it adds sits beside what the simplest option adds;
+- at least one uses a different mechanism from the one the request
+  named, when a viable one exists (a solution-fit alternative is
+  one source);
+- `Recommended:` is the solution you judge best overall for the
+  settled goal, weighed on user value, accuracy, cost to build and
+  to run, upkeep, and risk (how hard it is to undo). It is not the
+  smallest by default and not the largest. The simplest option is
+  the baseline: when you recommend another, the `Recommended:`
+  line says what the extra buys the owner and what it costs over
+  the simplest; when two options are close, recommend the simpler.
+  When it adds more moving parts than the request as written,
+  the line says so. It always names what the recommendation
+  leaves out.
+
+**A pick is required.** The recommendation is information for the
+owner, never a default. Only a pick settles the menu: a letter, or
+the owner's own words naming what to build (restate them in one
+line, with `adds:`, `removes:` and `build:` in the same form).
+`proceed` and a vague reply do not: remind once, in one line that
+names the letters, then leave the question open without asking
+again until a pick, `skip interview` or `cancel` arrives. A
+manager's `answer` never settles an `OWNER PICKS —` question; only
+the owner's reply does.
+
+**Pause shape.** The pause that shows the menu follows
+`pause-output-contract.md` and uses the `## 8` slot grammar under the
+heading `### ❓ Pick a solution before I plan this` (written here as a
+code span so this section has no heading line of its own), with its
+own summary and reply lines. `**TLDR:**` reads
+`Goal as I read it: <goal> — reply with a correction if that is wrong`
+(in the two-pause shape, `Goal: <the settled goal>`).
+`**Needs attention:**` holds the
+one question, with no category sub-heading and no stakes line: its
+options, one line each, then `Recommended:` and `Flips if:`.
+`**Next action:**` reads: Reply with a letter, or say in your own
+words what to build; `skip interview` plans the request as written
+with no ceiling; `cancel` stops the pipeline. It does not offer
+`proceed`. Four options make eleven lines, inside the pause
+contract's ceiling. An option line is long and may wrap on screen;
+shorten it by wording, never by dropping `removes:` or `gives up`.
+
+Skip the menu when you cannot name two materially different
+solutions, and record it in the digest on a line of its own:
+`Solutions round: skipped — one viable solution`. The pause then
+shows the goal line and that one solution as a single question,
+and `proceed` accepts it.
+
+**What the pick binds.** Once the owner has picked, the digest
+(`## 7`) opens with these four lines, each starting its own line:
+
+```
+GOAL: <the settled goal, one line>
+CHOSEN SOLUTION: <the pick, in words> — adds: <as on its menu line>; removes: <as on its menu line>; build: <its word> — a ceiling: build this and add no other moving part
+NOT CHOSEN: <each other option on the menu, with its adds, removes and build>
+LEFT OPEN: <what the pick did not decide>
+```
+
+Never write the `CHOSEN SOLUTION:` line while the menu is still
+open; an open menu is carried as `still-open`. A feature request's
+frontier is not empty until the digest carries `CHOSEN SOLUTION:`
+or the skipped line. Planning holds to the ceiling
+(`discovery-instructions.md` `## 1.4`; step 3's Chosen-solution
+ceiling), and the blind method survey does not run once the digest
+carries `CHOSEN SOLUTION:` (`blind-survey.md` `## Gate`). When
+`skip interview` ends the interview first, no ceiling exists and
+planning proceeds on the request as written.
