@@ -56,6 +56,8 @@ export type HolderContext = {
 };
 
 export const PICKUP_MS = SENT_NO_REPLY_SEC * 1000;
+/** A queued judgment the waiter never starts: same limit as a running one with no pid. */
+export const QUEUED_LIMIT_MS = staleAfterMs({ pid: undefined });
 
 const ANSWERS = new Set(["approve", "redirect", "answer", "ask"]);
 const OWNER_PHASE: PauseHolder = { who: "owner", why: "phase" };
@@ -86,12 +88,14 @@ export function pauseHolder(
   ) {
     return { who: "owner", why: "escalated", escalationId: esc.id };
   }
-  const queued = ds.some((d) => d.state === "queued");
-  if (queued && ctx.commitmentsFull) {
-    return { who: "owner", why: "commitment-limit" };
+  const oldestQueued = ds.find((d) => d.state === "queued");
+  if (oldestQueued !== undefined) {
+    if (ctx.commitmentsFull) return { who: "owner", why: "commitment-limit" };
+    if (ctx.budgetReached) return { who: "owner", why: "budget" };
+    return within(ctx.nowMs, oldestQueued.createdAt, QUEUED_LIMIT_MS)
+      ? deciding
+      : OWNER_PHASE;
   }
-  if (queued && ctx.budgetReached) return { who: "owner", why: "budget" };
-  if (queued) return deciding;
   let expired = false;
   for (const d of ds) {
     if (d.state === "running") {
@@ -109,6 +113,7 @@ export function pauseHolder(
     }
   }
   if (expired) return OWNER_PHASE;
+  if (newest?.state === "refused") return { who: "owner", why: "refused" };
   const answer = ds
     .filter((d) => ANSWERS.has(d.action ?? "") && d.messageKind !== "note")
     .pop();
@@ -124,7 +129,6 @@ export function pauseHolder(
       ? { who: "pipeline", sentAt: answer.sentAt }
       : { who: "owner", why: "not-picked-up" };
   }
-  if (newest?.state === "refused") return { who: "owner", why: "refused" };
   return OWNER_PHASE;
 }
 

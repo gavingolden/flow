@@ -10,6 +10,7 @@ import {
   holderCell,
   pauseHolder,
   PICKUP_MS,
+  QUEUED_LIMIT_MS,
   type EvidenceDecision,
   type HolderContext,
   type PauseEvidence,
@@ -57,10 +58,25 @@ const OWNER_PHASE = { who: "owner", why: "phase" };
 
 describe("pauseHolder: the judgment is live", () => {
   it("should name the manager for a queued judgment", () => {
-    expect(who(ev([dec({ state: "queued" })]))).toEqual({
+    expect(who(ev([dec({ state: "queued", createdAt: ago(MIN) })]))).toEqual({
       who: "manager",
       why: "deciding",
     });
+  });
+
+  it("should time-limit a queued judgment from its creation, just inside and just past", () => {
+    const queued = (ms: number) =>
+      ev([dec({ state: "queued", createdAt: ago(ms) })]);
+    expect(who(queued(QUEUED_LIMIT_MS - 1)).who).toBe("manager");
+    expect(who(queued(QUEUED_LIMIT_MS))).toEqual(OWNER_PHASE);
+  });
+
+  it("should measure the queued limit from the oldest queued judgment", () => {
+    const e = ev([
+      dec({ id: "d0", state: "queued", createdAt: ago(QUEUED_LIMIT_MS + 1) }),
+      dec({ id: "d1", state: "queued", createdAt: ago(MIN) }),
+    ]);
+    expect(who(e)).toEqual(OWNER_PHASE);
   });
 
   it("should name the manager for a running judgment inside the stale cutoff", () => {
@@ -195,6 +211,16 @@ describe("pauseHolder: answers", () => {
     });
     const newer = answer({ id: "d1", createdAt: ago(10 * MIN) });
     expect(who(ev([older, newer]))).toMatchObject({ why: "answer-ready" });
+  });
+
+  it("should name a refused newest judgment even when an older answer was sent and replied to", () => {
+    const old = answer({
+      id: "d0",
+      sentAt: ago(20 * MIN),
+      pipelineRepliedAt: ago(10 * MIN),
+    });
+    const refused = dec({ id: "d1", state: "refused", createdAt: ago(MIN) });
+    expect(who(ev([old, refused]))).toEqual({ who: "owner", why: "refused" });
   });
 
   it("should name the owner for a refused newest judgment", () => {
