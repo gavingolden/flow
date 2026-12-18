@@ -9,7 +9,7 @@
 import * as fs from "node:fs";
 import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
 import { managerFile, writeTextAtomic } from "./manager-home";
-import { MEDIAN_RUN_COST_USD, money } from "./manager-limits";
+import { MEDIAN_RUN_COST_USD, money, reservedSpendUsd } from "./manager-limits";
 import {
   holderCell,
   pauseHolder,
@@ -101,7 +101,7 @@ export function holdersFor(
     mode: extra.mode,
     ownerHeld: new Set([...l.atExchangeLimit, ...(extra.ownerHeld ?? [])]),
     commitmentsFull: l.commitments >= l.commitmentCap,
-    budgetReached: l.spentUsd >= l.budgetUsd,
+    budgetReached: l.spentUsd + reservedSpendUsd(1) > l.budgetUsd,
     nowMs: now.getTime(),
   };
   return Object.fromEntries(

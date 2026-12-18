@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reservedSpendUsd } from "./manager-limits";
 import type { PauseEvidence } from "./manager-pause-holder";
 import { renderManagerStatus } from "./manager-status";
 import type { PipelineState } from "./state";
@@ -103,5 +104,33 @@ describe("the audited rows read as the owner's", () => {
     expect(r).not.toContain("the manager is deciding");
     expect(head(out)).toContain("1 need you · 0 awaiting");
     sumsToRows(out, 1);
+  });
+});
+
+describe("a queued judgment the budget reservation blocks", () => {
+  const queued: PauseEvidence = {
+    decisions: [
+      {
+        id: "d1",
+        state: "queued",
+        createdAt: hoursAgo(0.1),
+        hasMessage: false,
+      },
+    ],
+  };
+  const at = (spentUsd: number) =>
+    row(
+      renderManagerStatus([pause("p", "plan-pending-review", 0.5)], NOW, {
+        ...extra,
+        limits: { ...extra.limits, spentUsd },
+        evidence: { p: queued },
+      }),
+      "p",
+    );
+
+  it("should read the owner's once logged spend plus one reserved call exceeds the budget, though spend is under it", () => {
+    const edge = extra.limits.budgetUsd - reservedSpendUsd(1);
+    expect(at(edge)).toContain("the manager is deciding");
+    expect(at(edge + 0.01)).toContain("daily budget reached");
   });
 });
