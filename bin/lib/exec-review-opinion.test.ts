@@ -147,6 +147,26 @@ describe("compareOpinion with a freeform pipeline pick", () => {
   });
 });
 
+describe("compareOpinion freeform wording", () => {
+  const op = (pick: string) => ({
+    goal: "g",
+    rationale: "r",
+    missing: [],
+    picks: [{ question: "Q1", pick, why: "" }],
+  });
+  const fq = [{ ...q("Q1", null), freeformPick: "use the existing pattern" }];
+
+  it("should agree when a freeform pick differs only in case, spacing or trailing punctuation", () => {
+    const c = compareOpinion(fq, op("Use the  existing pattern."));
+    expect(c.agree).toHaveLength(1);
+    expect(c.disagree).toEqual([]);
+  });
+
+  it("should still disagree on a differently worded pick", () => {
+    expect(compareOpinion(fq, op("a new helper")).disagree).toHaveLength(1);
+  });
+});
+
 describe("opinionBody and picksLine", () => {
   const r = parseOpinion(reply());
   if (!r.ok) throw new Error(r.reason);

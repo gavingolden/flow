@@ -129,7 +129,7 @@ function readQuestion(
   const freeform = rec
     .replace(RECOMMENDED_LINE, "")
     .replace(INLINE_STRIP, "")
-    .replace(/\s+[—–-]\s+.*$/, "")
+    .replace(/\s+[—–]\s+.*$/, "")
     .trim();
   const options: RoundQuestion["options"] = [];
   const kept: string[] = [];

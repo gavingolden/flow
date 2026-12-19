@@ -102,6 +102,15 @@ export function parseOpinion(
   };
 }
 
+const samePick = (a: string, b: string) => {
+  const n = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[\s.,;:!]+/g, " ")
+      .trim();
+  return n(a) === n(b);
+};
+
 export function compareOpinion(
   pipeline: RoundQuestion[],
   opinion: Opinion,
@@ -130,7 +139,7 @@ export function compareOpinion(
         manager: p.pick,
         why: p.why,
       });
-    } else if (pipelinePick.toLowerCase() === p.pick.toLowerCase()) {
+    } else if (samePick(pipelinePick, p.pick)) {
       c.agree.push({ question: p.question, pick: pipelinePick });
     } else {
       c.disagree.push({

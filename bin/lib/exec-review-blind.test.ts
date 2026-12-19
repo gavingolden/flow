@@ -175,3 +175,18 @@ describe("roundShape and roundFingerprint", () => {
     );
   });
 });
+
+describe("freeform pick rationale separator", () => {
+  const round = (rec: string) =>
+    blindRound(
+      ["Q1. Name? still-open", "  A name.", `  Recommended: ${rec}`].join("\n"),
+    );
+
+  it("should strip a dash rationale but keep a hyphenated pick", () => {
+    const a = round("use my - own helper — it exists");
+    const b = round("pick a-b - style");
+    if (!a.ok || !b.ok) throw new Error("round unreadable");
+    expect(a.questions[0].freeformPick).toBe("use my - own helper");
+    expect(b.questions[0].freeformPick).toBe("pick a-b - style");
+  });
+});
