@@ -85,7 +85,9 @@ state it in **one line** in chat, then carry it in your context to step 3.
 **Solution fit.** When (and only when) the request's named mechanism may not serve that goal, add one chat line
 `Solution fit: <mechanism> may not serve <ultimate goal> — <what the user would gain or lose>`, worded in user
 terms with no path:line in it; omit when there is no case. A confident case (cites a path:line or zero-hit grep AND
-names a concrete alternative) seeds the intent interview's Q1 and overrides the expert-specified carve-out;
+names a concrete alternative) seeds the intent interview (under `references/interview-playbook.md` `## 9`: an
+option on the solutions menu on a feature request, or Q2 beside the goal question otherwise) and overrides the
+expert-specified carve-out;
 otherwise append `SOLUTION-FIT: <case>` to the ultimate-goal line threaded to step 3. Body:
 `references/solution-fit.md`.
 
@@ -104,13 +106,26 @@ one-line goal and Solution fit, never the lenses. Infer-and-proceed is the defau
 gated and revertible, so proceed on the most-likely goal and surface the
 considered alternative in the PRD and the PR `## Why` (gated at
 `plan-pending-review` for feature intent) rather than stopping to ask.
+**Exception — the goal reading.** Whenever the interview below fires, the inferred goal is not carried forward
+silently: it is shown to the owner, as the goal reading above the solutions menu or as the `Recommended:` reading of
+the goal question (`references/interview-playbook.md` `## 9`), and the goal the owner settles is the one carried to
+step 3.
 
 **Intent interview (adaptive).** After Ladder Up above and the prompt-sanity
 gate below, apply the trigger contract in
 `references/interview-playbook.md` (fire-by-default for change-intent
 requests, with named carve-outs and a mechanical under-~50-character
-floor — full detail lives there, not duplicated here). When the trigger
-does NOT fire, proceed straight to classification below unchanged.
+floor — full detail lives there, not duplicated here).
+Decide the intent first (the `feature` versus non-feature call this step makes under `Then assign an **intent**`
+below) — only for a request the prompt-sanity gate has passed and that is classed `change`, never a question-only or
+unparseable one — because the trigger reads it: a feature-intent request always fires and shows the goal reading and
+the solutions menu, in one pause or two; any other request that fires opens with the goal question (playbook `## 9`).
+When the trigger does NOT fire, proceed straight to classification below unchanged.
+On a feature request, first append `NO-PICK: <reason>` after the verbatim request in the step-3 invocation, beside the
+ultimate-goal line when there is one (the way `SOLUTION-FIT:` rides it), naming the one skip that applied: `trivial`,
+`time-critical`, `epic-launched` or `no-interview` (also when a `skip interview` reply ends the questions before a
+pick). Planning writes it into the plan as `Ceiling: none — <reason>`, where the owner reads it at plan approval; a
+feature plan with no pick and no such line draws the plan checker's warning.
 
 When the trigger **fires**:
 
@@ -140,12 +155,14 @@ When the trigger **fires**:
    format` — every question numbered `Q<n>`, grouped under its category
    heading — inside the `references/pause-output-contract.md` slot
    shape (template: `references/interview-playbook.md` `## 8`; labeled
-   slots, no open prose).
+   slots, no open prose). A feature request's solutions-menu pause takes its heading, summary line and reply line
+   from the playbook's `## 9` **Pause shape** rule, not from the shared reply line.
    <!-- any new pause site below must reference pause-output-contract.md -->
 3. End the turn.
 4. On the user's reply, parse it per the playbook's `## 5. Answer
    parsing` (compact `1a 2c 3: <text>` form; a vague/non-committal
-   answer silently adopts that question's `Recommended:` option) or
+   answer silently adopts that question's `Recommended:` option, except at a feature request's solutions menu, which
+   only a pick settles (`## 9`)) or
    route an escape verb per `## 6` (`proceed` / `skip interview` /
    `cancel`).
 5. Immediately after parsing the reply — BEFORE recomputing the
@@ -161,6 +178,8 @@ When the trigger **fires**:
 6. Recompute the frontier: settled answers may reveal new questions
    (push them to the next round) or the frontier may be empty (proceed
    to step 2). Repeat from step 2 above for a non-empty frontier.
+   On a feature request the frontier is not empty until the digest carries `CHOSEN SOLUTION:` or
+   `Solutions round: skipped` (playbook `## 9`).
 
 This sub-step is DISTINCT from the unparseable-input branch below
 (**Ambiguous** → `triage-pending-clarification`): that branch is a

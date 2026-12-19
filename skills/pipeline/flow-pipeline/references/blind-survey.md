@@ -12,7 +12,7 @@ the intent guess (see `.claude/rules/flow-supervisor-contracts.md` `## Don'ts`, 
 
 ## Gate
 
-Three parts, ALL of which must pass before the survey runs:
+Four parts, ALL of which must pass before the survey runs:
 
 1. `state.interview` is non-empty (the intent interview ran at step 1 and
    produced a persisted digest — the survey's goal-only brief is built
@@ -33,8 +33,20 @@ Three parts, ALL of which must pass before the survey runs:
 3. `flow-module-status --check research` passes (the `research` module,
    and the `flow-blind-survey`/`flow-delegate-fanout` helpers it carries,
    are installed).
+4. The digest carries no `CHOSEN SOLUTION:` line. When the owner has
+   picked from the solutions menu (`interview-playbook.md` `## 9`),
+   the menu already compared methods with the owner and the plan is
+   held to that pick, so the survey does not run:
 
-Any part failing (no interview digest, module deselected, `agy` absent)
+   ```bash
+   jq -r '.interview // empty' ~/.flow/state/"$SLUG".json | grep -c '^CHOSEN SOLUTION:'
+   ```
+
+   `0` passes this part. A digest that says
+   `Solutions round: skipped — one viable solution`, or carries no pick for any other
+   reason, passes it too, and the survey runs as before.
+
+Any part failing (no interview digest, module deselected, `agy` absent, or the owner picked a solution: `blind survey skipped — owner picked a solution`)
 ⇒ print one line to chat — `blind survey skipped — <reason>` — and
 proceed exactly as before this feature existed: no marker, no
 `## Method selection`, no pause.

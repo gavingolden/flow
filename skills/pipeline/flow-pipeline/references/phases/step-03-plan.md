@@ -1,6 +1,6 @@
 ## Step 3 — Plan
 
-Contents: Blind method survey · Invocation threading · Deterministic forced research · Deterministic note backstop · Follow-up-reference consistency backstop · Auto-bundle revision pass · Plan-shape backstop · Design-spec validation backstop · Blind product critic · Cross-model plan review · End conditions · Question-gate branch · At most one question-gate fire per pipeline
+Contents: Blind method survey · Invocation threading · Chosen-solution ceiling · Deterministic forced research · Deterministic note backstop · Follow-up-reference consistency backstop · Auto-bundle revision pass · Plan-shape backstop · Design-spec validation backstop · Blind product critic · Cross-model plan review · End conditions · Question-gate branch · At most one question-gate fire per pipeline
 
 **Phase:** `planning`
 
@@ -20,7 +20,8 @@ Question if it disagrees — see `discovery-instructions.md` §3 ("User intent")
 **Blind method survey (before forced research and discovery).** Before the
 invocation-threading pass below, and before forced research, run the
 Step-3 blind method survey: gated on `state.interview` non-empty, the
-survey file absent, and `flow-module-status --check research` — on a pass,
+survey file absent, `flow-module-status --check research`, and no `CHOSEN SOLUTION:` line in the digest (once the
+owner has picked from the solutions menu the survey does not run: `blind survey skipped — owner picked a solution`) — on a pass,
 author a goal-only brief from step-1's goal line plus goal-level interview
 answers (NEVER the raw description or the user's method), and run
 `flow-blind-survey --brief-file … --description-file … --out
@@ -37,9 +38,10 @@ once per pipeline — a revision pass reuses the existing survey file. On a
 Full gate/brief/run contract: [references/blind-survey.md](../blind-survey.md).
 
 **Invocation threading.** Before invoking `/flow-product-planning`, thread up
-to seven marker lines onto the same append channel as the inferred ultimate
-goal — full contract for each in
-[references/step3-threading.md](../step3-threading.md); none add a
+to seven marker lines with a full contract in
+[references/step3-threading.md](../step3-threading.md), plus `NO-PICK:` (the
+No-pick threading bullet below is its whole contract), onto the same append
+channel as the inferred ultimate goal; none add a
 new Task-tool exemption or spawn site (all are markers on the existing
 Discovery exemption, #2 in Hard rules):
 
@@ -58,8 +60,61 @@ Discovery exemption, #2 in Hard rules):
   `INTERVIEW: <digest>` so discovery treats the persisted intent-interview
   answers as load-bearing user clarifications (full contract:
   [references/step3-threading.md](../step3-threading.md)).
+- **No-pick threading** — on a feature request whose digest carries
+  no `CHOSEN SOLUTION:` line, append `NO-PICK: <reason>`:
+  `epic-launched` when `.epic` is set and `no-interview` when
+  `.interviewMode` is `skip` (read both from
+  `~/.flow/state/<slug>.json`), else the reason step 1 named
+  (`trivial`, `time-critical`). With no reason, append nothing.
 - **Blind survey threading** — append `SURVEY: <path> (judges: …)` when
   the survey ran (full contract: [references/blind-survey.md](../blind-survey.md)).
+
+**Chosen-solution ceiling.** When the interview digest carries a
+`CHOSEN SOLUTION:` line (`references/interview-playbook.md` `## 9`),
+the owner already picked what gets built, and every reviser in this
+step holds to it. The measure is what the finished system
+contains, the moving parts on the pick's `adds:` list, never
+build effort: a point that makes the build larger without adding
+a moving part is weighed as before. A part the pick lists that
+a point would make cost more, run more often or fire in more
+cases than the pick stated counts exactly like a new part. A
+point from the blind product critic or the cross-model plan
+review that would add a moving part the chosen solution does
+not list is never accepted, the Convergence rule included:
+record it in its subsection as
+`[overridden — user-foreclosed: "<the pick>"]`. A point that
+proposes a different approach adding no moving part beyond the
+pick's, or says the menu's options were variations of one
+design, is weighed on its merits, but switching is the owner's
+call: never re-plan onto it. Fold both kinds into ONE unchecked
+`## Open Questions` entry with the next unused `Q<n>` id, titled
+`Reviewers proposed changes to the solution you chose`, one line
+per point marked `adds a moving part` or `adds none`, with
+`**Stakes:** user` and `**Recommended:** keep your pick as planned`
+tagged `[confidence: high] [anchor: user: "<the pick, quoted from the digest>"]`.
+When planning already opened a `Changes to the
+solution you chose` entry, because it kept a part the pick
+cannot be built without, add the points to that entry under
+its `Your pick cannot be built without` line and open no
+second one. Place it above the review and critique subsections.
+It reaches the owner on the answer sheet at plan approval;
+`answer: <n>: add <which>` or `answer: <n>: switch to <which>` takes one up.
+Points that trim or refine inside the chosen solution, including a
+simpler way to deliver the same result with the same mechanism,
+are weighed as before. A point that names a moving part the
+plan's own tasks add beyond the pick, a removal the pick
+promises that the tasks do not carry out, or something the
+`Plan adds:` line leaves out, is a finding about the plan, not
+a proposal: correct the line, put the removal into the tasks or
+name it `not removed: <part>`, and take an added part out of
+the tasks unless the pick cannot be built without it; then it
+stays and gets its own line in that entry, as planning's
+ceiling rule words it. Whenever an accepted point changes the
+tasks, update `Plan adds:` in the same edit. The cross-model
+reviewers are shown the plan's `Ceiling:`, `Not chosen:` and
+`Plan adds:` lines, so proposals to add should be rare; this
+rule is the backstop. Without a `CHOSEN SOLUTION:` line this
+paragraph does nothing.
 
 **Deterministic forced research (mandatory on the forced path).** The
 discovery subagent's own Step 1.5 was observed to skip the fan-out even when
@@ -102,7 +157,7 @@ suffix is chat-only: not counted against the cap, never passed to
 `--tldr`>` /
 `**Unsolved:** <open answer-sheet items with their `(high)`/`(medium)`
 tag and recommended default inline, anchors omitted>` / `**Needs
-attention:** <high-stakes decisions read from `## Decision analysis` +
+attention:** <first, when `## Scope Boundary` carries a `Ceiling:` line that states a pick, two lines ahead of every other item and outside the two-bullet collapse: `You picked: <that line's text after the label, verbatim>` (a pick written without an `adds:` list is shown as written), and under it a line that leads with the difference, `This plan adds: nothing beyond your pick — <the Plan adds: line's text after the label, verbatim>` when that line's `beyond the pick:` list reads `nothing`, else `This plan adds beyond your pick: <that list, verbatim> — <the Plan adds: line's text after the label, verbatim>` (`This plan adds: not stated in the plan` when there is no `Plan adds:` line), so the owner reads first whether anything is beyond the pick, and a pick restated wrongly is the next thing they check (for a named skip, one line: `No pick: <the reason>`); then, when `## Open Questions` carries a `Your pick cannot be built without` line, that line verbatim; then high-stakes decisions read from `## Decision analysis` +
 `## Architecture Decisions`, each stated as the decision and why (when it replaces an existing behavior, name the delta on
 the same line with bold `**Before:** <old>; **After:** <new>` labels, no arrow; from
 `## Behavioral contrast`) plus the option chosen, plus every
@@ -168,10 +223,11 @@ Discovery exemption #2. Full contract in
 
 **Plan-shape backstop (advisory, deterministic).** Right after the
 follow-up-reference backstop above, independently lint the plan's shape via
-`flow-plan-lint --plan-md-file "$WORKTREE/.flow-tmp/plan.md"` when the helper
+`flow-plan-lint --plan-md-file "$WORKTREE/.flow-tmp/plan.md" --intent "$INTENT"` (the intent written as a literal in
+the same command, in place of the template's placeholder) when the helper
 is on `PATH` (tolerant skip otherwise) — malformed plans are named in chat
 even when discovery's own self-check was skipped. **Advisory and
-non-blocking**, same as above. Full contract in
+non-blocking**, same as above. For a feature intent it also warns when the plan has neither a solution pick nor a named skip. Full contract in
 [references/step3-threading.md](../step3-threading.md#plan-shape-backstop-advisory-deterministic).
 
 **Design-spec validation backstop (deterministic, advisory).** After the
@@ -189,7 +245,7 @@ not `false`, a brief resolves, and `product-critique.md` is absent or stale (arc
 the prior file). **Load the Task tool before spawning** — on missing schema escalate
 `NEEDS HUMAN: task-tool-unavailable: product-planning-critic`. Spawn ONE
 `flow-product-critic` agent (Discovery exemption #2, no nesting; general-purpose
-fallback) with the plan/brief paths, request, goal, and output path. Reconcile once
+fallback) with the plan/brief paths, request, goal, and output path. When `## Scope Boundary` carries a `Ceiling:` line that states a pick, add one instruction to that prompt: compare the tasks with the `Ceiling:` and `Plan adds:` lines and raise, as a point, any moving part the plan adds that the pick does not list, any removal the pick promises that the tasks do not carry out, and anything `Plan adds:` leaves out. Reconcile once
 into `### Product critique (blind)` (last under `## Open Questions`), never dropping a
 point silently, and add a `Critique: N points — ...` line to `**Needs attention:**`
 when N > 0. Full contract:
@@ -578,7 +634,9 @@ branch is invalidated by an unanswered fork. On that signal:
    `state.interview` — via `flow-state-update --phase planning
    --interview-stdin` (see the playbook's `## 7. Persistence contract`;
    the write REPLACES the prior digest with the full interview-to-date).
-   This is what moves the phase off `plan-pending-interview` and makes
+   The rewrite keeps the digest's opening `GOAL:`, `CHOSEN SOLUTION:`,
+   `NOT CHOSEN:` and `LEFT OPEN:` lines (playbook `## 9`) first and
+   unchanged. This is what moves the phase off `plan-pending-interview` and makes
    the answers survive a crash between this write and discovery's
    post-answer re-run finishing. Then re-invoke `/flow-product-planning`
    appending `INTERVIEW ANSWERS (post-discovery): <answers>` onto the

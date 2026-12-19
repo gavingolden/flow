@@ -370,18 +370,36 @@ was skipped:
 
 ```bash
 LINT_RC=0
+INTENT="INTENT-NOT-SET"  # REPLACE the placeholder with the intent step 1 assigned, as a literal word: feature | bug | refactor | docs | infra | chore. A variable set in an earlier call does not exist in this one. The placeholder is not a valid intent: left in, the lint exits 2 with "unknown --intent" and names no miss.
 SURVEY_RAN_FLAG=""; [ -f "$WORKTREE/.flow-tmp/blind-survey.md" ] && SURVEY_RAN_FLAG="--survey-ran"  # survey ran ⇒ a missing ## Method selection is a named miss (references/blind-survey.md)
 if command -v flow-plan-lint >/dev/null 2>&1; then
-  flow-plan-lint --plan-md-file "$WORKTREE/.flow-tmp/plan.md" $SURVEY_RAN_FLAG || LINT_RC=$?
+  flow-plan-lint --plan-md-file "$WORKTREE/.flow-tmp/plan.md" $SURVEY_RAN_FLAG --intent "$INTENT" || LINT_RC=$?
 fi   # helper not on PATH — skip silently (tolerant), per the contract below
 ```
 
 Exit 0 is clean; exit 1 prints one named miss per line on stdout —
 surface a one-line note naming the misses in the plan-summary block;
-exit 2 is a read error — note-and-continue. **Advisory and
+exit 2 is a read error — note-and-continue.
+A usage error that reads `unknown --intent` means the placeholder
+above was not replaced, and this run named no miss: write the
+intent step 1 assigned and run the block again.
+**Advisory and
 non-blocking** — never block planning on it, and tolerant when the
 helper is missing from `PATH` (skip silently, mirroring discovery's own
 self-check contract).
+
+**Solution pick (feature intent).** With `--intent feature` the lint
+also looks for a `Ceiling:` line inside `## Scope Boundary`.
+When there is no `Ceiling:` line, or only a bare `Ceiling: none`
+(`Ceiling: none — <reason>` is a named skip and passes), put its miss in the plan summary's
+`**Needs attention:**` slot in the owner's words:
+`No solution pick: this feature plan was written without your pick from a solutions menu and without a named reason for skipping it.`
+
+The lint does not read what the pick says beyond that, counts nothing and does
+not judge whether the plan stays within the pick; the `You picked:`
+and `This plan adds` lines do that for the owner. This is a
+warning: never block planning or approval on it, and never pass
+`--intent` on any other `flow-plan-lint` call.
 
 ## Design-spec validation backstop (deterministic, advisory)
 

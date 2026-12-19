@@ -16,7 +16,7 @@ flow feature create "add CSV export"
 
 Claude Code launches as a foreground process in your terminal (the plain shell is the default; tmux is a separate opt-in — see [the tmux guide](tmux.md)). The supervisor triages the request, drafts a plan, and — because this is feature work — pauses for your approval before it writes any code. Type `approved`, type a redirection to reshape the plan, or type `cancel` to stop.
 
-Expect more than one pause. Before the planning pause, the adaptive intent interview may ask one or more rounds of clarifying questions when your description leaves something load-bearing unspecified — it can fire on any intent, not just feature work, and it is on by default; `flow feature create --no-interview` skips it for a single run, and [configuration.md](configuration.md) carries the authoritative default and the config key.
+Expect more than one pause. Before the planning pause, a feature request stops to show the goal flow read and a menu of two to four solutions that needs your pick (twice when the request could mean two things; trivial, urgent and epic-launched requests skip it); any other request gets the adaptive intent interview's clarifying questions only when your description leaves something load-bearing unspecified. The interview is on by default; `flow feature create --no-interview` skips it for a single run, and [configuration.md](configuration.md) carries the authoritative default and the config key.
 
 The transcript below is **illustrative — not exact output**:
 

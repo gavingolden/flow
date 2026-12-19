@@ -426,7 +426,8 @@ gracefully — the existing agy graceful-skip generalized.
 > `research` is absent. `flow-blind-survey` is the fourth agy-dependent
 > helper in this row — it lives here too, but the `core` pipeline gates
 > it on a non-empty `state.interview` (the step-1 intent interview's
-> persisted digest), not on `review.gemini`.
+> persisted digest), not on `review.gemini`; the survey does not run once
+> the owner has picked from the solutions menu.
 
 ---
 

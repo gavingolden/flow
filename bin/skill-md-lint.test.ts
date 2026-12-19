@@ -27,6 +27,7 @@ import {
 } from "./lib/phase-advance";
 import { SURVEY_VERDICTS, VETTING_VERDICTS } from "./flow-step3-route";
 import { UI_EXTENSIONS } from "./flow-ui-validate";
+import { MOVING_PART_KINDS } from "./lib/plan-pick";
 import { PIPELINE_ERROR_TYPES } from "./lib/exec-review-envelope";
 import {
   PIPELINE_SKILL_DIR,
@@ -11350,6 +11351,139 @@ describe("pause-output contract wiring lint", () => {
         .lensSection,
       "pattern-consistency Process must keep the claim-enumeration step.",
     ).toContain("**Enumerate claims.**");
+  });
+});
+
+describe("goal reading and solutions menu (wording anchors)", () => {
+  const REPO_ROOT = path.resolve(HERE, "..");
+  const PIPELINE_REFS = "skills/pipeline/flow-pipeline/references";
+  const read = (rel: string): string =>
+    fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
+  const norm = (s: string): string => s.replace(/\s+/g, " ");
+  const expectAll = (text: string, phrases: string[], file: string): void => {
+    for (const p of phrases) {
+      expect(text, `${file} must contain: ${p}`).toContain(p);
+    }
+  };
+
+  it("the playbook carries the goal reading, the solutions menu and the required pick", () => {
+    const raw = read(`${PIPELINE_REFS}/interview-playbook.md`);
+    const start = raw.indexOf("## 9. Goal reading and solutions menu");
+    expect(start).toBeGreaterThan(-1);
+    const section = raw.slice(start);
+    expect(section.split("\n").filter((l) => l.startsWith("### "))).toEqual([]);
+    expectAll(
+      norm(section),
+      [
+        "OWNER PICKS —",
+        "**One pause or two.**",
+        "**Pause shape.**",
+        "It does not offer `proceed`",
+        "two to four solutions, simplest first",
+        "adds: <moving parts>; removes:",
+        "build: small|medium|large",
+        "never the ceiling",
+        MOVING_PART_KINDS,
+        "is always on the menu",
+        "**A pick is required.**",
+        "never a default",
+        "Solutions round: skipped",
+        "GOAL:",
+        "CHOSEN SOLUTION:",
+        "NOT CHOSEN:",
+        "LEFT OPEN:",
+      ],
+      "interview-playbook.md ## 9",
+    );
+  });
+
+  it("a feature request cannot skip the questions by naming files, and proceed does not choose", () => {
+    const playbook = norm(read(`${PIPELINE_REFS}/interview-playbook.md`));
+    expectAll(
+      playbook,
+      [
+        "**Feature bright line.**",
+        "the solutions menu still follows",
+        "does not settle the solutions menu",
+        "**Trivial.**",
+        "**Non-feature requests only**",
+      ],
+      "interview-playbook.md",
+    );
+    expectAll(
+      norm(read(`${PIPELINE_REFS}/phases/step-01-triage.md`)),
+      ["Decide the intent first", "NO-PICK:"],
+      "step-01-triage.md",
+    );
+    expectAll(
+      norm(read(`${PIPELINE_REFS}/redirect-handling.md`)),
+      ["ask for a letter"],
+      "redirect-handling.md",
+    );
+  });
+
+  it("the owner's pick is a ceiling for planning and plan review", () => {
+    expectAll(
+      norm(
+        read(
+          "skills/pipeline/flow-product-planning/references/discovery-instructions.md",
+        ),
+      ),
+      [
+        "**Chosen solution is a ceiling.**",
+        "starts `Ceiling:`",
+        "starts `Not chosen:`",
+        "starts `Plan adds:`",
+        "Build effort (files, tasks, lines) is not the ceiling",
+        "cost more, run more often or fire in more cases",
+        "not removed: <part>",
+        "Your pick cannot be built without",
+        "Changes to the solution you chose",
+        MOVING_PART_KINDS,
+        "Ceiling: none —",
+      ],
+      "discovery-instructions.md",
+    );
+    expectAll(
+      norm(read(`${PIPELINE_REFS}/phases/step-03-plan.md`)),
+      [
+        "**Chosen-solution ceiling.**",
+        "user-foreclosed",
+        "owner picked a solution",
+        "NO-PICK:",
+        "You picked: <",
+        "This plan adds: nothing beyond your pick",
+        "This plan adds beyond your pick: <",
+        "Your pick cannot be built without",
+        "Changes to the solution you chose",
+        "any moving part the plan adds that the pick does not list",
+        "any removal the pick promises that the tasks do not carry out",
+      ],
+      "step-03-plan.md",
+    );
+    expectAll(
+      norm(read("references/executive-review.md")),
+      ["OWNER PICKS —", "ruled out by the owner, not by the planner"],
+      "executive-review.md",
+    );
+    expectAll(
+      norm(read(`${PIPELINE_REFS}/blind-survey.md`)),
+      ["Four parts, ALL of which must pass", "owner picked a solution"],
+      "blind-survey.md",
+    );
+    const threading = norm(read(`${PIPELINE_REFS}/step3-threading.md`));
+    expectAll(
+      threading,
+      ['INTENT="INTENT-NOT-SET"', '--intent "$INTENT"', "unknown --intent"],
+      "step3-threading.md",
+    );
+    for (const gone of [
+      'INTENT="feature"',
+      "does not say what it adds",
+      "Larger than your pick",
+    ]) {
+      expect(threading).not.toContain(gone);
+    }
   });
 });
 

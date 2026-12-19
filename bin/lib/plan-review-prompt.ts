@@ -29,6 +29,7 @@
  */
 
 import { agyReadRules } from "./agy-read-rules";
+import { extractScopeLine, MOVING_PART_KINDS, statesPick } from "./plan-pick";
 
 /**
  * Extracts the PRD's `**Goal:**` line verbatim (including the `**Goal:**`
@@ -130,6 +131,37 @@ ${text}
 }
 
 /**
+ * Renders the omit-when-absent `## Owner's pick` block. Returns "" when the
+ * plan has no `Ceiling:` line or it reads `Ceiling: none` (named skip or
+ * bare, the cases `checkSolutionPick` treats as no pick), so the surrounding
+ * template stays byte-identical in those cases.
+ */
+function renderOwnerPickBlock(planText: string): string {
+  const ceiling = extractScopeLine(planText, "Ceiling");
+  if (ceiling === null || !statesPick(ceiling)) return "";
+  const quoted = [
+    ceiling,
+    extractScopeLine(planText, "Not chosen"),
+    extractScopeLine(planText, "Plan adds"),
+  ]
+    .filter((l): l is string => l !== null)
+    .join("\n");
+  return `
+## Owner's pick
+
+The owner already chose what gets built, before this plan was written. The plan's Scope Boundary records the choice, the options the owner turned down, and what the plan's author says the plan adds:
+
+"""
+${quoted}
+"""
+
+The pick is measured in moving parts: things the finished system contains that someone has to run, answer, pay for or keep in mind. The kinds are: ${MOVING_PART_KINDS}. Build effort (files, tasks, lines) is NOT the measure: a larger build that adds the same moving parts is within the pick. A part the pick lists that the plan makes cost more, run more often or fire in more cases than the pick stated counts exactly like a new part.
+
+Treat the pick as the owner's decision, not as a preference to challenge under lens 2 and not as the plan author's design. Under every lens: do NOT propose adding a moving part the pick does not list, and do not bring back an option the owner turned down. DO read the tasks themselves and name every moving part they add that the pick does not list, every listed part they make cost more, run more often or fire in more cases, every removal the pick promises that the tasks do not carry out, and anything the Plan adds line leaves out or understates; do not take that line's word for it. You MAY propose a different approach that adds no moving part beyond the pick's under lens 4, and you may say that the options offered were variations of one design. If you judge that the pick cannot meet the goal anchor, say so in ONE line under lens 1 and move on. Cuts (lens 6) stay inside the pick.
+`;
+}
+
+/**
  * Builds the adversarial, goal-anchored battery prompt sent to the
  * cross-model reviewer. The reviewer's output is INPUT the supervisor
  * weighs, never a verdict — that framing (and the "flag uncertainty, never
@@ -172,7 +204,7 @@ The plan's stated goal is the yardstick for every lens below:
 """
 ${anchor}
 """
-${renderProductBriefBlock(input.productBrief)}
+${renderProductBriefBlock(input.productBrief)}${renderOwnerPickBlock(input.planText)}
 Apply these lenses, in this order:
 
 1. **Goal-anchored verdicts.** For every consequential verdict/decision in the plan (especially \`## Decision analysis\` and \`## Recommendation\`), judge it explicitly against the goal anchor above — not just against internal consistency. Name any verdict that is locally coherent but drifts from, or under-serves, the stated goal.

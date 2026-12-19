@@ -22,8 +22,14 @@
  * enforced — the caller decides whether to surface it in chat and move on.
  *
  * Usage:
- *   flow-plan-lint --plan-md-file <path> [--survey-ran]
+ *   flow-plan-lint --plan-md-file <path> [--survey-ran] [--intent <intent>]
  *   flow-plan-lint --design-md-file <path>
+ *
+ * `--intent <intent>` takes one of `ALLOWED_INTENTS` (a missing or unknown
+ * value is a usage error, exit 2). With `feature`, the lint also warns when
+ * `## Scope Boundary` carries neither a solution pick nor a named skip
+ * (checkSolutionPick in lib/plan-pick.ts); other intents and an absent flag
+ * add no check.
  *
  * `--survey-ran` is a valueless flag: it tells the linter the Step-3 blind
  * method survey ran this pass, so an entirely absent `## Method selection`
@@ -52,12 +58,15 @@ import { parseUiReviewTargets, isRenderBearing } from "./lib/ui-review-scope";
 import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import {
+  ALLOWED_INTENTS,
   extractRecommendedPath,
   extractSurveyVerdict,
   extractVettingVerdict,
   parseVettingVerdict,
   SURVEY_VERDICTS,
+  type Intent,
 } from "./flow-step3-route";
+import { checkSolutionPick } from "./lib/plan-pick";
 import { TLDR_MAX_WORDS } from "./lib/gate-summary-rows";
 import { findArrowDeltaBullets } from "./lib/pr-delta-bullets";
 import {
@@ -1259,6 +1268,7 @@ export function lintPlan(
     excludedPathsJson?: string;
     surveyRan?: boolean;
     planMdFile?: string;
+    intent?: string;
   } = {},
 ): LintResult {
   const misses: string[] = [];
@@ -1303,6 +1313,7 @@ export function lintPlan(
     checkCandidateTable(planText, misses);
     checkPromptInterpretation(planText, misses);
     checkMethodSelection(planText, misses, { surveyRan: opts.surveyRan });
+    checkSolutionPick(planText, misses, { intent: opts.intent });
     checkRequestVetting(planText, misses, "plan.md");
     checkExistingCodeAssessment(planText, misses);
     checkOpenQuestions(planText, misses);
@@ -1343,7 +1354,7 @@ export function lintDesign(designText: string): LintResult {
 // --- CLI ---
 
 export type ParsedArgs =
-  | { planMdFile: string; surveyRan: boolean }
+  | { planMdFile: string; surveyRan: boolean; intent?: Intent }
   | { designMdFile: string }
   | { error: string };
 
@@ -1351,8 +1362,23 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let planMdFile: string | undefined;
   let designMdFile: string | undefined;
   let surveyRan = false;
+  let intent: Intent | undefined;
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
+    if (flag === "--intent") {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith("--")) {
+        return { error: "--intent requires a value" };
+      }
+      if (!(ALLOWED_INTENTS as readonly string[]).includes(value)) {
+        return {
+          error: `unknown --intent '${value}'; allowed: ${ALLOWED_INTENTS.join(", ")}`,
+        };
+      }
+      intent = value as Intent;
+      i++;
+      continue;
+    }
     if (flag === "--plan-md-file") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) {
@@ -1390,7 +1416,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
       error: "missing required flag: --plan-md-file or --design-md-file",
     };
   }
-  return { planMdFile, surveyRan };
+  return intent === undefined
+    ? { planMdFile, surveyRan }
+    : { planMdFile, surveyRan, intent };
 }
 
 function readExcludedPathsBestEffort(planMdFile: string): string | undefined {
@@ -1407,7 +1435,7 @@ export function run(argv: string[]): number {
   if ("error" in parsed) {
     process.stderr.write(`flow-plan-lint: ${parsed.error}\n`);
     process.stderr.write(
-      "usage: flow-plan-lint --plan-md-file <path> [--survey-ran] | --design-md-file <path>\n",
+      "usage: flow-plan-lint --plan-md-file <path> [--survey-ran] [--intent <intent>] | --design-md-file <path>\n",
     );
     return 2;
   }
@@ -1447,6 +1475,7 @@ export function run(argv: string[]): number {
     excludedPathsJson,
     surveyRan: parsed.surveyRan,
     planMdFile: parsed.planMdFile,
+    intent: parsed.intent,
   });
   if (misses.length === 0) return 0;
   for (const miss of misses) {

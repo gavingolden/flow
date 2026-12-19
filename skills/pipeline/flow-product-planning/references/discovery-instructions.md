@@ -56,8 +56,95 @@ an answered ambiguity question) — never as advisory context to weigh
 against the codebase scan. When the interview settled a design fork,
 that fork is CLOSED: do not re-open it as an `## Open Questions` item
 or a `**Needs user input:**` marker, and do not silently override it
-with a codebase-derived default. Absent either marker, this step is a
-no-op — proceed to `## 1.5` unchanged.
+with a codebase-derived default. Absent either marker, and absent a
+`NO-PICK:` line or a `Solutions round: skipped` digest line (the
+`Ceiling: none` paragraph below), this step is a no-op — proceed to
+`## 1.5` unchanged.
+
+**Chosen solution is a ceiling.** When the digest carries a
+`CHOSEN SOLUTION:` line (the owner picked from the solutions menu —
+`skills/pipeline/flow-pipeline/references/interview-playbook.md`
+`## 9`), plan that solution and add no moving part it does not
+list; the one exception, a part the pick cannot be built
+without, is in the `Plan adds:` bullet below. A moving part is
+something the finished system contains that someone has to run,
+answer, pay for or keep in mind: a command, helper or agent; a
+pause or question put to the owner; saved state; a step or
+phase in a run; a model or paid call; a setting or flag;
+written rules agents follow, where each new skill, new
+reference file or new numbered section of rules is its own
+part and edits to existing rules together are one. Build effort
+(files, tasks, lines) is not the ceiling: a larger build that
+adds the same moving parts is within the pick. A part the pick
+lists that your plan makes cost more, run more often or fire in
+more cases than the pick stated is beyond the pick, exactly
+like a new part.
+
+- `GOAL:`, `CHOSEN SOLUTION:` and `NOT CHOSEN:` are fixed by the
+  owner; `LEFT OPEN:` names what is still yours to decide.
+  `## Request vetting` argues about the open parts and about whether
+  the chosen solution can meet the goal. It never re-argues the pick
+  from the request's wording and never restores a `NOT CHOSEN:`
+  option.
+- Work that would add a moving part the chosen solution does not
+  list is not bundled. List it as a candidate follow-up under the
+  `user-foreclosed` exclusion, quoting the pick.
+- If the codebase shows the chosen solution cannot meet the goal
+  without another moving part, say so with a `push back: <alternative>`
+  verdict that names the part, and keep the task
+  breakdown inside the chosen solution — the one case where tasks
+  do not follow a `push back` verdict. The owner decides at plan
+  approval; never add the part silently.
+- Open `## Scope Boundary` with one line that starts `Ceiling:`. It
+  restates the chosen solution in words, never only a letter, and
+  ends with what the owner was shown for it, copied from the
+  digest in this fixed form:
+  `adds: <moving parts>; removes: <moving parts, or nothing>; build: <word>`.
+  Never rewrite that list from your own plan.
+  List under Out of scope what the pick leaves out of the request
+  as written.
+- Under it write one line that starts `Not chosen:`, copying the
+  digest's `NOT CHOSEN:` options with their `adds:`, `removes:`
+  and `build:`.
+- Under that write one line that starts `Plan adds:`, in the same
+  form and the same kinds: what your plan as written adds and
+  removes, read from your own task breakdown and not copied from
+  the `Ceiling:` line; then `build:` with your honest word; then
+  `beyond the pick:` naming every moving part in your tasks that
+  the `Ceiling:` line does not list, every listed part your
+  tasks make cost more, run more often or fire in more cases,
+  and, as `not removed: <part>`, every removal the pick promises
+  that your tasks do not carry out. That list should read
+  `nothing`: take an unlisted part out of the tasks, and put a
+  promised removal into them. The one exception is a part the
+  pick cannot be built without. Keep it, so the tasks stay
+  buildable; name it under `beyond the pick:` with the reason;
+  and put it to the owner in one unchecked `## Open Questions`
+  entry with the next unused `Q<n>` id, titled
+  `Changes to the solution you chose`, on a line of its own:
+  ``Your pick cannot be built without <part>: `approve` includes it; answer to leave it out or pick again.``
+  Give that entry `**Stakes:** user` and a
+  `**Recommended:**` line that includes the part and cites, as
+  its anchor, what shows the pick needs it. Never leave such a
+  part only on the `Plan adds:` line. The owner is shown this
+  line under the pick at plan approval, and the plan reviewers
+  and the product critic are shown all three lines and asked to
+  check them against your tasks.
+- A revision pass keeps the same ceiling, unless the owner's own
+  answer or redirect at plan approval asks for more: that raises
+  the ceiling by exactly what they asked for, and the `Ceiling:`
+  line says so and lists the moving parts they asked for. A
+  supervisor-issued pass never raises it, and neither does a
+  redirect from a manager.
+
+Without a `CHOSEN SOLUTION:` line there is no ceiling: plan as
+before. Write `Ceiling: none — <reason>` as the first line of
+`## Scope Boundary` when, and only when, a reason reached you: the
+digest's `Solutions round: skipped — one viable solution` line,
+or a `NO-PICK: <reason>` line in your invocation (`trivial`,
+`time-critical`, `epic-launched` or `no-interview`). Never supply
+a reason of your own: with none, write no `Ceiling:` line, and
+the plan checker tells the owner the menu was skipped unnamed.
 
 ## 1.5. Web-grounded research pre-check
 
@@ -459,7 +546,7 @@ this, except the Problem Statement's plain-language lead, which is prose.
 - **Method selection** (omit-when-no-`SURVEY:`-marker) — only when step 1.8's blind
   method survey ran; omit the heading entirely when the marker was absent from the
   invocation. When the spawn prompt carries `SURVEY:`, **MUST Read `<SKILL_DIR>/references/discovery-survey-epic.md` before weighing the survey.**
-- **Scope Boundary** — what's in and what's explicitly out.
+- **Scope Boundary** — what's in and what's explicitly out (carrying the `Ceiling:`, `Not chosen:` and `Plan adds:` lines when `## 1.4` applies, including a `Ceiling: none — <reason>` named skip).
 - **Behavioral contrast** — `### User flow` and `### System flow` before → after
   subsections (explicit `none` affirmation allowed), closing with a one-line `**Lost:**`
   affirmation. See the "Behavioral contrast" sub-section below for the full contract.
@@ -723,6 +810,8 @@ Four required labelled lines, in this order:
   the request as literally written** — a `push back` or `adopt-with-conditions` verdict
   must be reflected in which tasks actually ship (see this file's own dogfooded section
   for a worked example).
+
+Under a chosen-solution ceiling (`## 1.4`) the verdict argues inside the owner's pick; see there for the `push back` exception.
 
 Additional free-form body lines (e.g. `- **Per-part:**` for a multi-part request that
 needs a per-part verdict) are permitted and count against the ceiling below like any

@@ -2003,6 +2003,34 @@ describe("run — CLI exit codes", () => {
     }
   });
 
+  it("--intent feature passes through to the solution-pick check end to end", () => {
+    const dir = tmpDir();
+    const planPath = path.join(dir, "plan.md");
+    const skipPath = path.join(dir, "skip.md");
+    writeFileSync(planPath, CONFORMING_PLAN);
+    writeFileSync(
+      skipPath,
+      CONFORMING_PLAN.replace(
+        "## Scope Boundary\n\n",
+        "## Scope Boundary\n\nCeiling: none — trivial\n\n",
+      ),
+    );
+    const out: string[] = [];
+    const orig = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      out.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      expect(run(["--plan-md-file", planPath])).toBe(0);
+      expect(run(["--plan-md-file", planPath, "--intent", "feature"])).toBe(1);
+      expect(out.join("")).toContain("no solution pick and no named skip");
+      expect(run(["--plan-md-file", skipPath, "--intent", "feature"])).toBe(0);
+    } finally {
+      process.stdout.write = orig;
+    }
+  });
+
   it("--design-md-file exits 1 with exactly the vetting miss when the section is absent", () => {
     const dir = tmpDir();
     const designPath = path.join(dir, "design.md");
@@ -2265,5 +2293,64 @@ describe("lintPlan — ui-review-targets-missing", () => {
         ),
       ),
     ).toBe(false);
+  });
+});
+
+describe("lintPlan — solution pick", () => {
+  const withCeiling = (line: string) =>
+    CONFORMING_PLAN.replace(
+      "## Scope Boundary\n\n",
+      `## Scope Boundary\n\n${line}\n\n`,
+    );
+  const pickMiss = (misses: string[]) =>
+    misses.some((m) => m.includes("no solution pick and no named skip"));
+
+  it("names the missing pick for a feature plan, and only with the intent", () => {
+    expect(
+      pickMiss(lintPlan(CONFORMING_PLAN, { intent: "feature" }).misses),
+    ).toBe(true);
+    expect(pickMiss(lintPlan(CONFORMING_PLAN).misses)).toBe(false);
+    expect(pickMiss(lintPlan(CONFORMING_PLAN, { intent: "bug" }).misses)).toBe(
+      false,
+    );
+  });
+
+  it("passes a pick and a named skip", () => {
+    for (const line of [
+      "Ceiling: B — adds: 1 helper; removes: nothing; build: small",
+      "Ceiling: none — trivial",
+    ]) {
+      expect(
+        pickMiss(lintPlan(withCeiling(line), { intent: "feature" }).misses),
+      ).toBe(false);
+    }
+  });
+
+  it("parseArgs accepts --intent feature", () => {
+    expect(
+      parseArgs(["--plan-md-file", "/tmp/plan.md", "--intent", "feature"]),
+    ).toEqual({
+      planMdFile: "/tmp/plan.md",
+      surveyRan: false,
+      intent: "feature",
+    });
+  });
+
+  it("parseArgs rejects a trailing --intent", () => {
+    const parsed = parseArgs(["--plan-md-file", "/tmp/plan.md", "--intent"]);
+    expect(parsed).toEqual({ error: "--intent requires a value" });
+  });
+
+  it("parseArgs rejects the INTENT-NOT-SET placeholder, naming it and the allowed words", () => {
+    const parsed = parseArgs([
+      "--plan-md-file",
+      "/tmp/plan.md",
+      "--intent",
+      "INTENT-NOT-SET",
+    ]);
+    expect(parsed).toEqual({
+      error:
+        "unknown --intent 'INTENT-NOT-SET'; allowed: feature, bug, refactor, docs, infra, chore",
+    });
   });
 });
