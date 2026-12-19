@@ -130,7 +130,8 @@ export function pauseHolder(
         : STALLED;
     }
     if (answer.pipelineRepliedAt !== undefined) return OWNER_PHASE;
-    return sentQuiet(ctx.nowMs, answer.sentAt)
+    return Number.isNaN(Date.parse(answer.sentAt)) ||
+      sentQuiet(ctx.nowMs, answer.sentAt)
       ? { who: "owner", why: "not-picked-up" }
       : { who: "pipeline", sentAt: answer.sentAt };
   }

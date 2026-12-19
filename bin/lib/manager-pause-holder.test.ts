@@ -195,6 +195,13 @@ describe("pauseHolder: answers", () => {
     });
   });
 
+  it("should give a send with an unreadable time to the owner", () => {
+    expect(who(ev([answer({ sentAt: "not-a-time" })]))).toEqual({
+      who: "owner",
+      why: "not-picked-up",
+    });
+  });
+
   it("should return the pause to the owner once the pipeline replied after the send", () => {
     const e = ev([
       answer({ sentAt: ago(5 * MIN), pipelineRepliedAt: ago(MIN) }),

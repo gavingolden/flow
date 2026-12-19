@@ -21,9 +21,9 @@ import { readState } from "./state";
 
 export const SENT_NO_REPLY_SEC = 900;
 
-/** A send with no reply for more than the limit; an unreadable time counts as quiet. The outbox and the status table share it. */
+/** A send with no reply for more than the limit; an unreadable time is never quiet. The outbox and the status table share it. */
 export const sentQuiet = (nowMs: number, sentAt: string): boolean =>
-  !(nowMs - Date.parse(sentAt) <= SENT_NO_REPLY_SEC * 1000);
+  nowMs - Date.parse(sentAt) > SENT_NO_REPLY_SEC * 1000;
 
 /** A stale prepared message older than this is forgotten rather than listed on every call. */
 const DROPPED_LISTED_MS = 86_400_000;

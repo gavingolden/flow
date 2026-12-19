@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { statusText } from "./manager-ctl-status";
+import { writeManagerStatus } from "./manager-status";
 import { createDecision, pauseStamp } from "./decision-store";
 import { readManagerRecord, writeManagerRecord } from "./manager-record";
 import { updateScope } from "./manager-scope";
@@ -332,5 +333,74 @@ describe("statusText snapshot", () => {
     expect(plain).toContain("Left the table since 08:00 UTC:");
     expect(fs.readFileSync(printedPath(home), "utf8")).toBe(before);
     expect(await statusText(deps({ FLOW_MANAGER: "1" }))).toBe(plain);
+  });
+});
+
+describe("writeManagerStatus state folder", () => {
+  it("reads escalation liveness from the state folder the rows came from", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdepart-ws-"));
+    try {
+      const home = path.join(dir, "manager");
+      const stateDir = path.join(dir, "state");
+      fs.mkdirSync(stateDir, { recursive: true });
+      writeManagerRecord(
+        {
+          version: 2,
+          repo: "flow",
+          repoPath: "/r/flow",
+          window: "manager-flow",
+          mode: "drive",
+          startedAt: at(0),
+          model: "opus",
+          effort: "high",
+          heartbeatSec: 900,
+          stopWhenIdle: false,
+        },
+        home,
+      );
+      const pause = st({
+        slug: "pl",
+        phase: "plan-pending-review",
+        phaseLog: [{ phase: "plan-pending-review", at: at(11) }],
+      });
+      writeState(pause, stateDir);
+      createDecision(home, {
+        id: "d-esc",
+        repo: "flow",
+        slug: "pl",
+        kind: "plan",
+        pauseKey: "plan-approval",
+        stamp: pauseStamp(pause),
+        state: "finished",
+        createdAt: "2026-12-01T11:10:00.000Z",
+        taskPaths: [],
+        evidenceKey: "",
+      });
+      fs.appendFileSync(
+        path.join(home, "standing.jsonl"),
+        `${JSON.stringify({
+          id: "e-1",
+          kind: "escalation",
+          label: "pl",
+          text: "t",
+          ownerPromptId: "",
+          ts: "2026-12-01T11:20:00.000Z",
+          slug: "pl",
+          decisionId: "d-esc",
+        })}\n`,
+      );
+      const { path: file } = writeManagerStatus(
+        [pause],
+        NOW,
+        {},
+        home,
+        stateDir,
+      );
+      expect(fs.readFileSync(file, "utf8")).toContain(
+        "manager escalated (e-1) — answer in window pl",
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
