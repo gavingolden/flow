@@ -62,7 +62,7 @@ before I clear`. Means "flush the load-bearing conversational
   (`~/.flow/state/checkpoints/<slug>/checkpoint.md` — worktree-independent,
   so it survives worktree removal), runs
   `flow-checkpoint` to write the one-shot `checkpoint.pending`
-  marker, tells the user it is safe to `/clear`, and ends the turn.
+  marker, tells the user whether the note was saved, and ends the turn.
   It does NOT auto-`/clear` (Claude cannot self-invoke `/clear`).
 
 Inputs that don't clearly fall into one of these are **ambiguous** —
