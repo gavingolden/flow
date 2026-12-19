@@ -5,7 +5,8 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Lint: no skill, reference, template, agent or helper names an agy model.
+ * Lint: no skill, reference, template, agent or helper names an agy model
+ * (display name or vendor id).
  *
  * WHY: `DELEGATE_MODEL_DEFAULTS` in `bin/lib/delegate-models.ts` is the one
  * table that decides every step's model. A display name copied into a skill
@@ -14,7 +15,8 @@ import { fileURLToPath } from "node:url";
  * `delegate.models.researchGather`) and point at `flow config`, never a model.
  *
  * Scanned: skills/, references/, templates/, agents/ (every file) and
- * bin/**\/*.ts excluding *.test.ts, fixtures and bin/lib/delegate-models.ts.
+ * bin/**\/*.ts excluding *.test.ts, fixtures, bin/lib/delegate-models.ts and
+ * bin/flow-model-bench.ts (a benchmark names the models it measures).
  *
  * Deliberately out of scope: docs/ (docs/configuration.md's table is
  * test-bound to the code, and eval records name what they measured) and
@@ -24,8 +26,8 @@ import { fileURLToPath } from "node:url";
 // A display name with a tier ("Gemini 4 Carbon (Medium)", or the number-free
 // "Gemini Carbon (Medium)"), or a tiered vendor id ("gemini-4-carbon-medium").
 const MODEL_NAME_RE = new RegExp(
-  "(Claude (Opus|Sonnet|Haiku|Fable) [0-9.]+|GPT-OSS [0-9]+B|Gemini [0-9.]+ [A-Za-z]+|Gemini (Carbon|Argon|Neon|Helium|Hydrogen|Pro|Flash)) \\((Low|Medium|High|Thinking)\\)" +
-    "|\\b(gemini|claude)-[a-z0-9-]+-(low|medium|high|xhigh)\\b",
+  "(Claude (Opus|Sonnet|Haiku|Fable) [0-9.]+|GPT-OSS [0-9]+B|Gemini [0-9.]+ [A-Za-z]+|Gemini (Carbon|Argon|Neon|Helium|Hydrogen|Pro|Flash)) \\((Low|Medium|High|XHigh|Thinking)\\)" +
+    "|\\b(gemini|claude|gpt-oss)-[a-z0-9-]+-(low|medium|high|xhigh)\\b",
 );
 
 // A benchmark names the models it measures.
@@ -79,7 +81,7 @@ export function findModelNameLiterals(
 }
 
 describe("model-name literal lint", () => {
-  it("finds no model display name outside the defaults table", () => {
+  it("finds no model name or id outside the defaults table", () => {
     const hits = findModelNameLiterals(ROOT);
     expect(
       hits.map((h) => `${h.file}:${h.line}: ${h.text}`),

@@ -177,6 +177,49 @@ describe("checkAgy", () => {
     expect(calls).toEqual([]);
   });
 
+  it.each([
+    ["review.gemini", { review: { gemini: true } }],
+    ["delegate.lenses", { delegate: { lenses: ["security"] } }],
+    ["a delegate.models override", { delegate: { models: { scout: "m" } } }],
+  ])("checks agy without research when %s is set", (_n, cfg) => {
+    writeConfig(cfg);
+    const calls: RunCall[] = [];
+    const [c] = checkAgy(
+      makeDeps(root, {
+        run: scriptedRun(() => ({ status: 0, stdout: models }), calls),
+      }),
+      { researchActive: () => false },
+    );
+    expect(calls).not.toEqual([]);
+    expect(c.status).not.toBe("skip");
+  });
+
+  it.each([
+    ["review.gemini false", { review: { gemini: false } }],
+    ["empty delegate.lenses", { delegate: { lenses: [] } }],
+    ["blank delegate.models", { delegate: { models: { scout: "" } } }],
+    ["no config", {}],
+  ])("still skips without research when %s", (_n, cfg) => {
+    writeConfig(cfg);
+    const calls: RunCall[] = [];
+    const [c] = checkAgy(
+      makeDeps(root, { run: scriptedRun(() => ({ status: 0 }), calls) }),
+      { researchActive: () => false },
+    );
+    expect(c.status).toBe("skip");
+    expect(calls).toEqual([]);
+  });
+
+  it("does not suggest dropping research when only a core surface needs agy", () => {
+    writeConfig({ review: { gemini: true } });
+    const [c] = checkAgy(makeDeps(root, { run: scriptedRun(() => missing) }), {
+      researchActive: () => false,
+    });
+    expect(c.status).toBe("warn");
+    expect(c.summary).toContain("outside reviews will be skipped");
+    expect(JSON.stringify(c)).not.toMatch(/research|flow install/);
+  });
+
   it("passes on exit 0 with at least one model row, with a 15s timeout", () => {
     const seen: (number | undefined)[] = [];
     const deps = makeDeps(root, {

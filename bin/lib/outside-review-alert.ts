@@ -11,12 +11,19 @@
  * read as a pipeline). Nothing here ever throws into the caller.
  */
 
-import * as fs from "node:fs";
-import * as path from "node:path";
 import type { AgyFailureClass } from "./agy-failure-class";
 import { isClaudeModel } from "./delegate-models";
 import { withFileLockSync } from "./lock";
-import { flowCacheDir } from "./paths";
+import {
+  ALERT_REPEAT_MS,
+  clearForSuccess,
+  defaultStateFile,
+  emptyAlertState,
+  hasClearable,
+  isLive,
+  loadAlertState,
+  saveAlertState,
+} from "./outside-review-alert-state";
 
 export type OutsideCall = {
   task: string;
@@ -38,15 +45,10 @@ export const REPEATING_FAILURE_CLASSES: ReadonlySet<AgyFailureClass> = new Set([
   "empty-artifact",
 ]);
 export const REPEAT_THRESHOLD = 3;
-export const ALERT_REPEAT_MS = 24 * 3_600_000;
+export { ALERT_REPEAT_MS };
 
 const MAX_TEXT = 180;
 const LOCK = { timeoutMs: 500, pollMs: 25 };
-
-type AlertState = {
-  announced: Record<string, string>;
-  repeats: Record<string, number>;
-};
 
 export function hasClaudeStandIn(task: string, model: string | null): boolean {
   if (task === "scout") return true;
@@ -66,46 +68,76 @@ function fit(model: string, build: (m: string) => string): string {
   return build(m);
 }
 
+export function stepLabel(task: string): string {
+  if (task.startsWith("plan-review")) return "Plan review";
+  if (task.startsWith("epic-design-review")) return "Epic design review";
+  if (task.startsWith("blind-survey-judge-")) return "Method survey";
+  if (task.startsWith("research-")) return "Research";
+  if (
+    task === "gemini-review" ||
+    task === "gemini-intent-guess" ||
+    task.startsWith("agy-lens-") ||
+    task.startsWith("agy-reroute-")
+  ) {
+    return "Code review";
+  }
+  if (task === "scout") return "Code scouting";
+  return "An outside review";
+}
+
 export function describeBlockedCall(
   call: OutsideCall,
 ): { cause: string; text: string } | null {
   if (call.task === "default" || call.ran) return null;
   const model = call.model ?? "the outside model";
+  const claude = call.model !== null && isClaudeModel(call.model);
+  const vendor = call.model === null ? "outside" : claude ? "Claude" : "Gemini";
   const standIn = hasClaudeStandIn(call.task, call.model);
   const takeover = standIn ? " Claude normally takes over this step." : "";
+  const head = `${stepLabel(call.task)} had no ${vendor} opinion:`;
   const make = (cause: string, build: (m: string) => string) => ({
     cause,
     text: fit(model, build),
   });
+  const cls = call.failureClass;
 
   if (call.skipReason === "agy-not-found") {
     return make(
       "not-installed",
-      (m) =>
-        `agy is not installed, so ${m} was not used.${takeover} Run flow doctor.`,
+      () => `${head} agy is not installed.${takeover} Run flow doctor.`,
     );
   }
-  const cls = call.failureClass;
+  if (call.skipReason === "agy-schema-rejected") {
+    return make(
+      `schema-rejected:${call.model ?? ""}`,
+      (m) =>
+        `${head} the answer format for ${m} was rejected.${takeover} This is a flow bug; please report it.`,
+    );
+  }
+  if (call.skipReason === "spawn-failed" || cls === "spawn-failed") {
+    return make(
+      "spawn-failed",
+      () => `${head} agy could not be started.${takeover} Run flow doctor.`,
+    );
+  }
   if (cls === "model-unavailable") {
     return make(
       `model-gone:${call.model ?? ""}`,
-      (m) => `agy no longer offers ${m}.${takeover} Run flow doctor.`,
+      (m) => `${head} agy no longer offers ${m}.${takeover} Run flow doctor.`,
     );
   }
   if (cls === "auth") {
     return make(
       "signed-out",
-      (m) =>
-        `agy is signed out, so ${m} was not used.${takeover} Run agy and sign in.`,
+      () => `${head} agy is signed out.${takeover} Run agy and sign in.`,
     );
   }
   if (cls === "quota-exhausted") {
     if (standIn) return null;
-    const claude = call.model !== null && isClaudeModel(call.model);
     return make(claude ? "usage-limit:claude" : "usage-limit:google", (m) =>
       claude
-        ? `${m} hit the Claude allowance on your Google plan. It resumes by itself.`
-        : `${m} hit your Google plan usage limit. It resumes by itself.`,
+        ? `${head} ${m} hit the Claude allowance on your Google plan. It resumes by itself.`
+        : `${head} ${m} hit your Google plan usage limit. It resumes by itself.`,
     );
   }
   if (cls !== undefined && REPEATING_FAILURE_CLASSES.has(cls)) {
@@ -113,89 +145,14 @@ export function describeBlockedCall(
     return make(
       `repeat:${cls}:${call.model ?? ""}`,
       (m) =>
-        `${m} ${what} ${REPEAT_THRESHOLD} times in a row.${takeover} Run agy to check the sign-in.`,
+        `${head} ${m} ${what} ${REPEAT_THRESHOLD} times in a row.${takeover} Run agy to check the sign-in.`,
     );
   }
   if (cls !== undefined && ONE_OFF_FAILURE_CLASSES.has(cls)) return null;
   return make(
     `unknown:${call.model ?? ""}`,
     (m) =>
-      `The outside call to ${m} failed for an unrecognised reason.${takeover} Run flow doctor.`,
-  );
-}
-
-const defaultStateFile = (): string =>
-  path.join(flowCacheDir(), "outside-review-alerts.json");
-
-function loadAlertState(file: string): AlertState | null {
-  try {
-    const raw = JSON.parse(fs.readFileSync(file, "utf8")) as {
-      announced?: unknown;
-      repeats?: unknown;
-    };
-    const state: AlertState = { announced: {}, repeats: {} };
-    if (typeof raw.announced === "object" && raw.announced !== null) {
-      for (const [k, v] of Object.entries(raw.announced)) {
-        if (typeof v === "string") state.announced[k] = v;
-      }
-    }
-    if (typeof raw.repeats === "object" && raw.repeats !== null) {
-      for (const [k, v] of Object.entries(raw.repeats)) {
-        if (typeof v === "number") state.repeats[k] = v;
-      }
-    }
-    return state;
-  } catch {
-    return null;
-  }
-}
-
-function saveAlertState(file: string, state: AlertState): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    fs.writeFileSync(tmp, JSON.stringify(state));
-    fs.renameSync(tmp, file);
-  } catch (err) {
-    fs.rmSync(tmp, { force: true });
-    throw err;
-  }
-}
-
-const isLive = (iso: string, now: Date): boolean => {
-  const at = Date.parse(iso);
-  return !Number.isNaN(at) && now.getTime() - at < ALERT_REPEAT_MS;
-};
-
-// Usage limits and unrecognised failures come and go beside successes, so a
-// success never re-arms them; re-arming would notify on every flap.
-function clearForSuccess(state: AlertState, model: string | null): boolean {
-  const m = model ?? "";
-  let changed = false;
-  for (const key of Object.keys(state.announced)) {
-    const clears =
-      key === "signed-out" ||
-      key === "not-installed" ||
-      key === `model-gone:${m}` ||
-      (key.startsWith("repeat:") && key.endsWith(`:${m}`));
-    if (clears) {
-      delete state.announced[key];
-      changed = true;
-    }
-  }
-  for (const key of Object.keys(state.repeats)) {
-    if (key.endsWith(`:${m}`)) {
-      delete state.repeats[key];
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-function hasClearable(state: AlertState, model: string | null): boolean {
-  return clearForSuccess(
-    { announced: { ...state.announced }, repeats: { ...state.repeats } },
-    model,
+      `${head} the call to ${m} failed for an unrecognised reason.${takeover} Run agy to see the error.`,
   );
 }
 
@@ -250,7 +207,7 @@ export function noteOutsideCall(
       withFileLockSync(
         lockPath,
         () => {
-          const state = loadAlertState(file) ?? { announced: {}, repeats: {} };
+          const state = loadAlertState(file) ?? emptyAlertState();
           let changed = false;
           for (const [k, v] of Object.entries(state.announced)) {
             if (!isLive(v, deps.now)) {

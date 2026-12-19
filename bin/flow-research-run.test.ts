@@ -750,6 +750,12 @@ describe("run — injected fanout stub", () => {
     expect(r.refuteModel).toBe(DELEGATE_MODEL_DEFAULTS.researchRefuteFallback);
   });
 
+  it("skips the stand-in when gather is a display name of the stand-in id", () => {
+    const name = "Claude Sonnet 5.5 (Medium)";
+    const r = resolveModels({ research: { model: name, refuteModel: name } });
+    expect(r.refuteModel).toBe(DELEGATE_MODEL_DEFAULTS.researchRefute);
+  });
+
   it("swaps in the fallback refuter when gather is a display name of the refute id", () => {
     const r = resolveModels({
       research: {

@@ -95,7 +95,9 @@ export const DELEGATABLE_LENSES: readonly DelegatableLens[] =
 export const DEFAULT_DELEGATED_LENSES: readonly DelegatableLens[] = [];
 
 // Models `agy models` stopped offering (checked 2026-12-06). No default above
-// may name one; delegate-models.test.ts asserts it.
+// may name one; delegate-models.test.ts asserts it. The GPT-OSS entry is still
+// a display name: its vendor id was never recorded here and agy no longer
+// lists it, so none is guessed.
 export const WITHDRAWN_MODELS: readonly string[] = [
   "gemini-4-argon-high",
   "gemini-4-argon-medium",
@@ -291,8 +293,12 @@ export function resolveDelegatedLenses(
   return out;
 }
 
-// The vendor dropped the "4" from names but not ids, and a false match only
-// swaps in a pinned stand-in.
+// Every version number is ignored, not just the "4" the vendor dropped from
+// display names but kept in ids: `claude-opus-5-5-high` equals
+// `claude-opus-4-7-high`, and `gemini-4-carbon-medium` equals a future
+// `gemini-5-carbon-medium`. That is fine for the two swap-in guards (a false
+// match only swaps in a pinned stand-in) and wrong for anything that must
+// tell versions apart; compare those ids exactly.
 export function sameAgyModel(a: string, b: string): boolean {
   const norm = (v: string): string =>
     v
