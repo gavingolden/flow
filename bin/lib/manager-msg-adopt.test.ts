@@ -123,6 +123,29 @@ describe("advised conditions: approve, redirect, without conditions", () => {
     expect(state()?.approvalConditions).toBeUndefined();
   });
 
+  it("should adopt at approval-pending-clarification while the plan is unchanged", () => {
+    const id = advised(["Keep it small"]);
+    receive(id);
+    const stamp = stampOf();
+    e.addPipeline("feat", {
+      phase: "approval-pending-clarification",
+      appliedDecisions: [id],
+    });
+
+    expect(adopt(id, stamp)).toEqual({ ok: true, ids: ["C1"] });
+  });
+
+  it("should refuse adopt when the decision's own stamp is not the stamp passed", () => {
+    const id = advised(["Keep it small"]);
+    receive(id);
+
+    expect(adopt(id, `${stampOf()}-later`)).toEqual({
+      ok: false,
+      reason: "stale-stamp",
+    });
+    expect(state()?.approvalConditions).toBeUndefined();
+  });
+
   it("should add no condition when the owner types approve without conditions and no adopt call is made", () => {
     const id = advised(["Keep it small"]);
     receive(id);
@@ -175,7 +198,7 @@ describe("flow-manager-msg adopt", () => {
   });
 
   it("should print one JSON line and exit 0 for a refusal", () => {
-    e.addPipeline("feat");
+    e.addPipeline("feat", { phase: "plan-pending-interview" });
     const out: string[] = [];
     const code = run(args, {
       env: {},

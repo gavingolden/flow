@@ -51,14 +51,23 @@ function lateLine(
 ): string {
   const lead = `${slug} moved on before my opinion arrived`;
   const known = state?.interview ? allPicks(state.interview) : [];
-  const theirs = new Map(known.map((q) => [q.id, q.pick]));
+  const theirs = new Map(known.map((q) => [q.id, q.pick ?? q.freeformPick]));
   const differs = opinion.picks
-    .filter((p) => theirs.get(p.question) && theirs.get(p.question) !== p.pick)
+    .filter((p) => {
+      const t = theirs.get(p.question);
+      return t != null && t.toLowerCase() !== p.pick.toLowerCase();
+    })
     .map((p) => `${p.question} (${p.pick}, not ${theirs.get(p.question)})`);
   if (differs.length > 0) {
     return `${lead}; I would have disagreed on ${differs.join(", ")} — tell it if you want to revisit`;
   }
-  return known.length > 0
+  const allAgreed =
+    opinion.picks.length > 0 &&
+    opinion.picks.every((p) => {
+      const t = theirs.get(p.question);
+      return t != null && t.toLowerCase() === p.pick.toLowerCase();
+    });
+  return allAgreed
     ? `${lead}; I agreed with every pick`
     : `${lead}; my picks were ${opinion.picks.map((p) => `${p.question} ${p.pick}`).join(", ")} — tell it if you want to revisit`;
 }
@@ -67,7 +76,11 @@ const sentLine = (slug: string, c: Comparison) =>
   `Sent ${slug} my opinion on its questions (${
     c.disagree.length > 0
       ? `disagree on ${list(c.disagree.map((d) => d.question))}`
-      : "agree on every pick"
+      : c.agree.length > 0 &&
+          c.noPipelinePick.length === 0 &&
+          c.noOpinion.length === 0
+        ? "agree on every pick"
+        : `picks on ${list([...c.agree.map((a) => a.question), ...c.noPipelinePick.map((n) => n.question)])}`
   }); you answer in its window: flow attach ${slug}`;
 
 export function writeOpinionOutcome(
@@ -215,8 +228,8 @@ export function writeOpinionOutcome(
 /** What the owner reads when a plan opinion note goes stale unsent: the conditions the owner's approve did not add. */
 function planLateLine(slug: string, conditions: string[]): string {
   return conditions.length > 0
-    ? `${slug} was approved before my opinion arrived, so these conditions were not added: ${conditions.map((c, i) => `C${i + 1} ${c}`).join(", ")} — tell it if you want them`
-    : `${slug} was approved before my opinion arrived; I would have approved with no conditions`;
+    ? `${slug} moved on before my opinion arrived, so if you approved it these conditions were not added: ${conditions.map((c, i) => `C${i + 1} ${c}`).join(", ")} — tell it if you want them`
+    : `${slug} moved on before my opinion arrived; I would have approved its plan with no conditions`;
 }
 
 /** A plan approve under `manager.planApproval: advise`: the same approve verdict, prepared as a `note` that counts no commitment and carries its conditions for `flow-manager-msg adopt`. */
@@ -296,7 +309,7 @@ export function writePlanOpinionOutcome(
     state: "finished",
     prep: {
       ...(meta.prep as NonNullable<DecisionMeta["prep"]>),
-      ownerNote: `Sent ${meta.slug} my opinion: I would approve its plan; you approve in its window: flow attach ${meta.slug}`,
+      ownerNote: `Sent ${meta.slug} my opinion: I would approve its plan${conditions.length > 0 ? ` with ${conditions.length} condition${conditions.length === 1 ? "" : "s"}` : ""}; you approve in its window: flow attach ${meta.slug}`,
       lateNote: planLateLine(meta.slug, conditions),
     },
     result: {

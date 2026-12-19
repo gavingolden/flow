@@ -116,9 +116,12 @@ setting.
 **An advised plan approval.** A checked `note` from the manager at
 `plan-pending-review` whose text starts `Manager's opinion — not the owner's
 reply. The manager would approve this plan` is the manager's approval offered as
-advice: receiving it adds no condition to `plan.md` or the state. When the owner
+advice: receiving it adds no condition to `plan.md` or the state. Print the
+note's text in your reply (its numbered conditions and the `approve` /
+`approve without conditions` choice), the way a first-questions view is printed
+verbatim, so the owner reads the conditions before approving. When the owner
 then types `approve`, run `flow-manager-msg adopt --id <that note's decision id>
---stamp <stamp>` before step 4's Continue sub-step and branch on its JSON: `ok`
+--stamp <stamp>` before step 4's Continue or Auto-checkpoint sub-step and branch on its JSON: `ok`
 means the note's conditions are now in `plan.md` and the state, and the rule
 above renders them as Test Steps. Never write a condition into the plan by hand.
 `approve without conditions` approves without running `adopt`; a redirect loops

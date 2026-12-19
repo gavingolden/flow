@@ -349,6 +349,47 @@ describe("finishing an opinion", () => {
     expect(renderOutbox(out())).toBe("nothing to send");
   });
 
+  it("late opinion that matches every pick says it agreed", () => {
+    const id = decide();
+    firstQuestions(e, { phase: "triaging" });
+    land(
+      id,
+      opinion({
+        picks: [
+          { question: "Q1", pick: "a", why: "" },
+          { question: "Q2", pick: "use the existing pattern", why: "" },
+        ],
+      }),
+    );
+    expect(renderOutbox(out())).toContain("I agreed with every pick");
+  });
+
+  it("late opinion with a different freeform pick does not claim agreement", () => {
+    const id = decide();
+    firstQuestions(e, { phase: "triaging" });
+    land(
+      id,
+      opinion({
+        picks: [
+          { question: "Q1", pick: "a", why: "" },
+          { question: "Q2", pick: "something else", why: "" },
+        ],
+      }),
+    );
+    const text = renderOutbox(out());
+    expect(text).not.toContain("I agreed with every pick");
+    expect(text).toContain("Q2 (something else, not use the existing pattern)");
+  });
+
+  it("late opinion on a round the pipeline no longer holds lists its picks", () => {
+    const id = decide();
+    firstQuestions(e, { phase: "triaging", interview: undefined });
+    land(id, opinion());
+    expect(renderOutbox(out())).toContain(
+      "my picks were Q1 b, Q2 use the existing pattern",
+    );
+  });
+
   it("stale opinion note reaches the owner once", () => {
     const start = feedFrom(null).cursor;
     const id = decide();

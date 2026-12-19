@@ -5,7 +5,6 @@ import { listDecisions } from "./decision-store";
 import { evidenceKey, prepareDecision } from "./exec-review-plan";
 import { finishDecision } from "./exec-review-finish";
 import {
-  FQ_ROUND,
   firstQuestions,
   goodVerdict,
   makeEnv,
@@ -762,6 +761,5 @@ describe("a triage pause", () => {
       decisionId: first.decisionId,
     });
     expect(e.spawns).toHaveLength(1);
-    expect(FQ_ROUND).toContain("Q1.");
   });
 });

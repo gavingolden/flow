@@ -127,6 +127,14 @@ describe("plan approval under manager.planApproval", () => {
     return m;
   };
 
+  it("advise records a late line that names the conditions, and one for no conditions", () => {
+    const m = withConditions();
+    advise();
+    const lateNote = readDecisionMeta(e.repoHome, m.id)?.prep?.lateNote;
+    expect(lateNote).toContain("moved on before my opinion arrived");
+    expect(lateNote).toContain("C1 Confirm Q1 before building");
+  });
+
   it("advise turns a plan approve into a note", () => {
     const m = withConditions();
     const plan = fs.readFileSync(
@@ -281,6 +289,21 @@ describe("an advisory decision", () => {
     landed({ prep: prep({ advisory: { failures: [f] } }) });
   const scope = () =>
     fit("fit-scope-change", "**Reconsider scope** — narrow it.");
+
+  it("stays an escalation under planApproval advise", () => {
+    const m = advisoryMeta(scope());
+    judgeJson(m.id, { costUsd: 0.22 });
+    verdictJson(m.id, goodVerdict());
+
+    const r = finishDecision(
+      { repo: e.repoName, decisionId: m.id },
+      e.deps({ readConfig: () => ({ manager: { planApproval: "advise" } }) }),
+    );
+
+    expect(r.action).toBe("escalate");
+    expect(has(m.id, "message.md")).toBe(false);
+    expect(read(m.id, "escalation.md")).toContain("advice only");
+  });
 
   it("writes an escalation, never a message, and spends the judge's cost on the line", () => {
     const m = advisoryMeta(scope());

@@ -61,7 +61,7 @@ export function parseOpinion(
   if (o.decision !== "advise") {
     return {
       ok: false,
-      reason: `decision "${String(o.decision)}" is not "advise"`,
+      reason: `decision "${oneLine(String(o.decision)).slice(0, 40)}" is not "advise"`,
     };
   }
   for (const key of ["goal", "rationale"] as const) {
@@ -81,7 +81,7 @@ export function parseOpinion(
     }
     picks.push({
       question: id,
-      pick: normalizePick(r.pick),
+      pick: normalizePick(oneLine(r.pick)),
       why: typeof r.why === "string" ? oneLine(r.why) : "",
     });
   }
@@ -123,19 +123,20 @@ export function compareOpinion(
     const q = byId.get(p.question);
     if (!q || seen.has(p.question)) continue;
     seen.add(p.question);
-    if (q.pick === null) {
+    const pipelinePick = q.pick ?? q.freeformPick;
+    if (pipelinePick === null) {
       c.noPipelinePick.push({
         question: p.question,
         manager: p.pick,
         why: p.why,
       });
-    } else if (q.pick.toLowerCase() === p.pick.toLowerCase()) {
-      c.agree.push({ question: p.question, pick: q.pick });
+    } else if (pipelinePick.toLowerCase() === p.pick.toLowerCase()) {
+      c.agree.push({ question: p.question, pick: pipelinePick });
     } else {
       c.disagree.push({
         question: p.question,
         manager: p.pick,
-        pipeline: q.pick,
+        pipeline: pipelinePick,
         why: p.why,
       });
     }
@@ -165,7 +166,7 @@ export function opinionBody(opinion: Opinion, c: Comparison): string {
   const lines = [
     "### ❓ The manager's view",
     "",
-    "**TLDR:** Manager's opinion — not your reply; nothing is applied unless you type manager. The pipeline's picks were hidden; options as it wrote them; same model family, so agreement is weak evidence and disagreement is the signal.",
+    "**TLDR:** The manager's own picks for this round, made without seeing the pipeline's picks; nothing changes unless you type manager. It saw the same options and letters you see. It is the same kind of model as the pipeline, so treat agreement as weak evidence; disagreement is the signal.",
     `**Goal as the manager reads the request:** ${opinion.goal}`,
   ];
   if (c.disagree.length > 0) {
@@ -196,8 +197,13 @@ export function opinionBody(opinion: Opinion, c: Comparison): string {
     for (const m of opinion.missing) lines.push(`- ${m}`);
   }
   lines.push(picksLine(opinion, c.ownerPicks));
+  const allOwnerPicks =
+    opinion.picks.length > 0 &&
+    opinion.picks.every((p) => c.ownerPicks.includes(p.question));
   lines.push(
-    "**Next action:** Reply manager to take its picks, 2b manager to set Q2 and take the rest, or answer as before; anything else keeps your own answers and the pipeline's defaults.",
+    allOwnerPicks
+      ? "**Next action:** This pick stays with you (`manager` will not apply it) — reply with the option letter you want or your own words, as before."
+      : "**Next action:** Reply manager to take its picks, 2b manager to set Q2 and take the rest, or answer as before; anything else keeps your own answers and the pipeline's defaults.",
   );
   return lines.join("\n");
 }

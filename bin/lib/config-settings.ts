@@ -443,7 +443,7 @@ const DESCRIPTORS: Descriptor[] = [
       return {
         value: readManagerConfig(read).planApproval,
         source:
-          raw === "decide"
+          raw === "decide" || raw === "advise"
             ? "config (manager.planApproval)"
             : `built-in (${DEFAULT_PLAN_APPROVAL})`,
       };

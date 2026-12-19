@@ -64,8 +64,10 @@ export function existingDecision(a: {
     if (
       d.state === "finished" &&
       d.result?.opinion === true &&
+      d.prep?.opinion !== undefined &&
       d.slug === a.state.slug &&
-      d.stamp === a.stamp
+      d.stamp === a.stamp &&
+      (d.prep.newestOwnerPromptId ?? null) === a.newestOwnerPromptId
     ) {
       return true;
     }

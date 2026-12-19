@@ -16,7 +16,12 @@ import {
 } from "./exec-review-judge";
 import { prepareDecision } from "./exec-review-plan";
 import { withFinishLock } from "./exec-review-reap";
-import { goodVerdict, makeEnv, type Env } from "./exec-review-test-deps";
+import {
+  firstQuestions,
+  goodVerdict,
+  makeEnv,
+  type Env,
+} from "./exec-review-test-deps";
 import { readManagerLog } from "./manager-log";
 import { dailySpendUsd } from "./manager-spend";
 
@@ -185,6 +190,17 @@ describe("runJudge", () => {
     expect(at("--add-dir")).toBe(e.repoHome);
     expect(at("--allowed-tools")).toBe("Read,Grep,Glob");
     expect(at("--prompt-file")).toBe(file(id, "packet.md"));
+  });
+
+  it("runs a first-questions judge in the repo checkout when the pipeline has no worktree", () => {
+    firstQuestions(e);
+    const r = prepareDecision({ slug: "feat", kind: "interview" }, e.deps());
+    if (r.state !== "started") throw new Error(`not started: ${r.state}`);
+    e.reply = { env: { ran: true }, result: "no idea" };
+
+    runJudge(e.repoHome, r.decisionId, e.deps());
+
+    expect(e.calls[0].cwd).toBe(path.join(e.root, e.repoName));
   });
 
   it("records a timeout in judge.json", () => {

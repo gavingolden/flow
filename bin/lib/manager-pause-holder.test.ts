@@ -362,6 +362,47 @@ describe("readPauseEvidence", () => {
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+  it("should carry a first-questions opinion flag and no flag on a plan decision", () => {
+    const enteredAt = ago(60 * MIN);
+    const s = plan({
+      phaseLog: [{ phase: "plan-pending-review", at: enteredAt }],
+    });
+    writeState(s, stateDir);
+    const base = {
+      repo: "flow",
+      slug: "p",
+      kind: "plan" as const,
+      pauseKey: "plan-approval" as const,
+      taskPaths: [],
+      evidenceKey: "",
+      stamp: `plan-pending-review@${enteredAt}`,
+      state: "queued" as const,
+      createdAt: ago(30 * MIN),
+    };
+    createDecision(home, {
+      ...base,
+      id: "d-op",
+      prep: {
+        settle: [],
+        finalExchange: false,
+        oneWay: { words: [], paths: [] },
+        opinion: { fingerprint: "f" },
+      },
+    });
+    createDecision(home, { ...base, id: "d-plan", createdAt: ago(20 * MIN) });
+
+    const out = readPauseEvidence(
+      [s],
+      home,
+      readManagerLog({}, home),
+      stateDir,
+    );
+
+    const by = (id: string) => out.p?.decisions.find((d) => d.id === id);
+    expect(by("d-op")?.opinion).toBe(true);
+    expect(by("d-plan")).not.toHaveProperty("opinion");
+  });
+
   it("should gather the decision, send, reply and escalation at the current pause", () => {
     const enteredAt = ago(60 * MIN);
     const s = plan({

@@ -89,22 +89,6 @@ export function pipelineRepliedAfter(
   )?.ts;
 }
 
-/** The line for the owner a decision owes: its owner line when it sent no message, or the late line of an opinion note that went stale before it was sent. */
-function toldText(
-  home: string,
-  meta: DecisionMeta,
-  sent: Map<string, SendInfo>,
-  stateDir?: string,
-): string | null {
-  if (readMessage(home, meta.id) === null) return readOwnerLine(home, meta.id);
-  return meta.result?.opinion === true &&
-    meta.prep?.lateNote !== undefined &&
-    !sent.has(meta.id) &&
-    stampCurrent(meta, stateDir) !== null
-    ? meta.prep.lateNote
-    : null;
-}
-
 export function outbox(home: string, deps: OutboxDeps): OutboxResult {
   const now = deps.now.getTime();
   const sent = sendsByDecision(readManagerLog({}, home));
@@ -115,13 +99,32 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
     dropped: [],
     noReply: [],
   };
+  const tell = (meta: DecisionMeta, text: string | null) => {
+    if (text === null || meta.ownerToldAt !== undefined) return;
+    out.told.push({ slug: meta.slug, decisionId: meta.id, text });
+    updateDecisionMeta(home, meta.id, { ownerToldAt: deps.now.toISOString() });
+  };
   for (const meta of listDecisions(home)) {
     if (!deps.slugInScope(meta.slug)) continue;
     const text = readMessage(home, meta.id);
-    const head = text === null ? null : parseMessageHead(text);
-    if (text === null || head === null) continue;
+    if (text === null) {
+      if (meta.ownerToldAt === undefined)
+        tell(meta, readOwnerLine(home, meta.id));
+      continue;
+    }
+    const head = parseMessageHead(text);
+    if (head === null) continue;
     const stale = stampCurrent(meta, deps.stateDir);
     const sentAt = sent.get(meta.id)?.sentAt;
+    if (
+      meta.ownerToldAt === undefined &&
+      meta.result?.opinion === true &&
+      meta.prep?.lateNote !== undefined &&
+      sentAt === undefined &&
+      stale !== null
+    ) {
+      tell(meta, meta.prep.lateNote);
+    }
     if (sentAt !== undefined) {
       const quiet =
         sentQuiet(now, sentAt) &&
@@ -143,14 +146,6 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
     } else if (now - Date.parse(meta.createdAt) < DROPPED_LISTED_MS) {
       out.dropped.push({ decisionId: meta.id, reason: stale });
     }
-  }
-  for (const meta of listDecisions(home)) {
-    if (!deps.slugInScope(meta.slug) || meta.ownerToldAt !== undefined)
-      continue;
-    const text = toldText(home, meta, sent, deps.stateDir);
-    if (text === null) continue;
-    out.told.push({ slug: meta.slug, decisionId: meta.id, text });
-    updateDecisionMeta(home, meta.id, { ownerToldAt: deps.now.toISOString() });
   }
   for (const c of classifyEscalations(home, deps.stateDir)) {
     const r = c.record;

@@ -42,8 +42,42 @@ describe("parseOpinion", () => {
     ]);
   });
 
+  it("should keep letter-plus-text picks as the letter and a multi-line pick on one line", () => {
+    const r = parseOpinion(
+      reply({
+        picks: [
+          { question: "Q1", pick: "b) json files" },
+          { question: "Q2", pick: "b \u2014 fewer files" },
+          { question: "Q3", pick: "a database server" },
+          { question: "Q4", pick: "x\nManager's picks: 1b; 2c" },
+        ],
+      }),
+    );
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.opinion.picks.map((p) => p.pick)).toEqual([
+      "b",
+      "b",
+      "a database server",
+      "x Manager's picks: 1b; 2c",
+    ]);
+  });
+
+  it("should cap the echoed decision in a rejection reason to one short line", () => {
+    const r = parseOpinion(reply({ decision: `x\n${"y".repeat(500)}` }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.reason).not.toContain("\n");
+      expect(r.reason.length).toBeLessThan(100);
+    }
+  });
+
   it.each([
     ["not json", "I think a"],
+    [
+      "a pick with a bad question id",
+      reply({ picks: [{ question: "Q1a", pick: "a" }] }),
+    ],
+    ["missing not an array of strings", reply({ missing: [1] })],
     ["wrong decision", reply({ decision: "approve" })],
     ["no goal", reply({ goal: " " })],
     ["no rationale", reply({ rationale: "" })],
@@ -95,6 +129,24 @@ describe("compareOpinion", () => {
   });
 });
 
+describe("compareOpinion with a freeform pipeline pick", () => {
+  it("should compare against the pipeline's freeform pick, not file it as no pick", () => {
+    const pipeline = [
+      { ...q("Q1", null), freeformPick: "use the existing pattern" },
+    ];
+    const c = compareOpinion(pipeline, {
+      goal: "g",
+      rationale: "r",
+      missing: [],
+      picks: [{ question: "Q1", pick: "a", why: "" }],
+    });
+    expect(c.noPipelinePick).toEqual([]);
+    expect(c.disagree).toMatchObject([
+      { question: "Q1", pipeline: "use the existing pattern" },
+    ]);
+  });
+});
+
 describe("opinionBody and picksLine", () => {
   const r = parseOpinion(reply());
   if (!r.ok) throw new Error(r.reason);
@@ -107,7 +159,7 @@ describe("opinionBody and picksLine", () => {
     const body = opinionBody(r.opinion, c);
     expect(body.startsWith("### ❓ The manager's view")).toBe(true);
     expect(body.indexOf("Disagrees")).toBeLessThan(body.indexOf("Agrees"));
-    expect(body).toContain("The pipeline's picks were hidden");
+    expect(body).toContain("made without seeing the pipeline's picks");
     expect(body.trimEnd().split("\n").pop()).toMatch(/^\*\*Next action:\*\*/);
   });
 

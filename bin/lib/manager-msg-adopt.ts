@@ -33,8 +33,8 @@ function adopt(
   const state = deps.readState(a.slug);
   if (
     state === null ||
-    state.phase !== "plan-pending-review" ||
-    pauseStamp(state) !== a.stamp
+    (state.phase !== "plan-pending-review" &&
+      state.phase !== "approval-pending-clarification")
   ) {
     return { ok: false, reason: "stale-stamp" };
   }
@@ -49,6 +49,14 @@ function adopt(
     meta.result?.opinion !== true
   ) {
     return { ok: false, reason: "not-a-plan-opinion" };
+  }
+  const samePause =
+    meta.stamp === a.stamp &&
+    (pauseStamp(state) === a.stamp ||
+      (state.phase === "approval-pending-clarification" &&
+        (meta.screenedSha === undefined || deps.docsUnchanged(meta, state))));
+  if (!samePause) {
+    return { ok: false, reason: "stale-stamp" };
   }
   const conditions = meta.result.conditions ?? [];
   const held = (state.approvalConditions ?? []).filter(
