@@ -81,7 +81,9 @@ import {
   CHECKPOINT_SITES,
   type CheckpointSite,
   checkpointBodyPath,
+  checkpointConsumedPath,
   checkpointDir,
+  checkpointMarkerPath,
   hasPhaseAdvancedSince,
   probeFreshness,
 } from "./lib/checkpoint-freshness";
@@ -98,7 +100,9 @@ import {
 export {
   CHECKPOINT_SITES,
   checkpointBodyPath,
+  checkpointConsumedPath,
   checkpointDir,
+  checkpointMarkerPath,
   hasPhaseAdvancedSince,
   probeFreshness,
 };
@@ -136,43 +140,11 @@ export type Deps = {
   readStdin?: () => string;
 };
 
-/** Absolute path of the one-shot marker the SessionStart:clear hook gates on. */
-export function checkpointMarkerPath(
-  slug: string,
-  dir = flowStateDir(),
-): string {
-  return path.join(checkpointDir(slug, dir), "checkpoint.pending");
-}
-
-/** Absolute path of the retired-body archive `--consume` writes to. */
-export function checkpointConsumedPath(
-  slug: string,
-  dir = flowStateDir(),
-): string {
-  return path.join(checkpointDir(slug, dir), "checkpoint.consumed.md");
-}
-
 /**
- * Absolute path of the durable copy of the last-*successful* arm banner
- * (`renderArmBanner`'s output on the `armed: true` path only). Read-side
- * consumers that missed the original stderr line — a fresh session
- * resuming from a checkpoint, for instance — can recover it here. Its
- * absence is not itself a signal (the `--consume` branch unlinks this file
- * alongside the marker, so a retired checkpoint leaves no banner behind
- * either), so callers must tolerate a missing file rather than treat it as
- * "never armed".
- */
-export function armBannerPath(slug: string, dir = flowStateDir()): string {
-  return path.join(checkpointDir(slug, dir), "last-arm-banner.txt");
-}
-
-/**
- * Pure formatter for the single stderr line every arm branch prints. The
- * pipeline supervisor extracts this line (anchored on
- * `^checkpointed: (true|false)`) and echoes it verbatim as the last line of
- * its assistant message — see flow-pipeline/SKILL.md's "Checkpoint arm
- * signal (echo-verbatim)" subsection. Never called from `--probe`/`--consume`/
- * `--path` paths, which must stay silent on this line.
+ * Pure formatter for the single stderr status line every arm branch prints.
+ * It reports what the helper did; it does not say `/clear` is safe — the Stop
+ * hook prints that line under the reply. Never called from `--probe`/
+ * `--consume`/`--path` paths, which must stay silent on this line.
  */
 export function renderArmBanner(
   input:
@@ -180,7 +152,7 @@ export function renderArmBanner(
     | { armed: false; reason: string },
 ): string {
   if (input.armed) {
-    return `checkpointed: true — site=${input.site} — safe to /clear`;
+    return `checkpointed: true — site=${input.site}`;
   }
   return `checkpointed: false — ${input.reason} — /clear will lose unsaved in-chat state`;
 }
@@ -209,7 +181,7 @@ function logArmedNote(
 /**
  * The ready-path arm, extracted so a second call site (`flow-gate-summary`'s
  * NEEDS HUMAN render, Task 7) can arm a checkpoint without duplicating the
- * marker write / freshness-record relabel / banner-file write this file's
+ * marker write / freshness-record relabel this file's
  * own `run()` already performed inline. Re-reads state itself (the caller
  * only threads `slug`/`site`/`stateDir`) so a caller that has not already
  * validated `state.json` still gets a clean `armed: false` verdict rather
@@ -277,17 +249,6 @@ export function armCheckpoint(
   }
 
   const banner = renderArmBanner({ armed: true, site });
-  try {
-    fs.mkdirSync(path.dirname(armBannerPath(slug, stateDir)), {
-      recursive: true,
-    });
-    fs.writeFileSync(armBannerPath(slug, stateDir), banner + "\n");
-  } catch {
-    // best-effort: the durable copy is a convenience for a later reader
-    // that missed the stderr line; a failed write must never change the
-    // exit code, the JSON, or the stderr banner.
-  }
-
   return { armed: true, banner, marker };
 }
 
@@ -359,7 +320,7 @@ export type ConsumeResult = {
  * Retires a pipeline's one-shot checkpoint — the body of `--consume`, shared
  * with `flow-epic-resume-decide` so the resume decision itself retires the
  * note instead of relying on a prose step: archives `checkpoint.md`, clears
- * the freshness record, and removes the banner file and the marker so a
+ * the freshness record, and removes the marker so a
  * later unrelated /clear does not re-fire the auto-resume hook. NEVER
  * throws and is idempotent. Reads state itself; a missing state file skips
  * only the record clear (the body is slug-keyed, not state-keyed).
@@ -401,12 +362,6 @@ export function consumeCheckpoint(
     }
   } catch {
     // best-effort: a failed record clear does not block the decision.
-  }
-  try {
-    fs.unlinkSync(armBannerPath(slug, dir));
-  } catch {
-    // best-effort: no banner to retire (never armed, or already
-    // consumed) is not an error — see checkpointDir contract above.
   }
   const markerRemoved = fs.existsSync(marker);
   if (markerRemoved) {

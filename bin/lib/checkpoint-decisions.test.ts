@@ -53,11 +53,20 @@ describe("parseNoteItems", () => {
     ]);
   });
 
-  it("should gather untagged lines into one trailing one-time item", () => {
+  it("should gather untagged lines into one one-time item at the first untagged line", () => {
     const items = parseNoteItems("intro\n- [standing] rule\nouttro");
     expect(items).toEqual([
-      { tag: "standing", text: "rule" },
       { tag: "one-time", text: "intro\nouttro" },
+      { tag: "standing", text: "rule" },
+    ]);
+  });
+
+  it("should keep untagged lines last when they follow the tagged lines", () => {
+    const items = parseNoteItems("- [standing] rule\n- [one-time] go\nouttro");
+    expect(items).toEqual([
+      { tag: "standing", text: "rule" },
+      { tag: "one-time", text: "go" },
+      { tag: "one-time", text: "outtro" },
     ]);
   });
 });

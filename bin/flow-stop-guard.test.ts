@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -14,17 +15,35 @@ import {
   type Deps,
 } from "./flow-stop-guard";
 import {
+  nowIso,
   PENDING_PHASES,
+  readState,
   STEP_PHASES,
   TERMINAL_PHASES,
+  writeState,
+  type PipelineKind,
   type PipelineState,
 } from "./lib/state";
 import {
   BACKGROUND_EXEMPT_LIMIT,
+  readTurnTracking,
   STAGNATION_PAUSE_LIMIT,
   TURN_BLOCK_LIMIT,
+  writeTurnTracking,
   type TurnTracking,
 } from "./lib/stop-turn-tracking";
+import { isOwnerPausePhase } from "./lib/close-verdict";
+import {
+  ensurePauseCheckpoint,
+  pauseCheckpointLine,
+  type PauseSave,
+} from "./lib/pause-checkpoint";
+import { readLastPause, recordLastPause } from "./lib/pause-capture";
+import {
+  checkpointBodyPath,
+  checkpointDir,
+  checkpointMarkerPath,
+} from "./flow-checkpoint";
 import type { RepoState } from "./lib/epic-metadata-commit";
 import type { GuardCapability } from "./lib/base-branch-guard";
 import {
@@ -1491,7 +1510,7 @@ describe("close-verdict hook line", () => {
     });
     expect(h.code).toBe(0);
     expect(h.msgs).toHaveLength(1);
-    expect(h.msgs[0]).toContain("✗ not ready — 1 item undecided");
+    expect(h.msgs[0]).toContain("✗ not ready to close — 1 item undecided");
     expect(h.msgs[0]).toContain("#1 idea 1");
     expect(h.msgs[0]).toContain("flow done demo");
   });
@@ -1618,7 +1637,7 @@ describe("close-verdict hook line", () => {
 
   it("covers gated and needs-human windows", async () => {
     const gated = await runAt(fakeState("gated"), { message: block("") });
-    expect(gated.msgs[0]).toContain("✗ not ready — PR not merged");
+    expect(gated.msgs[0]).toContain("✗ not ready to close — PR not merged");
     const stalled = await runAt(fakeState("needs-human"), {
       message: block(""),
     });
@@ -1671,5 +1690,337 @@ describe("close-verdict hook line", () => {
         [],
       ),
     ).toBeNull();
+  });
+});
+
+describe("owner-pause checkpoint line", () => {
+  const SAFE_LINE =
+    "flow: ✓ safe to /clear — this question and flow's latest reply are saved.";
+  const NOTES_LINE =
+    "flow: ✓ safe to /clear — the notes carry over, and nothing restarts by itself.";
+  type SaveInput = Parameters<NonNullable<Deps["savePauseCheckpoint"]>>[0];
+
+  async function runPause(
+    state: PipelineState,
+    opts: {
+      stdin?: Record<string, unknown>;
+      result?: PauseSave | (() => never);
+      kind?: PipelineKind | null;
+      prior?: Record<string, unknown> | null;
+      extra?: Partial<Deps>;
+    } = {},
+  ) {
+    const { deps } = makeDeps({
+      stdin: JSON.stringify(opts.stdin ?? { last_assistant_message: "Q?" }),
+      slug: "demo",
+      state,
+    });
+    const calls: SaveInput[] = [];
+    const outs: string[] = [];
+    const errs: string[] = [];
+    deps.writeOut = (s) => void outs.push(s);
+    deps.writeErr = (s) => void errs.push(s);
+    deps.savePauseCheckpoint = (input) => {
+      calls.push(input);
+      const r = opts.result ?? { safe: true, resumes: true, kept: "both" };
+      return typeof r === "function" ? r() : r;
+    };
+    deps.resolveKind = () => opts.kind ?? null;
+    deps.readPriorPause = () => (opts.prior ?? null) as never;
+    Object.assign(deps, opts.extra ?? {});
+    const code = await run(deps);
+    return {
+      code,
+      calls,
+      outs,
+      errs,
+      lines: outs.flatMap((o) =>
+        (JSON.parse(o).systemMessage as string).split("\n"),
+      ),
+    };
+  }
+
+  const ownerPauses = [...TERMINAL_PHASES, ...PENDING_PHASES].filter(
+    isOwnerPausePhase,
+  );
+
+  it.each(ownerPauses)("prints the line last at %s", async (phase) => {
+    const r = await runPause(fakeState(phase));
+    expect(r.code).toBe(0);
+    expect(r.calls).toHaveLength(1);
+    expect(r.outs).toHaveLength(1);
+    expect(r.lines[r.lines.length - 1]).toBe(SAFE_LINE);
+  });
+
+  it.each([
+    "ci-wait-pending",
+    "plan-review-pending",
+    "epic-plan-review-pending",
+  ])("prints no line and never saves at the machine wait %s", async (phase) => {
+    const r = await runPause(fakeState(phase));
+    expect(r.calls).toEqual([]);
+    expect(r.outs).toEqual([]);
+  });
+
+  it("prints no line and never saves on a blocked stop", async () => {
+    const r = await runPause(fakeState("implementing"));
+    expect(r.code).toBe(2);
+    expect(r.calls).toEqual([]);
+    expect(r.outs).toEqual([]);
+  });
+
+  it("emits ONE JSON object, the close verdict first and the line last on its own line", async () => {
+    const r = await runPause(
+      fakeState("merged", {
+        untracked: [
+          { id: 1, title: "idea 1", source: "pr-review", at: "t" },
+        ] as never,
+      }),
+      { stdin: { last_assistant_message: "### Merged\n\n**TLDR:** Done." } },
+    );
+    expect(r.outs).toHaveLength(1);
+    const msg = JSON.parse(r.outs[0]!).systemMessage as string;
+    const lines = msg.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("✗ not ready to close — 1 item undecided");
+    expect(lines[1]).toBe(SAFE_LINE);
+  });
+
+  it("passes the stall text and a null prior pause, and prints the notes-only form with no worktree", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "flow-stop-stall-"));
+    try {
+      const gating = fakeState("gating", {
+        pr: 950,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        phaseLog: [{ phase: "gating", at: "2026-01-01T00:00:00.000Z" }],
+      });
+      writeState(gating, tmp);
+      let turn: TurnTracking | null = null;
+      const outs: string[] = [];
+      const inputs: SaveInput[] = [];
+      const exits: number[] = [];
+      for (let i = 1; i <= 4; i++) {
+        const { deps } = makeDeps({
+          stdin: JSON.stringify({
+            stop_hook_active: i > 1,
+            last_assistant_message: "model reply",
+          }),
+          slug: "demo",
+          state: gating,
+        });
+        deps.loadState = (slug) => readState(slug, tmp);
+        deps.readTurn = () => turn;
+        deps.writeTurn = (t) => {
+          turn = t;
+        };
+        deps.writeOut = (s) => void outs.push(s);
+        deps.writePause = (state, outcome) => {
+          writeState(
+            {
+              ...state,
+              phase: "needs-human",
+              phaseLog: [
+                ...(state.phaseLog ?? []),
+                { phase: "needs-human", outcome, at: nowIso() },
+              ],
+            },
+            tmp,
+          );
+          return true;
+        };
+        deps.readPriorPause = () =>
+          ({ phase: "needs-human", at: "t", tldr: "old" }) as never;
+        deps.resolveKind = () => "feature";
+        deps.savePauseCheckpoint = (input) => {
+          inputs.push(input);
+          return ensurePauseCheckpoint(input, tmp);
+        };
+        exits.push(await run(deps));
+      }
+      expect(exits).toEqual([2, 2, 2, 0]);
+      expect(outs).toHaveLength(1);
+      expect(inputs).toHaveLength(1);
+      expect(inputs[0]!.priorPause).toBeNull();
+      expect(inputs[0]!.message).toContain(
+        "stalled at gating after 3 blocked stops — reply merge #950",
+      );
+      const lines = (JSON.parse(outs[0]!).systemMessage as string).split("\n");
+      expect(lines[0]).toContain("flow paused this pipeline (needs-human)");
+      expect(lines[lines.length - 1]).toBe(NOTES_LINE);
+      expect(
+        fs.readFileSync(checkpointBodyPath("demo", tmp), "utf8"),
+      ).toContain("stalled at gating");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("prints the question form for an epic run, and nothing while background work wakes it", async () => {
+    const epic = fakeState("epic-approved", { kind: "epic-run" });
+    const quiet = await runPause(epic, { kind: "epic-run" });
+    expect(quiet.lines).toEqual([SAFE_LINE]);
+    const busy = await runPause(epic, {
+      kind: "epic-run",
+      stdin: {
+        last_assistant_message: "waiting",
+        background_tasks: [{ id: "a", status: "running" }],
+      },
+    });
+    expect(busy.calls).toEqual([]);
+    expect(busy.outs).toEqual([]);
+  });
+
+  it("still saves and prints the line at a feature pause while background work runs", async () => {
+    const r = await runPause(fakeState("plan-pending-review"), {
+      kind: "feature",
+      stdin: {
+        last_assistant_message: "Approve?",
+        background_tasks: [{ id: "a", status: "running" }],
+      },
+    });
+    expect(r.calls).toHaveLength(1);
+    expect(r.lines).toEqual([SAFE_LINE]);
+  });
+
+  it("prints the failure form, keeps exit 0, when the save fails or throws", async () => {
+    const failed = await runPause(fakeState("gated"), {
+      result: { safe: false, reason: "this run's record is missing" },
+    });
+    expect(failed.code).toBe(0);
+    expect(failed.lines[failed.lines.length - 1]).toBe(
+      pauseCheckpointLine({
+        safe: false,
+        reason: "this run's record is missing",
+      }),
+    );
+    const thrown = await runPause(fakeState("gated"), {
+      result: () => {
+        throw new Error("disk\nfull");
+      },
+    });
+    expect(thrown.code).toBe(0);
+    expect(thrown.lines[thrown.lines.length - 1]).toBe(
+      'flow: ✗ do not /clear yet — this stop could not be saved (flow could not write its notes); clearing now could lose this question. Say "checkpoint this" to retry.',
+    );
+    expect(thrown.errs.join("")).toContain("disk full");
+    expect(thrown.lines.join("\n")).not.toContain("disk");
+  });
+
+  it("still saves when dirty epic metadata returns early", async () => {
+    const r = await runPause(fakeState("gated", { repo: "/tmp/repo" }), {
+      extra: {
+        dirtyEpicPaths: () => [".flow/epics/e1/status.json"],
+        repoCommitState: () => "rebase",
+      },
+    });
+    expect(r.code).toBe(0);
+    expect(r.calls).toHaveLength(1);
+    expect(r.lines[r.lines.length - 1]).toBe(SAFE_LINE);
+  });
+
+  it("reads the gate record before the verdict hook consumes it", async () => {
+    const order: string[] = [];
+    const gate = { phase: "gated", at: "t", source: "gate", tldr: "gate" };
+    const r = await runPause(fakeState("gated"), {
+      stdin: { last_assistant_message: "ok" },
+      extra: {
+        readPriorPause: () => {
+          order.push("read-prior");
+          return gate as never;
+        },
+        readGatePause: () => gate as never,
+        consumeGatePause: () => void order.push("consume"),
+      },
+    });
+    expect(order).toEqual(["read-prior", "consume"]);
+    expect(r.calls[0]!.priorPause).toEqual(gate);
+  });
+
+  it("saves only when the turn did not, with the hook's own marker never counting as fresh (real files)", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "flow-stop-real-"));
+    const slug = "demo";
+    const seedPhase = (phase: string, extra: Partial<PipelineState> = {}) =>
+      writeState(
+        {
+          slug,
+          phase,
+          repo: "/tmp/repo",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          phaseLog: [{ phase, at: "2026-01-01T00:00:00.000Z" }],
+          ...extra,
+        },
+        tmp,
+      );
+    const stop = async (message: string, active: boolean) => {
+      const { deps } = makeDeps({ slug });
+      deps.readStdin = async () =>
+        JSON.stringify({
+          stop_hook_active: active,
+          last_assistant_message: message,
+        });
+      deps.nowIso = nowIso;
+      deps.loadState = (s) => readState(s, tmp);
+      deps.readTurn = (s) => readTurnTracking(s, tmp);
+      deps.writeTurn = (t) => writeTurnTracking(t, tmp);
+      deps.recordPause = (s, ph, m) => recordLastPause(s, ph, m, tmp);
+      deps.readPriorPause = (s) => readLastPause(s, tmp);
+      deps.resolveKind = () => "feature";
+      deps.savePauseCheckpoint = (i) => ensurePauseCheckpoint(i, tmp);
+      deps.writeOut = () => {};
+      return run(deps);
+    };
+    const arm = (text: string) => {
+      fs.mkdirSync(checkpointDir(slug, tmp), { recursive: true });
+      fs.writeFileSync(checkpointBodyPath(slug, tmp), text);
+      fs.writeFileSync(checkpointMarkerPath(slug, tmp), `${slug}\n`);
+    };
+    const note = () => fs.readFileSync(checkpointBodyPath(slug, tmp), "utf8");
+    try {
+      seedPhase("plan-pending-review");
+      arm("supervisor note\n");
+      expect(await stop("Approve the plan?", false)).toBe(0);
+      expect(note()).toBe("supervisor note\n");
+
+      expect(await stop("follow-up two", false)).toBe(0);
+      expect(note().startsWith("supervisor note\n")).toBe(true);
+      expect(note()).toContain("follow-up two");
+
+      expect(await stop("follow-up three", false)).toBe(0);
+      expect(note()).toContain("follow-up three");
+      expect(note().startsWith("supervisor note\n")).toBe(true);
+
+      seedPhase("implementing", {
+        phaseLog: [
+          { phase: "plan-pending-review", at: "2026-01-01T00:00:00.000Z" },
+          { phase: "implementing", at: "2026-01-01T00:00:01.000Z" },
+        ],
+        checkpoint: undefined,
+      });
+      arm("armed before the block\n");
+      // Pin the marker after the recorded stop instead of racing it by a millisecond.
+      const after = new Date(Date.now() + 60_000);
+      fs.utimesSync(checkpointMarkerPath(slug, tmp), after, after);
+      const armedAt = nowIso();
+      seedPhase("implementing", {
+        phaseLog: [
+          { phase: "plan-pending-review", at: "2026-01-01T00:00:00.000Z" },
+          { phase: "implementing", at: "2026-01-01T00:00:01.000Z" },
+        ],
+        checkpoint: { site: "plan-approval", phase: "implementing", armedAt },
+      });
+      expect(await stop("working", false)).toBe(2);
+      seedPhase("checkpoint-pending-clear", {
+        phaseLog: [
+          { phase: "implementing", at: "2026-01-01T00:00:01.000Z" },
+          { phase: "checkpoint-pending-clear", at: nowIso() },
+        ],
+        checkpoint: { site: "plan-approval", phase: "implementing", armedAt },
+      });
+      expect(await stop("saved", true)).toBe(0);
+      expect(note()).toBe("armed before the block\n");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

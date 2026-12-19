@@ -9,6 +9,7 @@
  * this module, so a heavier import here would create a runtime cycle.
  */
 import {
+  isLegitimateEndPhase,
   PENDING_PHASES,
   resolveStateKind,
   type PipelinePhase,
@@ -43,6 +44,11 @@ const SELF_RUNNING_PENDING: ReadonlySet<string> = new Set([
   "plan-review-pending",
   "epic-plan-review-pending",
 ]);
+
+/** A legitimate end phase where the pipeline waits on the owner, not on a machine. */
+export function isOwnerPausePhase(phase: string): boolean {
+  return isLegitimateEndPhase(phase) && !SELF_RUNNING_PENDING.has(phase);
+}
 
 /** Phases whose window carries a recorded verdict; the hook and `flow done` both key off this. */
 export const VERDICT_PHASES: ReadonlySet<string> = new Set([
@@ -151,7 +157,8 @@ export function closeVerdict(
 export function windowLine(v: CloseVerdict): string {
   if (v.kind === "safe-to-close")
     return `WINDOW: ✓ safe to close — ${v.reason}`;
-  if (v.kind === "needs-you") return `WINDOW: ✗ not ready — ${v.reason}`;
+  if (v.kind === "needs-you")
+    return `WINDOW: ✗ not ready to close — ${v.reason}`;
   return "";
 }
 

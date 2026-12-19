@@ -166,4 +166,27 @@ describe("stop-turn-tracking", () => {
   it("exports TURN_BLOCK_LIMIT===1", () => {
     expect(TURN_BLOCK_LIMIT).toBe(1);
   });
+
+  it("round-trips an optional turnStartedAt and accepts a file without it", () => {
+    writeTurnTracking(
+      fixture("with-start", { turnStartedAt: "2026-05-16T00:00:00.000Z" }),
+      dir,
+    );
+    expect(readTurnTracking("with-start", dir)?.turnStartedAt).toBe(
+      "2026-05-16T00:00:00.000Z",
+    );
+    writeTurnTracking(fixture("without-start"), dir);
+    expect(
+      readTurnTracking("without-start", dir)?.turnStartedAt,
+    ).toBeUndefined();
+  });
+
+  it("readTurnTracking returns null when turnStartedAt is not a string", () => {
+    fs.mkdirSync(path.join(dir, "turns"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "turns", "bad-start.json"),
+      JSON.stringify({ ...fixture("bad-start"), turnStartedAt: 5 }),
+    );
+    expect(readTurnTracking("bad-start", dir)).toBeNull();
+  });
 });

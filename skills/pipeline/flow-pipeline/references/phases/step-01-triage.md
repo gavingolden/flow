@@ -195,7 +195,7 @@ When the trigger **fires**:
 
 This sub-step is DISTINCT from the unparseable-input branch below
 (**Ambiguous** → `triage-pending-clarification`): that branch is a
-single, unpersisted clarifying ask for genuinely unparseable input; this
+single clarifying ask (saved by the turn-end hook) for genuinely unparseable input; this
 interview is the adaptive, multi-round, persisted battery for a
 parseable-but-underspecified change request. Never ask mid-run outside
 either of these two named mechanisms.

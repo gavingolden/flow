@@ -2636,9 +2636,7 @@ describe("run (end-to-end CLI)", () => {
       expect(body).toContain("Paused at phase: implementing");
       const state = readState(slug, tmpRoot);
       expect(state?.checkpoint?.site).toBe("terminal");
-      expect(err).toContain(
-        "checkpointed: true — site=terminal — safe to /clear",
-      );
+      expect(err).toContain("checkpointed: true — site=terminal");
     });
 
     it("the checkpoint body's Why: uses the per-reason default when --why is absent", () => {
@@ -3529,7 +3527,7 @@ describe("close-readiness WINDOW row and exact next steps", () => {
   it("open items render numbered steps whose last is flow done", () => {
     seedState("merging", [item(1), item(2)]);
     const out = capture(["--status", "merged", "--lens", "dev"]);
-    expect(out).toContain("WINDOW: ✗ not ready — 2 items undecided");
+    expect(out).toContain("WINDOW: ✗ not ready to close — 2 items undecided");
     expect(out).toMatch(
       /NEXT ACTION: .*\n {2}1\. Reply file all.*\n {2}2\. flow done win-slug\nMERGED$/,
     );
@@ -3547,7 +3545,7 @@ describe("close-readiness WINDOW row and exact next steps", () => {
     seedState("gating");
     const gated = capture(["--status", "gated", "--lens", "dev"]);
     expect(gated).toMatch(
-      /WINDOW: ✗ not ready — PR not merged; 0 checks to tick\nNEXT ACTION: tick each step/,
+      /WINDOW: ✗ not ready to close — PR not merged; 0 checks to tick\nNEXT ACTION: tick each step/,
     );
     seedState("implementing");
     const stalled = capture([
@@ -3559,7 +3557,7 @@ describe("close-readiness WINDOW row and exact next steps", () => {
       "dev",
     ]);
     expect(stalled).toMatch(
-      /WINDOW: ✗ not ready — pipeline stalled[^\n]*\nNEXT ACTION: /,
+      /WINDOW: ✗ not ready to close — pipeline stalled[^\n]*\nNEXT ACTION: /,
     );
   });
 
@@ -3602,7 +3600,7 @@ describe("close-readiness WINDOW row and exact next steps", () => {
     const rec = readLastPause("win-slug", tmpRoot);
     expect(rec?.source).toBe("gate");
     expect(rec?.phase).toBe("merged");
-    expect(rec?.window).toBe("✗ not ready — 1 item undecided");
+    expect(rec?.window).toBe("✗ not ready to close — 1 item undecided");
   });
 });
 

@@ -153,11 +153,9 @@ a fresh, low-context session.
    (validates `checkpoint.md`, writes the `checkpoint.pending` marker on
    a ready verdict, and records the freshness receipt for this site).
 4. **Advance the phase:** `flow-state-update --phase checkpoint-pending-clear`.
-5. **Echo and end.** Echo step 3's `checkpointed: ` stderr line verbatim as
-   the last line of the turn, per the [Checkpoint arm signal
-   (echo-verbatim)](shared-gate-contracts.md#checkpoint-arm-signal-echo-verbatim) subsection — the
+5. **End the turn.** The
    pipeline resumes into step 5 on a fresh session, or the user can type
-   `continue` to proceed in this session. Then end the turn.
+   `continue` to proceed in this session.
 
 On resume, Resume mode re-injects `checkpoint.md` and runs
 `flow-checkpoint --consume`; `flow-resume-decide` resolves

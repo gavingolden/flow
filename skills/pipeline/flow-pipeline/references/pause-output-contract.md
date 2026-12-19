@@ -59,7 +59,7 @@ markdown instead of a helper block.
 stalled windows the helper tells the reader whether anything is left
 undecided and whether `flow done` is safe: `flow-gate-summary` renders a
 `WINDOW:` row (`✓ safe to close — nothing recorded as open` /
-`✗ not ready — <reason>`) directly above `NEXT ACTION:`, and the turn-end
+`✗ not ready to close — <reason>`) directly above `NEXT ACTION:`, and the turn-end
 hook prints one `flow:` line carrying the same verdict under any other
 turn at those windows, chat replies included. The model never authors a
 `WINDOW:` line and never writes "safe to close" itself, because only the
@@ -408,17 +408,6 @@ answer — lives above the block; the block distills it into slots.
 Nothing may be forced under a wrong label, and nothing may leak into
 open prose after the block. The block is always the last thing in the
 message.
-
-**Named carve-out: the checkpoint arm banner.** `flow-checkpoint`'s
-one-line `checkpointed: true|false — …` stderr banner is exempt from
-"the block is always the last thing in the message" when a checkpoint
-arm runs at the same site as a pause block. The banner is not open
-prose and not a slot inside the block — it's a fixed, mirror-only
-trailer line the supervisor echoes verbatim immediately below the
-completed block. See `flow-pipeline/references/phases/shared-gate-contracts.md`'s "Checkpoint arm signal
-(echo-verbatim)" subsection for the full mirror-only discipline that
-bounds it (anchor on `^checkpointed: (true|false)`, never restate from
-memory, never fold it into `**Next action:**`).
 
 ## Gate-grammar reconciliation
 

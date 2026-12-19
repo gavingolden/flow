@@ -324,14 +324,12 @@ re-routing, and `decideStep3Route` never returns `pause-for-method` once
 
 ## Resume
 
-`flow-resume-decide`'s `plan-pending-interview` row (the branch guarded
-on `!inputs.planExists`, identified by name rather than line number
-since the file reflows) is guarded on `!planExists` — and by
-the time the method pause can fire, `plan.md` already exists (discovery
-already drafted it before returning). So a crash mid-pause does NOT
-re-render the method question: `flow-resume-decide` falls through to
-the "phase predates approval" branch and resumes at step-4, which
-re-renders the ordinary plan summary — including the `Method:` line
-above, since `## Method selection` is already on disk. A safe, lossy
-degrade (the user re-approves the plan rather than re-answering the
-method question specifically) accepted for v1.
+The method pause fires after `plan.md` exists, so `flow-resume-decide` falls
+through to the "phase predates approval" branch and resumes at step-4. The
+turn-end hook saved the method question when the turn ended, so resume at
+step-4 shows it again from the note (the show-and-wait rule in
+`phases/resume.md`) and waits for the answer, before the ordinary plan summary
+(which carries the `Method:` line, since `## Method selection` is already on
+disk). Only a crash before the turn ended falls back to that plan summary,
+with the user re-approving the plan rather than re-answering the method
+question specifically.

@@ -497,8 +497,17 @@ export function renderBrief(
     `Read ${historyPath} from the line you need (use offset; Read pages at 2,000 lines).`,
   ].join("\n");
 
+  // Note text is untrusted: a literal tag in it must not close the block early.
+  const esc = (t: string): string =>
+    t.replace(/<(\/?)pipeline-history>/g, "&lt;$1pipeline-history&gt;");
   const fixed = (parts: string[], marker: string): string =>
-    [open, ...parts, index, ...(marker ? [marker] : []), close].join("\n\n");
+    [
+      open,
+      ...parts.map(esc),
+      esc(index),
+      ...(marker ? [esc(marker)] : []),
+      close,
+    ].join("\n\n");
   const head = [FRAMING, doc.status];
   const sectionText = (key: SectionKey): string | null => {
     const s = byKey.get(key);
