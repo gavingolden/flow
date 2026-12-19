@@ -326,6 +326,11 @@ export type Deps = {
   fileMtime: (p: string) => Date;
 };
 
+// A benchmark makes many deliberate failing calls; none may page the owner.
+export const pinnedDelegateEnv = (
+  base: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv => ({ ...base, FLOW_NOTIFY: "0" });
+
 function runPinnedDelegate(
   delegateBin: string,
   entry: FanoutManifestEntry,
@@ -333,6 +338,7 @@ function runPinnedDelegate(
 ): Promise<DelegateEnvelope> {
   const argv = entryToDelegateArgv(entry, outPath);
   const proc = Bun.spawn(["bun", delegateBin, ...argv], {
+    env: pinnedDelegateEnv(),
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",

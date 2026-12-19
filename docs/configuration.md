@@ -742,6 +742,8 @@ the sequencer writes to, and rewrites `~/.flow/manager/status.md`.
 
 With `FLOW_NOTIFY=1`, a pipeline's own phase write announces each pause that waits on you once (plan approval, interview, clarification, a requested checkpoint clear, a no-change triage), with a desktop notice, even when no manager or epic sequencer is watching. It reads `FLOW_NOTIFY` from the pipeline's own environment (the same opt-in its end-of-run notices read), and `flow feature create` forwards it into the pipeline window, so a value set only for `flow manage` does not turn it on. Export it in the shell that runs `flow feature create`; `flow ls` prints a reminder when pipelines are waiting and it is off. `flow ls --waits` reports the time spent waiting in each pause.
 
+**Outside-review notice.** With `FLOW_NOTIFY=1` on macOS, a failed call to the outside reviewer (agy, the Google plan) sends one notice titled "flow: outside review", naming the model, why it could not be used and the next step. The causes are: the model was withdrawn, agy is signed out, agy is not installed, a usage limit, a failure flow does not recognise, and three timeouts or empty answers in a row on one model. Each cause notifies once per 24 hours, and a later successful call re-arms it (a usage limit and an unrecognised failure keep the daily cap). It stays quiet for one-off trouble (a single timeout, a rate limit, a refusal), for a usage limit on a step Claude normally takes over, for calls you run by hand, and for the model benchmarks, which run with notices off.
+
 ## Manager
 
 `flow manage ["<what to cover>"] [--repo <name>] [--watch] [--scope <scope>]... [--model <alias>] [--effort <level>] [--heartbeat <dur>] [--stop-when-idle]` opens one tmux window per repo, named `manager-<repo>` (tmux only), running a long-lived Claude session in that repo's main checkout with `FLOW_MANAGER=1` and `FLOW_MANAGER_REPO=<repo>`; `flow manage --repo <name> --stop` closes it (and an old global window named `manager`), and `flow attach manager-<repo>` goes to it. The repo is the one you are in, else `--repo <name>`, else the one repo your words name; with none of those it lists the repos it knows and exits 2. Its model and effort resolve like the epic manager's (flag, then `models.manager` / `efforts.manager`, then opus/high), and the `/flow-manage` skill runs it. It spawns no sub-agents, never merges, never ticks a Test Step, and reaches a pipeline only by `SendMessage`, which `flow-manager-send-guard` allows only for text a logged decision prepared.
@@ -794,43 +796,45 @@ A pipeline's last pause block is saved by its Stop hook to `~/.flow/state/checkp
 `delegate.models.<surface>` (`bin/lib/delegate-models.ts`) routes the agy
 (Google AI Ultra, via `flow-delegate`) model used by each cross-model
 delegate surface — distinct from `models.*` above, which routes the
-**Claude Code** model for pipeline phases. Value grammar: an agy variant
-**display-name** string, e.g. `"Gemini 4 Carbon (Medium)"` (the form
-`flow-delegate` accepts on `--model`, not the slug form `agy models`
-emits). For the six Gemini steps, defaults come from the smoke record
+**Claude Code** model for pipeline phases. Value grammar: an agy model
+**id**, the first column of `agy models`, e.g. `"gemini-4-carbon-medium"`
+(recommended, because ids survived the vendor's 2026-12-18 rename of the
+display names). A display name, the second column, is also accepted but
+breaks when the vendor renames it; `flow doctor` reports a configured value
+that `agy models` no longer lists in either column. For the six Gemini steps, defaults come from the smoke record
 [Carbon 4 smoke, 2026-11](eval/carbon-4-smoke-2026-11.md): steps whose
 smoke passed (intent guess, research gather, blind survey, plan reviewer 1)
 default to Carbon (Medium). The Gemini review lens (High) and its
 refused-review re-run (Medium) kept Argon until `agy models` stopped offering
 it; the [2026-12-06 addendum](eval/carbon-4-smoke-2026-11.md) moved them to
 Carbon on that withdrawal. The Claude-held steps keep their structural
-defaults. Google-plan effort is the tier in the model name (`(High)`,
-`(Medium)`), not a separate setting. Absent key = today's default for that surface; a present but
+defaults. Google-plan effort is the tier in the model name (`-high`,
+`-medium`), not a separate setting. Absent key = today's default for that surface; a present but
 wrong-typed value warns on stderr and falls back to the default; never
 throws.
 
-| surface                  | what it drives                                                                                                                                                                            | default today                |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `intentGuess`            | `/flow-pr-review` cross-model intent guess                                                                                                                                                | `Gemini 4 Carbon (Medium)`   |
-| `reviewLens`             | `/flow-pr-review` Gemini review lens                                                                                                                                                      | `Gemini 4 Carbon (High)`     |
-| `lensReroute`            | `/flow-pr-review` Gemini re-run of a Claude review lens the content filter refused; a Claude value is ignored with a warning and the default is used                                      | `Gemini 4 Carbon (Medium)`   |
-| `researchGather`         | forced-research gather pass                                                                                                                                                               | `Gemini 4 Carbon (Medium)`   |
-| `researchRefute`         | forced-research adversarial refute pass                                                                                                                                                   | `Claude Opus 5.5 (Medium)`   |
-| `researchRefuteFallback` | forced-research fact-check fallback: second refute voter, and the stand-in refuter when `researchRefute` equals `researchGather`                                                          | `Claude Sonnet 5.5 (Medium)` |
-| `planReview`             | `/flow-pipeline` step 3 plan review, reviewer 1                                                                                                                                           | `Gemini 4 Carbon (Medium)`   |
-| `planReviewSecond`       | `/flow-pipeline` step 3 plan review, deep-tier reviewer 2; falls back to Claude Code (`opus`, high effort) when agy cannot serve it                                                       | `Claude Opus 5.5 (High)`     |
-| `blindSurvey`            | `/flow-pipeline` step 3 blind method survey, judge A                                                                                                                                      | `Gemini 4 Carbon (Medium)`   |
-| `blindSurveySecond`      | `/flow-pipeline` step 3 blind method survey, judge B; when equal to `blindSurvey` the helper falls back to the other pinned default and warns                                             | `Claude Opus 5.5 (High)`     |
-| `scout`                  | `/flow-new-feature` Step 1b scout: tried first on agy when set, with the Claude Task scout as the fallback; `null` keeps the Claude Task scout only                                       | `null` (delegation off)      |
-| `claudeLenses`           | `/flow-pr-review` Claude review lenses run on agy instead of a Task agent (only the lenses in `delegate.lenses`; a failed lens falls back to the Task agent); `null` turns delegation off | `null` (delegation off)      |
+| surface                  | what it drives                                                                                                                                                                            | default today              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `intentGuess`            | `/flow-pr-review` cross-model intent guess                                                                                                                                                | `gemini-4-carbon-medium`   |
+| `reviewLens`             | `/flow-pr-review` Gemini review lens                                                                                                                                                      | `gemini-4-carbon-high`     |
+| `lensReroute`            | `/flow-pr-review` Gemini re-run of a Claude review lens the content filter refused; a Claude value is ignored with a warning and the default is used                                      | `gemini-4-carbon-medium`   |
+| `researchGather`         | forced-research gather pass                                                                                                                                                               | `gemini-4-carbon-medium`   |
+| `researchRefute`         | forced-research adversarial refute pass                                                                                                                                                   | `claude-opus-5-5-medium`   |
+| `researchRefuteFallback` | forced-research fact-check fallback: second refute voter, and the stand-in refuter when `researchRefute` equals `researchGather`                                                          | `claude-sonnet-5-5-medium` |
+| `planReview`             | `/flow-pipeline` step 3 plan review, reviewer 1                                                                                                                                           | `gemini-4-carbon-medium`   |
+| `planReviewSecond`       | `/flow-pipeline` step 3 plan review, deep-tier reviewer 2; falls back to Claude Code (`opus`, high effort) when agy cannot serve it                                                       | `claude-opus-5-5-high`     |
+| `blindSurvey`            | `/flow-pipeline` step 3 blind method survey, judge A                                                                                                                                      | `gemini-4-carbon-medium`   |
+| `blindSurveySecond`      | `/flow-pipeline` step 3 blind method survey, judge B; when equal to `blindSurvey` the helper falls back to the other pinned default and warns                                             | `claude-opus-5-5-high`     |
+| `scout`                  | `/flow-new-feature` Step 1b scout: tried first on agy when set, with the Claude Task scout as the fallback; `null` keeps the Claude Task scout only                                       | `null` (delegation off)    |
+| `claudeLenses`           | `/flow-pr-review` Claude review lenses run on agy instead of a Task agent (only the lenses in `delegate.lenses`; a failed lens falls back to the Task agent); `null` turns delegation off | `null` (delegation off)    |
 
 **Namespace disambiguation — `models.scout` vs `delegate.models.scout`:**
 these two keys share the `scout` suffix but mean opposite things and use
 disjoint value grammars. `models.scout` (see [Per-phase
 models](#per-phase-models)) is a **Claude Code model alias**
 (`opus`/`haiku`/`sonnet`/`fable`) for the Step-1b scout **Task subagent**,
-and it IS wired. `delegate.models.scout` is an **agy variant display-name
-string**: when set, `flow-agy-scout` tries the scout on that agy variant
+and it IS wired. `delegate.models.scout` is an **agy model id (or display
+name)**: when set, `flow-agy-scout` tries the scout on that agy variant
 first (Google AI Ultra quota), and the Claude Task subagent runs as the
 fallback whenever the agy run does not return a complete report, while
 the Google plan is cooling down (see `delegate.lenses` below), or when the

@@ -92,11 +92,12 @@ function writeFakeAgy(body: string): void {
   });
 }
 
-function env(): NodeJS.ProcessEnv {
+function env(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
     ...process.env,
     HOME: path.join(dir, "home"),
     PATH: `${path.join(dir, "bin")}:${process.env.PATH ?? ""}`,
+    ...extra,
   };
 }
 
@@ -174,4 +175,47 @@ describeLive("flow-delegate leaves nothing running", () => {
       true,
     );
   }, 40_000);
+
+  it("sends exactly one notice across two identical rejected-model calls", async () => {
+    writeFakeAgy(
+      `echo "invalid model selection: 'gone-model' is not recognized as a known model" >&2\nexit 1`,
+    );
+    const log = path.join(dir, "notify.log");
+    fs.writeFileSync(
+      path.join(dir, "bin", "flow-notify"),
+      `#!/bin/sh\necho "$@" >> ${log}\n`,
+      { mode: 0o755 },
+    );
+    const args = [
+      DELEGATE,
+      "--prompt",
+      "hi",
+      "--task",
+      "plan-review-r1",
+      "--model",
+      "gone-model",
+    ];
+    for (const n of [1, 2]) {
+      const r = spawnSync(
+        "bun",
+        [...args, "--out", path.join(dir, `n${n}.md`)],
+        {
+          env: env({ FLOW_NOTIFY: "1" }),
+          encoding: "utf8",
+          timeout: 30_000,
+        },
+      );
+      const lines = r.stdout.trim().split("\n");
+      expect(JSON.parse(lines[lines.length - 1] as string).skipReason).toBe(
+        "agy-model-unavailable",
+      );
+    }
+    expect(await waitFor(() => fs.existsSync(log), 5000)).toBe(true);
+    await sleep(500);
+    const sent = fs.readFileSync(log, "utf8").trim().split("\n");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("--status review-skipped");
+    expect(sent[0]).toContain("gone-model");
+    expect(sent[0]).toContain("flow doctor");
+  }, 60_000);
 });

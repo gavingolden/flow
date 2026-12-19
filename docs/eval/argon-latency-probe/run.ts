@@ -153,6 +153,7 @@ function runPinnedDelegate(
   const proc = Bun.spawn(
     ["bun", delegateBin, ...entryToDelegateArgv(entry, outPath)],
     {
+      env: { ...process.env, FLOW_NOTIFY: "0" },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",

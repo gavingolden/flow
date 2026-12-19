@@ -64,7 +64,7 @@ describe("parseArgs", () => {
     });
   });
 
-  it.each(["merged", "gated", "needs-human", "waiting"])(
+  it.each(["merged", "gated", "needs-human", "waiting", "review-skipped"])(
     "accepts status %s",
     (status) => {
       expect(parseArgs(["--status", status])).toMatchObject({ status });
@@ -261,6 +261,19 @@ describe("buildPayload", () => {
       subtitle: "manage-my-epic",
       message:
         "Next: answer in window manage-my-epic — drift on f2 — run /flow-epic-run reconcile-drift",
+    });
+  });
+
+  it("review-skipped shows the outside-review title and the bare reason", () => {
+    expect(
+      buildPayload({
+        status: "review-skipped",
+        reason: "agy no longer offers m-1. Run flow doctor.",
+      }),
+    ).toEqual({
+      title: "flow: outside review",
+      subtitle: "",
+      message: "agy no longer offers m-1. Run flow doctor.",
     });
   });
 
