@@ -9,6 +9,8 @@ import {
   listDecisions,
   pauseStamp,
   readMessage,
+  readOwnerLine,
+  updateDecisionMeta,
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
@@ -45,6 +47,8 @@ export type OutboxResult = {
     ownerNote?: string;
   }>;
   escalations: Array<{ id: string; slug: string; pr?: number; text: string }>;
+  /** A line the owner must be told that no message or escalation carries: each is listed once. */
+  told: Array<{ slug: string; decisionId: string; text: string }>;
   dropped: Array<{ decisionId: string; reason: string }>;
   noReply: Array<{ slug: string; decisionId: string; sentAt: string }>;
 };
@@ -85,12 +89,29 @@ export function pipelineRepliedAfter(
   )?.ts;
 }
 
+/** The line for the owner a decision owes: its owner line when it sent no message, or the late line of an opinion note that went stale before it was sent. */
+function toldText(
+  home: string,
+  meta: DecisionMeta,
+  sent: Map<string, SendInfo>,
+  stateDir?: string,
+): string | null {
+  if (readMessage(home, meta.id) === null) return readOwnerLine(home, meta.id);
+  return meta.result?.opinion === true &&
+    meta.prep?.lateNote !== undefined &&
+    !sent.has(meta.id) &&
+    stampCurrent(meta, stateDir) !== null
+    ? meta.prep.lateNote
+    : null;
+}
+
 export function outbox(home: string, deps: OutboxDeps): OutboxResult {
   const now = deps.now.getTime();
   const sent = sendsByDecision(readManagerLog({}, home));
   const out: OutboxResult = {
     messages: [],
     escalations: [],
+    told: [],
     dropped: [],
     noReply: [],
   };
@@ -122,6 +143,14 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
     } else if (now - Date.parse(meta.createdAt) < DROPPED_LISTED_MS) {
       out.dropped.push({ decisionId: meta.id, reason: stale });
     }
+  }
+  for (const meta of listDecisions(home)) {
+    if (!deps.slugInScope(meta.slug) || meta.ownerToldAt !== undefined)
+      continue;
+    const text = toldText(home, meta, sent, deps.stateDir);
+    if (text === null) continue;
+    out.told.push({ slug: meta.slug, decisionId: meta.id, text });
+    updateDecisionMeta(home, meta.id, { ownerToldAt: deps.now.toISOString() });
   }
   for (const c of classifyEscalations(home, deps.stateDir)) {
     const r = c.record;
@@ -157,6 +186,12 @@ export function renderOutbox(r: OutboxResult): string {
       m.text,
       `=== end message ${m.decisionId} ===`,
       ...(m.ownerNote ? [`TELL THE OWNER: ${m.ownerNote}`] : []),
+      "",
+    );
+  }
+  for (const t of r.told) {
+    lines.push(
+      `TELL THE OWNER about ${t.slug} (decision ${t.decisionId}): ${t.text}`,
       "",
     );
   }

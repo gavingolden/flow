@@ -10,6 +10,7 @@ import {
 import { finishDecision } from "./exec-review-finish";
 import { prepareDecision } from "./exec-review-plan";
 import {
+  firstQuestions,
   goodVerdict,
   makeEnv,
   planWith,
@@ -332,6 +333,36 @@ describe("the rows, in order", () => {
     const d = judged();
     e.addPipeline("feat", {}, planWith(["src/feat.ts", "src/new.ts"]));
     expect(refusal(check(d.text))).toBe("document-changed");
+  });
+
+  it("allows a first-questions opinion note for a pipeline with no working copy", () => {
+    firstQuestions(e);
+    const r = prepareDecision({ slug: "feat", kind: "interview" }, e.deps());
+    if (r.state !== "started") throw new Error(`not started: ${r.state}`);
+    const dir = path.join(e.repoHome, "decisions", r.decisionId);
+    fs.writeFileSync(
+      path.join(dir, "judge.json"),
+      JSON.stringify({
+        exitCode: 0,
+        costUsd: 0.4,
+        ms: 10,
+        verdictReturned: true,
+        timedOut: false,
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "verdict.json"),
+      JSON.stringify({
+        decision: "advise",
+        goal: "export the run",
+        rationale: "one command",
+        picks: [{ question: "Q1", pick: "a", why: "same" }],
+      }),
+    );
+    finishDecision({ repo: e.repoName, decisionId: r.decisionId }, e.deps());
+    const text = readMessage(e.repoHome, r.decisionId) as string;
+    expect(text.split("\n", 1)[0]).toContain("flow-manager note");
+    expect(refusal(check(text))).toBe("allowed");
   });
 
   it("refuses a message when the owner typed after the packet, and queues the judgment again (owner-line-since)", () => {

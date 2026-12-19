@@ -60,7 +60,7 @@ export function refuse(
     advice?: Advice;
   } = {},
 ): PrepareResult {
-  const skipText = refusalText(failed);
+  const skipText = refusalText(failed, ctx.pauseKey);
   if (ctx.home !== null) {
     if (opts.screen && ctx.pauseKey && opts.failures?.length) {
       writeEscalation(
@@ -71,7 +71,10 @@ export function refuse(
         opts.advice,
         deps,
       );
-    } else if (failed === "exchange-limit") {
+    } else if (
+      failed === "exchange-limit" &&
+      ctx.pauseKey !== "first-questions"
+    ) {
       openLimitEscalation(ctx.home, ctx, skipText, deps);
     }
     appendScreenLine(ctx, ctx.home, deps, {

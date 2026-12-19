@@ -82,6 +82,7 @@ export function readPauseEvidence(
         ? {}
         : { messageKind: m.result.messageKind }),
       hasMessage: fs.existsSync(path.join(dir, DECISION_FILES.message)),
+      ...(m.prep?.opinion === undefined ? {} : { opinion: true }),
       ...(finishedAt.has(m.id) ? { finishedAt: finishedAt.get(m.id) } : {}),
       ...(landedAt === undefined ? {} : { landedAt }),
       ...(sentAt === undefined ? {} : { sentAt }),

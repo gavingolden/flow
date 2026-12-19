@@ -14,6 +14,7 @@ import {
   updateDecisionMeta,
   type DecisionMeta,
 } from "./decision-store";
+import { judgeRoot } from "./exec-review-docs";
 import { budgetReached, queuedLimit } from "./exec-review-gates";
 import { overlap, sharesFile } from "./exec-review-overlap";
 import { prepareDied, readPipelineState } from "./exec-review-recheck";
@@ -74,7 +75,7 @@ export type StartResult =
 
 const START_LOCK = { timeoutMs: 5000, pollMs: 25 };
 
-type Claim = { kind: "claimed"; meta: DecisionMeta; worktree: string };
+type Claim = { kind: "claimed"; meta: DecisionMeta; root: string };
 
 /** Runs `fn` holding the one start lock per repo home that `claim` and a packet promotion share. */
 export function withStartLock<T>(home: string, fn: () => T): T {
@@ -94,10 +95,13 @@ function claim(
     if (read.kind === "unreadable") {
       return { kind: "blocked", blockedBy: "state-unreadable" };
     }
-    if (read.kind === "gone" || !read.state.worktree) {
+    if (
+      read.kind === "gone" ||
+      (!read.state.worktree && meta.pauseKey !== "first-questions")
+    ) {
       return { kind: "spawn-failed" };
     }
-    const worktree = read.state.worktree;
+    const root = judgeRoot(read.state);
     const start = canStart(meta, listDecisions(home), deps.pidAlive);
     if (!start.ok) return { kind: "blocked", blockedBy: start.blockedBy };
     const limit = queuedLimit(home, meta, read.state, deps);
@@ -111,7 +115,7 @@ function claim(
     });
     return claimed === null
       ? { kind: "lost" }
-      : { kind: "claimed", meta, worktree };
+      : { kind: "claimed", meta, root };
   });
 }
 
@@ -136,7 +140,7 @@ export function startJudge(
     "--stderr",
     `${dir}/judge.err`,
     "--cwd",
-    c.worktree,
+    c.root,
     "--",
     "flow-exec-review",
     "judge",

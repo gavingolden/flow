@@ -43,7 +43,7 @@ The waiter prints `{"outcome","events","wakeFile","reread"}`.
 
 Event kinds: `transition` (from, to), `new`, `gone`, `merged-out-of-band`,
 `stale`, `idle`, `scope-changed`, `new-candidate`, `decision-ready` (slug,
-decisionId, outcome `message` or `escalation`), `reply` (slug, decisionId),
+decisionId, outcome `message`, `escalation` or `owner-line`), `reply` (slug, decisionId),
 `mode-changed` (from, to) and `limit-reached` (text). What to do for each is in
 [decision-rules.md](decision-rules.md).
 

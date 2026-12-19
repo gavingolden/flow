@@ -67,7 +67,7 @@ export type WakeEvent = {
   /** `limit-reached` only: the summary the owner is to read, when the log line carries one. */
   text?: string;
   /** `decision-ready` only: what Finish left in the decision folder. */
-  outcome?: "message" | "escalation";
+  outcome?: "message" | "escalation" | "owner-line";
 };
 
 export const STALE_DAYS = 7;

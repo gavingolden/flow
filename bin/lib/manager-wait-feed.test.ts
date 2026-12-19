@@ -23,6 +23,27 @@ const feed = (cursor: FeedCursor | null) =>
   collectFeed({ home, repo: "flow", mode: "drive", slugs: ["feat"], cursor });
 
 describe("the feed's reads of the log", () => {
+  it("wakes with outcome owner-line for a decision that left only an owner line", () => {
+    fs.writeFileSync(logFile(), "");
+    fs.mkdirSync(decisionDir(home, "d-1"), { recursive: true });
+    fs.writeFileSync(
+      path.join(decisionDir(home, "d-1"), DECISION_FILES.ownerLine),
+      "feat: the manager could not form an opinion",
+    );
+    const start = feed(null).cursor;
+    fs.appendFileSync(logFile(), `${line}\n`);
+
+    expect(feed(start).events).toEqual([
+      {
+        kind: "decision-ready",
+        slug: "feat",
+        repo: "flow",
+        decisionId: "d-1",
+        outcome: "owner-line",
+      },
+    ]);
+  });
+
   it("puts a limit alert's summary text on the limit-reached event", () => {
     fs.writeFileSync(logFile(), "");
     const start = feed(null).cursor;

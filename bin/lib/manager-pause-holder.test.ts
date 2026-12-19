@@ -117,6 +117,15 @@ describe("pauseHolder: blocked and escalated", () => {
     ).toEqual({ who: "owner", why: "commitment-limit" });
   });
 
+  it("should not give a queued first-questions opinion to the owner for a full commitment cap", () => {
+    expect(
+      who(
+        ev([dec({ state: "queued", opinion: true, createdAt: ago(MIN) })]),
+        ctx({ commitmentsFull: true }),
+      ),
+    ).toEqual({ who: "manager", why: "deciding" });
+  });
+
   it("should give a queued judgment to the owner when the daily budget is reached", () => {
     expect(
       who(ev([dec({ state: "queued" })]), ctx({ budgetReached: true })),

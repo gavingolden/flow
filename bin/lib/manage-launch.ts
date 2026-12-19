@@ -1,5 +1,6 @@
 import { readManagerConfig } from "./manager-config";
 import { MEDIAN_RUN_COST_USD } from "./manager-limits";
+import type { ReadConfigFile } from "./modules-config";
 import { managerAddDirs } from "./manage-checkin";
 import type { ManagerRecord } from "./manager-record";
 import { stateInScope } from "./manager-scope";
@@ -50,12 +51,17 @@ const usd = (n: number): string =>
     maximumFractionDigits: 2,
   });
 
-export function drivingLine(open: number): string {
-  const cfg = readManagerConfig();
+export function drivingLine(open: number, read?: ReadConfigFile): string {
+  const cfg = readManagerConfig(read);
+  const plans =
+    cfg.planApproval === "decide"
+      ? "Plans: the manager may approve (manager.planApproval: decide). "
+      : "Plans: the manager advises and you approve (manager.planApproval: advise). ";
   return (
     `flow manage: driving covers ${open} open pipeline${open === 1 ? "" : "s"}. ` +
     `Ceilings: ${cfg.maxCommitments} runs (about $${usd(cfg.maxCommitments * MEDIAN_RUN_COST_USD)} at the median run cost of $${MEDIAN_RUN_COST_USD}) ` +
     `and $${cfg.dailyBudgetUsd} of decision calls a day. ` +
+    plans +
     "Add --watch to start it without sending."
   );
 }

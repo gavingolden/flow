@@ -7,7 +7,12 @@ import {
   updateDecisionMeta,
 } from "./decision-store";
 import { writePacket } from "./exec-review-assemble";
-import { makeEnv, type Env } from "./exec-review-test-deps";
+import {
+  FQ_REQUEST,
+  firstQuestions,
+  makeEnv,
+  type Env,
+} from "./exec-review-test-deps";
 import { appendManagerLog } from "./manager-log";
 import { managerFile } from "./manager-home";
 import { appendThread } from "./manager-thread";
@@ -137,5 +142,94 @@ describe("rebuilding a packet", () => {
     expect(fs.readFileSync(packet(), "utf8")).toContain(
       "(none since the last finished decision)",
     );
+  });
+});
+
+describe("a first-questions packet", () => {
+  const seedFirst = (id: string) => {
+    firstQuestions(e, {
+      interview: [
+        "Q1. Which store? still-open",
+        "  a) sqlite — adds: 1 file; removes: nothing",
+        "  b) json files, as c) names",
+        "  c) a database server",
+        "  d) b's parts plus a",
+        "  Recommended: a — fewer files [confidence: high]",
+        "  Flips if: the data is hand-edited.",
+      ].join("\n"),
+    });
+    return e.seed({
+      id,
+      kind: "interview",
+      pauseKey: "first-questions",
+      stamp: "triage-pending-interview@2026-10-26T00:00:00.000Z",
+      prep: {
+        settle: [],
+        finalExchange: false,
+        oneWay: { words: [], paths: [] },
+        opinion: { fingerprint: "f" },
+      },
+    });
+  };
+  const build = (id: string) => {
+    const m = seedFirst(id);
+    expect(writePacket(e.repoHome, m, e.deps()).ok).toBe(true);
+    return fs.readFileSync(
+      path.join(decisionDir(e.repoHome, id), "packet.md"),
+      "utf8",
+    );
+  };
+  const optionLines = (text: string) =>
+    text.split("\n").filter((l) => /^\s*[a-d]\) /.test(l));
+
+  it("holds the request before the questions, the opinion task line, no pick and no thread", () => {
+    appendThread(e.repoHome, "feat", "first-questions", {
+      ts: "2026-10-26T01:00:00.000Z",
+      from: "pipeline",
+      text: "PIPELINE-REPLY Recommended: a",
+    });
+    const text = build("int-1");
+    expect(text.indexOf(FQ_REQUEST)).toBeGreaterThan(-1);
+    expect(text.indexOf(FQ_REQUEST)).toBeLessThan(text.indexOf("Which store?"));
+    expect(text).toContain(
+      "opinion only: nothing you return is sent as an answer",
+    );
+    expect(text).not.toContain("Recommended:");
+    expect(text).not.toContain("Flips if:");
+    expect(text).not.toContain("PIPELINE-REPLY");
+    expect(text).toContain("(hidden for a first-questions opinion)");
+  });
+
+  it("lists the repo checkout and the decision folder as readable, not the state dir", () => {
+    const text = build("int-2");
+    expect(text).toContain(`- ${path.join(e.root, e.repoName)}`);
+    expect(text).not.toContain(e.stateDir);
+  });
+
+  it("keeps each option's letter and text, in an order fixed by the decision id", () => {
+    const a = optionLines(build("int-3"));
+    const m = readDecisionMeta(e.repoHome, "int-3")!;
+    expect(writePacket(e.repoHome, m, e.deps()).ok).toBe(true);
+    const again = optionLines(
+      fs.readFileSync(
+        path.join(decisionDir(e.repoHome, "int-3"), "packet.md"),
+        "utf8",
+      ),
+    );
+    expect(again).toEqual(a);
+    expect([...a].sort()).toEqual(
+      [
+        "  a) sqlite — adds: 1 file; removes: nothing",
+        "  b) json files, as c) names",
+        "  c) a database server",
+        "  d) b's parts plus a",
+      ].sort(),
+    );
+    const orders = new Set(
+      ["x1", "x2", "x3", "x4", "x5", "x6"].map((id) =>
+        optionLines(build(id)).join("|"),
+      ),
+    );
+    expect(orders.size).toBeGreaterThan(1);
   });
 });

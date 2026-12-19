@@ -5,7 +5,10 @@
  * prepared a message also stands for a repeat after Finish, which appended the
  * message to the thread and so changed the evidence key, for as long as nothing
  * new has reached the pause: the same stamp, the same documents, no newer owner
- * prompt, and no pipeline reply after the message or its send.
+ * prompt, and no pipeline reply after the message or its send. A finished
+ * first-questions opinion stands for its pipeline, stamp and documents whatever
+ * the thread does, because the pipeline's reply to the note would otherwise
+ * read as new evidence and buy a second call.
  */
 
 import {
@@ -58,6 +61,14 @@ export function existingDecision(a: {
       return false;
     }
     if (d.state === "finished" && !docsUnchanged(d)) return false;
+    if (
+      d.state === "finished" &&
+      d.result?.opinion === true &&
+      d.slug === a.state.slug &&
+      d.stamp === a.stamp
+    ) {
+      return true;
+    }
     if (d.evidenceKey === a.evidenceKey) return true;
     return (
       d.state === "finished" &&

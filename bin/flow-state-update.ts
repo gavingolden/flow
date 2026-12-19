@@ -49,6 +49,7 @@
  */
 
 import * as fs from "node:fs";
+import { roundShape } from "./lib/exec-review-blind";
 import {
   PIPELINE_PHASES,
   PIPELINE_PHASE_SET,
@@ -341,6 +342,14 @@ export function runUpdate(
   if (parsed.interviewStdin) {
     const raw = fs.readFileSync(0, "utf8");
     parsed.interview = raw.endsWith("\n") ? raw.slice(0, -1) : raw;
+    const shape =
+      parsed.phase === "triage-pending-interview"
+        ? roundShape(parsed.interview)
+        : null;
+    if (shape && !shape.ok) {
+      console.error(`round-shape: ${shape.reason}`);
+      return 2;
+    }
   }
   const resolveSlug = deps.resolveSlug ?? (() => resolveSlugAmbient());
   const slug = parsed.slug ?? resolveSlug();

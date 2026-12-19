@@ -5,12 +5,19 @@
 
 import { createHash } from "node:crypto";
 import * as path from "node:path";
+import { pauseKeyForPhase } from "./decision-store";
 import { stripCharterSection } from "./exec-charter";
+import { blindRound, roundFingerprint } from "./exec-review-blind";
 import type { ExecReviewDeps } from "./exec-review-shared";
 import { withoutConditions } from "./manager-conditions";
 import { repoNameForPath } from "./manager-scope";
 import { readLastPause, type PauseSlots } from "./pause-capture";
-import { FINISHED_PHASE_SET, listStates, type PipelineState } from "./state";
+import {
+  FINISHED_PHASE_SET,
+  listStates,
+  requestFilePath,
+  type PipelineState,
+} from "./state";
 
 export function readOptional(
   deps: Pick<ExecReviewDeps, "readFile">,
@@ -21,6 +28,11 @@ export function readOptional(
   } catch {
     return null;
   }
+}
+
+/** Where a decision's call runs and reads: the pipeline's working copy, or its repo checkout before it has one. */
+export function judgeRoot(state: PipelineState): string {
+  return state.worktree || state.repo;
 }
 
 export function planPath(worktree: string): string {
@@ -63,12 +75,41 @@ export function renderPause(slots: PauseSlots): string {
   ).join("\n\n");
 }
 
+const isFirstQuestions = (kind: "plan" | "interview", state: PipelineState) =>
+  kind === "interview" && pauseKeyForPhase(state.phase) === "first-questions";
+
+/** The owner's request as the pipeline saved it; null when missing or empty. */
+export function readRequest(
+  state: PipelineState,
+  deps: Pick<ExecReviewDeps, "readFile" | "stateDir">,
+): string | null {
+  const text = readOptional(deps, requestFilePath(state.slug, deps.stateDir));
+  return text === null || text.trim() === "" ? null : text;
+}
+
 /** The documents the call judges: the whole plan and its review, or the whole interview round. */
 export function judgedDocuments(
   kind: "plan" | "interview",
   state: PipelineState,
   deps: Pick<ExecReviewDeps, "readFile" | "stateDir">,
 ): Array<{ name: string; body: string }> {
+  if (isFirstQuestions(kind, state)) {
+    const round = blindRound(state.interview ?? "");
+    return [
+      {
+        name: "request",
+        body:
+          readRequest(state, deps) ??
+          "(the original request could not be read)",
+      },
+      {
+        name: "questions",
+        body: round.ok
+          ? round.text
+          : "(the round's questions could not be read)",
+      },
+    ];
+  }
   const worktree = state.worktree ?? "";
   const plan = readOptional(deps, planPath(worktree));
   if (kind === "plan") {
@@ -98,12 +139,25 @@ export function judgedDocuments(
     : [{ name: "interview", body: "(no interview record was found)" }];
 }
 
-/** A sha256 over the judged documents' names and bodies, in order. */
+/** A sha256 over the judged documents' names and bodies, in order; for first questions, over the request and the round's fingerprint, so a cosmetic re-save of the round changes nothing. */
 export function judgedDigest(
   kind: "plan" | "interview",
   state: PipelineState,
   deps: Pick<ExecReviewDeps, "readFile" | "stateDir">,
 ): string {
+  if (isFirstQuestions(kind, state)) {
+    const round = blindRound(state.interview ?? "");
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          readRequest(state, deps),
+          round.ok
+            ? roundFingerprint(round.questions)
+            : (state.interview ?? ""),
+        ]),
+      )
+      .digest("hex");
+  }
   return createHash("sha256")
     .update(
       JSON.stringify(

@@ -5,6 +5,7 @@ import {
   DEFAULT_MAX_COMMITMENTS,
   DEFAULT_MAX_EXCHANGES_PER_PAUSE,
   DEFAULT_PARKED_AFTER_DAYS,
+  DEFAULT_PLAN_APPROVAL,
   readManagerConfig,
 } from "./manager-config";
 
@@ -13,6 +14,7 @@ const LIMIT_DEFAULTS = {
   maxExchangesPerPause: 5,
   maxCommitments: 30,
   parkedAfterDays: 7,
+  planApproval: "advise",
 };
 
 describe("readManagerConfig", () => {
@@ -101,5 +103,17 @@ describe("readManagerConfig", () => {
         ),
       ).toMatchObject(LIMIT_DEFAULTS);
     }
+  });
+
+  it("should read planApproval as decide only for the exact string decide", () => {
+    expect(
+      readManagerConfig(cfg({ planApproval: "decide" })).planApproval,
+    ).toBe("decide");
+    for (const v of ["advise", "Decide", "", 1, null, true, undefined]) {
+      expect(readManagerConfig(cfg({ planApproval: v })).planApproval).toBe(
+        "advise",
+      );
+    }
+    expect(DEFAULT_PLAN_APPROVAL).toBe("advise");
   });
 });

@@ -76,12 +76,15 @@ function readNew(
 function outcomeOf(
   home: string,
   id: string,
-): "message" | "escalation" | undefined {
+): "message" | "escalation" | "owner-line" | undefined {
   try {
     const dir = decisionDir(home, id);
     if (fs.existsSync(path.join(dir, DECISION_FILES.message))) return "message";
     if (fs.existsSync(path.join(dir, DECISION_FILES.escalation))) {
       return "escalation";
+    }
+    if (fs.existsSync(path.join(dir, DECISION_FILES.ownerLine))) {
+      return "owner-line";
     }
   } catch {
     // an id that is not a folder name has no outcome

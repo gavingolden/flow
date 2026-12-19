@@ -48,11 +48,18 @@ function taskBody(input: {
   readablePaths: string[];
   finalExchange: boolean;
   settle: string[];
+  opinion: boolean;
 }): string {
   const lines = [
     `kind: ${input.kind}`,
     `files you may read:\n${input.readablePaths.map((p) => `- ${p}`).join("\n") || "(none)"}`,
   ];
+  if (input.opinion) {
+    lines.push(
+      'pause: first questions — opinion only: nothing you return is sent as an answer. Give "goal" as your own reading of the request section.',
+      "Each question's options are listed in a random order under their original letters; answer with those letters.",
+    );
+  }
   if (input.finalExchange) {
     lines.push(
       "This is the last exchange: state both positions, the pipeline's and yours, in the verdict.",
@@ -79,6 +86,7 @@ export function buildDecisionPacket(input: {
   readablePaths: string[];
   finalExchange: boolean;
   settle: string[];
+  opinion: boolean;
   moveOut?: { limit: number; write: (name: string, body: string) => string };
 }): BuiltPacket {
   const standing = input.standing
@@ -103,7 +111,12 @@ export function buildDecisionPacket(input: {
     ...input.judged.map((j) => fixed(`judged-${j.name}`, j.body)),
     ...input.extracts,
     fixed("task", taskBody(input)),
-    fixed("thread", thread || "(no earlier exchange)"),
+    fixed(
+      "thread",
+      input.opinion
+        ? "(hidden for a first-questions opinion)"
+        : thread || "(no earlier exchange)",
+    ),
     fixed("owner-prompts", owner || "(none since the last finished decision)"),
   ];
   if (input.moveOut) {

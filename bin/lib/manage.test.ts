@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { drivingLine } from "./manage-launch";
 import {
   orchestratorWindowName,
   runManageCli,
@@ -172,6 +173,19 @@ describe("a first start", () => {
     expect(logs.indexOf(line!)).toBeLessThan(
       logs.findIndex((l) => l.includes("started")),
     );
+  });
+
+  it("names whether the manager approves plans or only advises", () => {
+    expect(drivingLine(1, () => undefined)).toContain(
+      "Plans: the manager advises and you approve (manager.planApproval: advise).",
+    );
+    expect(
+      drivingLine(1, () => ({ manager: { planApproval: "decide" } })),
+    ).toContain(
+      "Plans: the manager may approve (manager.planApproval: decide).",
+    );
+    runManageCli(REPO, opts());
+    expect(logs.find((l) => l.includes("Ceilings"))).toContain("Plans:");
   });
 
   it("--watch starts in watch mode and prints no ceilings line", () => {

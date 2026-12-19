@@ -13781,3 +13781,83 @@ describe("no caller of a removed manager command is left", () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe("first-questions opinion anchors", () => {
+  // The prose that makes a first-questions opinion work: the rules the pipeline
+  // follows when the manager's view arrives, the reply forms the owner types,
+  // the full-question digest the manager's blind brief is cut from, and the
+  // manager window's rows. Losing one leaves a code path with no instruction.
+  const ROOT = path.resolve(HERE, "..");
+  const REFS = "skills/pipeline/flow-pipeline/references";
+  const read = (p: string) =>
+    fs.readFileSync(path.join(ROOT, p), "utf8").replace(/\s+/g, " ");
+  const expectAll = (p: string, phrases: string[]) => {
+    const text = read(p);
+    for (const phrase of phrases)
+      expect(text, `${p}: ${phrase}`).toContain(phrase);
+  };
+
+  it("the message rules print the manager's view verbatim and adopt advised conditions only on approve", () => {
+    expectAll(`${REFS}/manager-messages.md`, [
+      "### ❓ The manager's view",
+      "Print that text verbatim as your whole reply",
+      "keep its `Manager's picks:` line and decision id",
+      "flow-manager-msg adopt --id",
+      "`approve without conditions` approves without running `adopt`",
+      "a redirect loops to step 3 without running it",
+      "Never write a condition into the plan by hand",
+    ]);
+    expectAll(`${REFS}/phases/step-04-approval.md`, ["flow-manager-msg adopt"]);
+  });
+
+  it("the playbook parses `manager` and `<n><letter> manager` and keeps owner-picks questions with the owner", () => {
+    expectAll(`${REFS}/interview-playbook.md`, [
+      "`manager` and `<n><letter> manager`",
+      "`Manager's picks:` line of the newest accepted opinion note",
+      "`2b manager`",
+      "With no accepted opinion note for this round, say so and keep the pause",
+      "never settles an `OWNER PICKS —` question",
+      "name the manager's letter and ask the owner to type it",
+      "starting `Goal as I read it:`",
+    ]);
+    expectAll(`${REFS}/redirect-handling.md`, [
+      "`manager` or `<n><letter> manager`",
+    ]);
+  });
+
+  it("step 1 writes the full question shape, a triaging write between rounds, and loops to item 1", () => {
+    expectAll(`${REFS}/phases/step-01-triage.md`, [
+      "Write every `still-open` question in full",
+      "flow-state-update --phase triaging --interview-stdin",
+      "Repeat from item 1 above for a non-empty frontier",
+      "flow-state-update --phase triage-pending-interview --interview-stdin",
+      '{"covered":true}',
+      "The manager's view usually arrives within a few minutes; answer now or wait.",
+    ]);
+  });
+
+  it("compaction keeps the newest opinion note's picks", () => {
+    expectAll("references/compact-anchors.md", [
+      "The newest opinion note's decision id and its `Manager's picks:` line",
+    ]);
+  });
+
+  it("the manager window's rules route a clarification, an owner line and an opinion note", () => {
+    expectAll("skills/pipeline/flow-manage/references/decision-rules.md", [
+      "`triage-pending-clarification` (new)",
+      "only the owner can clarify",
+      "naming `flow attach <slug>`",
+      "outcome `owner-line`",
+      "TELL THE OWNER about <slug>",
+      '`state: "no-opinion"`',
+      "manager.planApproval: advise",
+    ]);
+    expectAll("skills/pipeline/flow-manage/references/wake-protocol.md", [
+      "`escalation` or `owner-line`",
+    ]);
+    expectAll("references/executive-review.md", [
+      "At first questions (the task section says opinion only)",
+      "OWNER PICKS —",
+    ]);
+  });
+});

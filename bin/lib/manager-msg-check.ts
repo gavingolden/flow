@@ -106,35 +106,42 @@ function judge(a: Args, deps: MsgDeps): MsgResult {
   };
 }
 
-/** Plan first, then state: a retry after a failed state write finds the conditions already in the plan and adds nothing. */
+/** The state with `conditions` added: the plan first (`appendConditions`), then their ids into `approvalConditions`, so a retry after a failed state write finds them already in the plan and adds nothing. The state is returned, not written. */
+export function withConditions(
+  id: string,
+  conditions: string[],
+  state: PipelineState,
+  deps: Pick<MsgDeps, "readPlan" | "writePlan">,
+): PipelineState {
+  if (conditions.length === 0) return state;
+  const held = state.approvalConditions ?? [];
+  const plan = deps.readPlan(state);
+  let ids: string[];
+  if (plan !== null) {
+    const r = appendConditions(plan, conditions, id);
+    if (r.text !== plan) deps.writePlan(state, r.text);
+    ids = r.ids;
+  } else {
+    ids = conditions.map((_, i) => `C${held.length + i + 1}`);
+  }
+  const added = ids.map((cid, i) => ({
+    id: cid,
+    text: conditions[i] ?? "",
+    decisionId: id,
+  }));
+  return { ...state, approvalConditions: [...held, ...added] };
+}
+
 function apply(
   id: string,
   conditions: string[],
   state: PipelineState,
   deps: MsgDeps,
 ): void {
-  const held = state.approvalConditions ?? [];
-  let added: NonNullable<PipelineState["approvalConditions"]> = [];
-  if (conditions.length > 0) {
-    const plan = deps.readPlan(state);
-    let ids: string[];
-    if (plan !== null) {
-      const r = appendConditions(plan, conditions, id);
-      if (r.text !== plan) deps.writePlan(state, r.text);
-      ids = r.ids;
-    } else {
-      ids = conditions.map((_, i) => `C${held.length + i + 1}`);
-    }
-    added = ids.map((cid, i) => ({
-      id: cid,
-      text: conditions[i] ?? "",
-      decisionId: id,
-    }));
-  }
+  const next = withConditions(id, conditions, state, deps);
   deps.writeState({
-    ...state,
+    ...next,
     appliedDecisions: [...(state.appliedDecisions ?? []), id],
-    ...(added.length > 0 ? { approvalConditions: [...held, ...added] } : {}),
   });
 }
 

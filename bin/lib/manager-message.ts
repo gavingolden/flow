@@ -125,11 +125,13 @@ export function prepareNote(a: {
   stamp: string;
   by: "manager" | "owner";
   text: string;
+  why?: string;
 }): Prepared {
   const why =
-    a.by === "owner"
+    a.why ??
+    (a.by === "owner"
       ? "the owner's own words, passed on unchanged"
-      : "an instruction the owner gave that applies to this pipeline";
+      : "an instruction the owner gave that applies to this pipeline");
   return assemble("note", a, why, a.text);
 }
 

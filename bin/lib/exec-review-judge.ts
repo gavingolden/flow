@@ -13,6 +13,7 @@ import {
   transitionDecision,
   type DecisionMeta,
 } from "./decision-store";
+import { judgeRoot } from "./exec-review-docs";
 import { finishDecision } from "./exec-review-finish";
 import { logPayload, type JudgeRecord } from "./exec-review-outcome";
 import { withFinishLock } from "./exec-review-reap";
@@ -56,7 +57,7 @@ export function runJudge(
       effort,
       addDirs: [home],
     }),
-    { cwd: state?.worktree ?? home },
+    { cwd: state ? judgeRoot(state) : home },
   );
   const text =
     envelope.ran === true

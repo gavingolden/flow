@@ -3,20 +3,25 @@
  * flow-manager-msg — a pipeline's receipt check for a manager message.
  *
  *   check   --from <name> --id <decision id> --stamp <stamp> [--slug <s>]
+ *   adopt   --id <decision id> --stamp <stamp> [--slug <s>]
  *   covered [--slug <s>]
  *
- * Both print one JSON line and exit 0, a refusal included; a usage error
- * writes one plain line to stderr and exits 2. `check` never runs in an
- * manager window (`FLOW_MANAGER=1`) or without a pipeline slug: that
+ * Each prints one JSON line and exits 0, a refusal included; a usage error
+ * writes one plain line to stderr and exits 2. `check` and `adopt` never run
+ * in a manager window (`FLOW_MANAGER=1`) or without a pipeline slug: that
  * window must not mark a decision applied or add conditions to a plan the
- * pipeline never received. All logic is in lib/manager-msg-check.ts.
+ * pipeline never received. `adopt` adds an advised plan approval's conditions
+ * after the owner types approve. The logic is in lib/manager-msg-check.ts and
+ * lib/manager-msg-adopt.ts.
  */
 
+import { adoptConditions } from "./lib/manager-msg-adopt";
 import { checkMessage, covered } from "./lib/manager-msg-check";
 import { coverDeps, msgDeps, type MsgOptions } from "./lib/manager-msg-deps";
 import { resolveSlugFromEnv } from "./lib/session-identity";
 
 const USAGE = `usage: flow-manager-msg check --from <name> --id <decision id> --stamp <stamp> [--slug <s>]
+       flow-manager-msg adopt --id <decision id> --stamp <stamp> [--slug <s>]
        flow-manager-msg covered [--slug <s>]`;
 
 export type MsgCliDeps = {
@@ -50,14 +55,18 @@ export function run(argv: string[], deps: MsgCliDeps = {}): number {
     return 2;
   };
   const [sub, ...rest] = argv;
-  if (sub !== "check" && sub !== "covered") {
+  if (sub !== "check" && sub !== "adopt" && sub !== "covered") {
     return usage(
       sub ? `unknown subcommand: ${sub}` : "a subcommand is required",
     );
   }
   const f = flags(
     rest,
-    sub === "check" ? ["from", "id", "stamp", "slug"] : ["slug"],
+    sub === "check"
+      ? ["from", "id", "stamp", "slug"]
+      : sub === "adopt"
+        ? ["id", "stamp", "slug"]
+        : ["slug"],
   );
   if (typeof f === "string") return usage(f);
   const slug = f.slug ?? resolveSlugFromEnv(env);
@@ -70,13 +79,20 @@ export function run(argv: string[], deps: MsgCliDeps = {}): number {
     return 0;
   }
   if (env.FLOW_MANAGER === "1" || env.FLOW_MANAGER_REPO) {
-    return usage("check does not run in a manager window");
+    return usage(`${sub} does not run in a manager window`);
   }
   const ambient = resolveSlugFromEnv(env);
   if (f.slug && ambient && f.slug !== ambient) {
     return usage(`--slug ${f.slug} is not this pipeline (${ambient})`);
   }
   if (!slug) return usage("no slug given and no FLOW_SLUG in the environment");
+  if (sub === "adopt") {
+    if (!f.id || !f.stamp) return usage("adopt requires --id and --stamp");
+    out(
+      `${JSON.stringify(adoptConditions({ slug, id: f.id, stamp: f.stamp }, msgDeps(slug, options)))}\n`,
+    );
+    return 0;
+  }
   if (!f.from || !f.id || !f.stamp) {
     return usage("check requires --from, --id and --stamp");
   }

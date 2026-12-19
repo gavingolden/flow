@@ -153,6 +153,7 @@ export function renderSamples(): string {
   });
   const escalation = renderOutbox({
     messages: [],
+    told: [],
     dropped: [],
     noReply: [],
     escalations: [

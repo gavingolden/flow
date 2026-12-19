@@ -106,6 +106,87 @@ describe("a verdict file written by a stub", () => {
   });
 });
 
+describe("plan approval under manager.planApproval", () => {
+  const advise = () =>
+    finishDecision(
+      { repo: e.repoName, decisionId: "plan-a" },
+      e.deps({ readConfig: () => ({ manager: { planApproval: "advise" } }) }),
+    );
+  const withConditions = () => {
+    const m = landed({
+      prep: prep({ settle: ["Q1 lacks confidence"] }),
+    });
+    judgeJson(m.id);
+    verdictJson(
+      m.id,
+      goodVerdict({
+        settled: [{ item: "Q1 lacks confidence", how: "condition" }],
+        points: ["Confirm Q1 before building"],
+      }),
+    );
+    return m;
+  };
+
+  it("advise turns a plan approve into a note", () => {
+    const m = withConditions();
+    const plan = fs.readFileSync(
+      path.join(e.wt, ".flow-tmp", "plan.md"),
+      "utf8",
+    );
+
+    const r = advise();
+
+    expect(r).toMatchObject({ action: "note", messageKind: "note" });
+    const text = read(m.id, "message.md");
+    expect(parseMessageHead(text)).toMatchObject({
+      kind: "note",
+      by: "manager",
+    });
+    expect(text).toContain(
+      "The manager would approve this plan with these conditions:",
+    );
+    expect(text).toContain("1. Confirm Q1 before building");
+    expect(text).toContain("approve without conditions adds none");
+    expect(readDecisionMeta(e.repoHome, m.id)).toMatchObject({
+      result: {
+        action: "note",
+        opinion: true,
+        conditions: ["Confirm Q1 before building"],
+      },
+    });
+    expect(readDecisionMeta(e.repoHome, m.id)?.prep?.ownerNote).toContain(
+      "I would approve its plan",
+    );
+    expect(
+      fs.readFileSync(path.join(e.wt, ".flow-tmp", "plan.md"), "utf8"),
+    ).toBe(plan);
+    const line = log().find((l) => l.decision?.decisionId === m.id);
+    expect(line?.decision).toMatchObject({
+      action: "note",
+      messageKind: "note",
+    });
+  });
+
+  it("decide keeps the approve message", () => {
+    const m = withConditions();
+    const r = finish(m.id);
+    expect(r).toMatchObject({ action: "approve", messageKind: "approve" });
+  });
+
+  it("advise leaves a redirect as it is", () => {
+    const m = landed();
+    judgeJson(m.id);
+    verdictJson(
+      m.id,
+      goodVerdict({ decision: "redirect", points: ["Fix the plan"] }),
+    );
+    expect(advise()).toMatchObject({
+      action: "redirect",
+      messageKind: "redirect",
+    });
+  });
+});
+
 describe("no verdict", () => {
   it("gives an escalation and starts no retry", () => {
     const m = landed();

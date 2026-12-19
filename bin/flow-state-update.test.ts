@@ -31,6 +31,9 @@ vi.mock("./lib/tmux", () => tmuxMock);
 
 let dir!: string;
 
+const OPEN_ROUND =
+  "Q1. Scope? still-open\n  a) whole repo\n  b) one file\n  Recommended: a — simplest";
+
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "flow-state-update-"));
 });
@@ -1074,19 +1077,20 @@ describe("--interview-stdin (spawned binary)", () => {
     const r = run(
       "plain",
       ["--phase", "triage-pending-interview", "--interview-stdin"],
-      "Q1: scope\nA: whole repo\n",
+      `${OPEN_ROUND}\n`,
     );
     expect(r.status).toBe(0);
     // The single trailing newline a heredoc appends is stripped.
-    expect(readInterview("plain")).toBe("Q1: scope\nA: whole repo");
+    expect(readInterview("plain")).toBe(OPEN_ROUND);
   });
 
   it("round-trips shell metacharacters and a leading --- byte-for-byte", () => {
     seedState("meta");
     const digest =
       "---\n" +
-      "Q1: Run `echo $HOME` to print it?\n" +
-      "A: Cost is $(date) at the `$PATH` boundary.\n" +
+      "Q1. Run `echo $HOME` to print it? still-open\n" +
+      "  Cost is $(date) at the `$PATH` boundary.\n" +
+      "  Recommended: none — genuinely open\n" +
       "Trailing prose line.";
     const r = run(
       "meta",
@@ -1115,21 +1119,123 @@ describe("--interview-stdin (spawned binary)", () => {
     const r1 = run(
       "rounds",
       ["--phase", "triage-pending-interview", "--interview-stdin"],
-      "Q1: scope\nA: whole repo\n",
+      `${OPEN_ROUND}\n`,
     );
     expect(r1.status).toBe(0);
-    expect(readInterview("rounds")).toBe("Q1: scope\nA: whole repo");
+    expect(readInterview("rounds")).toBe(OPEN_ROUND);
 
     const r2 = run(
       "rounds",
       ["--phase", "triage-pending-interview", "--interview-stdin"],
-      "Q1: scope\nA: whole repo\nQ2: budget\nA: unbounded\n",
+      `${OPEN_ROUND}\nQ2. Budget? still-open\n  Say a number.\n  Recommended: none — genuinely open\n`,
     );
     expect(r2.status).toBe(0);
     // Round 2's digest fully replaces round 1's — no trace of a merge.
     expect(readInterview("rounds")).toBe(
-      "Q1: scope\nA: whole repo\nQ2: budget\nA: unbounded",
+      `${OPEN_ROUND}\nQ2. Budget? still-open\n  Say a number.\n  Recommended: none — genuinely open`,
     );
+  });
+});
+
+describe("round shape (spawned binary)", () => {
+  let home!: string;
+  let stateDir!: string;
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(here, "..");
+
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "flow-round-shape-"));
+    stateDir = path.join(home, ".flow", "state");
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(stateDir, "shape.json"),
+      JSON.stringify({
+        slug: "shape",
+        phase: "triaging",
+        repo: "/tmp/repo",
+        updatedAt: "2026-04-30T12:00:00Z",
+      }),
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  function save(phase: string, digest: string) {
+    return spawnSync(
+      "bun",
+      [
+        "bin/flow-state-update.ts",
+        "shape",
+        "--phase",
+        phase,
+        "--interview-stdin",
+      ],
+      {
+        cwd: repoRoot,
+        encoding: "utf8",
+        input: `${digest}\n`,
+        env: { ...process.env, HOME: home },
+      },
+    );
+  }
+
+  function saved(): { phase: string; interview?: string } {
+    return JSON.parse(
+      fs.readFileSync(path.join(stateDir, "shape.json"), "utf8"),
+    );
+  }
+
+  it("should reject a title-only open question and leave the state file unchanged", () => {
+    const r = save(
+      "triage-pending-interview",
+      "Q1. What now? still-open\n  Recommended: a — x",
+    );
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("round-shape: Q1 has only its title");
+    expect(saved()).toMatchObject({ phase: "triaging" });
+    expect(saved().interview).toBeUndefined();
+  });
+
+  it("should reject an open question with no Recommended line", () => {
+    const r = save(
+      "triage-pending-interview",
+      "Q1. What now? still-open\n  a) one\n  b) two",
+    );
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("round-shape: Q1 has no Recommended: line");
+    expect(saved().interview).toBeUndefined();
+  });
+
+  it.each([
+    ["a full round", OPEN_ROUND],
+    [
+      "a prose-only question",
+      "Q1. Name it? still-open\n  A short name.\n  Recommended: export-run",
+    ],
+    [
+      "a genuinely open question",
+      "Q1. Anything? still-open\n  Tell me.\n  Recommended: none — genuinely open",
+    ],
+    [
+      "the goal question asked alone",
+      "Q1. OWNER PICKS — which goal? still-open\n  a) one\n  b) two\n  Recommended: a — closest",
+    ],
+    [
+      "the one-pause solutions menu",
+      "Goal as I read it: ship it\nQ1. OWNER PICKS — which solution? still-open\n  a) small — adds: 1; removes: 0; build: small\n  b) b's bigger — adds: 2; removes: 1; build: large\n  Recommended: a — least",
+    ],
+  ])("should write %s", (_name, digest) => {
+    const r = save("triage-pending-interview", digest);
+    expect(r.status).toBe(0);
+    expect(saved().interview).toBe(digest);
+  });
+
+  it("should write any digest under --phase triaging", () => {
+    const r = save("triaging", "Q1: scope\nA: whole repo");
+    expect(r.status).toBe(0);
+    expect(saved().interview).toBe("Q1: scope\nA: whole repo");
   });
 });
 

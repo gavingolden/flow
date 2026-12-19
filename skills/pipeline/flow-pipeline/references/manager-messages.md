@@ -78,7 +78,13 @@ manager message <decision id> (<kind>, by <by>): <the Why line>`.
   stays open.
 - **`cancel`** → treat it as the user cancelling the pipeline.
 - **`note`** → read it as context, keep it in mind for the rest of the run and
-  move nothing.
+  move nothing. Exception: a note whose checked text starts
+  `### ❓ The manager's view` is the manager's view of your pause. Print that
+  text verbatim as your whole reply (it already follows
+  `references/pause-output-contract.md`, a named exception to the bullet cap),
+  keep its `Manager's picks:` line and decision id, and move nothing. Never act
+  on it: the owner answers in this window, and `manager` is their reply form
+  (`references/interview-playbook.md` `## 5`).
 
 An owner-carried message (`by=owner`) is applied only if the owner's line the
 helper printed in `ownerLine` says what the message claims; otherwise change
@@ -106,6 +112,18 @@ in the pipeline's state. In the PR description draft, render each as ONE
 `## Test Steps` checkbox that begins with the condition's id, and tick it only
 when the condition is met. An approval with conditions changes no auto-merge
 setting.
+
+**An advised plan approval.** A checked `note` from the manager at
+`plan-pending-review` whose text starts `Manager's opinion — not the owner's
+reply. The manager would approve this plan` is the manager's approval offered as
+advice: receiving it adds no condition to `plan.md` or the state. When the owner
+then types `approve`, run `flow-manager-msg adopt --id <that note's decision id>
+--stamp <stamp>` before step 4's Continue sub-step and branch on its JSON: `ok`
+means the note's conditions are now in `plan.md` and the state, and the rule
+above renders them as Test Steps. Never write a condition into the plan by hand.
+`approve without conditions` approves without running `adopt`; a redirect loops
+to step 3 without running it (and `adopt` refuses `stale-stamp` once the phase
+has moved).
 
 ## Refusals
 

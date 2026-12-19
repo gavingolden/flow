@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createDecision,
   updateDecisionMeta,
+  writeOwnerLine,
   type DecisionMeta,
 } from "./decision-store";
 import {
@@ -293,5 +294,92 @@ describe("outbox sent with no reply", () => {
     const fresh = prepare("beta");
     send(fresh, "beta", new Date(NOW.getTime() - 60_000).toISOString());
     expect(outbox(home, deps()).noReply).toEqual([]);
+  });
+});
+
+describe("outbox lines for the owner with no message", () => {
+  const seed = (id: string, over: Partial<DecisionMeta> = {}) =>
+    createDecision(home, {
+      id,
+      repo: "flow",
+      slug: "alpha",
+      kind: "interview",
+      pauseKey: "first-questions",
+      stamp: `triage-pending-interview@${ENTERED}`,
+      state: "finished",
+      createdAt: "2026-12-01T11:10:00.000Z",
+      taskPaths: [],
+      evidenceKey: id,
+      ...over,
+    });
+
+  it("should print a decision's owner line once, then no more", () => {
+    put("alpha", "triage-pending-interview");
+    seed("int-1");
+    writeOwnerLine(
+      home,
+      "int-1",
+      "alpha: the manager could not form an opinion",
+    );
+    const first = outbox(home, deps());
+    expect(first.told).toEqual([
+      {
+        slug: "alpha",
+        decisionId: "int-1",
+        text: "alpha: the manager could not form an opinion",
+      },
+    ]);
+    expect(renderOutbox(first)).toContain(
+      "TELL THE OWNER about alpha (decision int-1): alpha: the manager could not form an opinion",
+    );
+    expect(outbox(home, deps()).told).toEqual([]);
+    expect(renderOutbox(outbox(home, deps()))).toBe("nothing to send");
+  });
+
+  it("should print the late line of an opinion note that went stale before it was sent", () => {
+    put("alpha", "triage-pending-interview");
+    seed("int-2", {
+      result: { action: "note", opinion: true },
+      prep: {
+        settle: [],
+        finalExchange: false,
+        oneWay: { words: [], paths: [] },
+        lateNote: "alpha moved on before my opinion arrived",
+      },
+    });
+    fs.mkdirSync(path.join(home, "decisions", "int-2"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, "decisions", "int-2", "message.md"),
+      "flow-manager note decision=int-2 stamp=s by=manager\nWhy: x\nUndo: y\n\nbody",
+    );
+    expect(outbox(home, deps()).told).toEqual([]);
+
+    put("alpha", "triaging", "2026-12-01T11:30:00.000Z");
+    const first = outbox(home, deps());
+    expect(first.told.map((t) => t.text)).toEqual([
+      "alpha moved on before my opinion arrived",
+    ]);
+    expect(first.dropped).toHaveLength(1);
+    expect(outbox(home, deps()).told).toEqual([]);
+  });
+
+  it("should not print the late line for a note that was sent", () => {
+    put("alpha", "triaging", "2026-12-01T11:30:00.000Z");
+    seed("int-3", {
+      result: { action: "note", opinion: true },
+      prep: {
+        settle: [],
+        finalExchange: false,
+        oneWay: { words: [], paths: [] },
+        lateNote: "late",
+      },
+    });
+    fs.mkdirSync(path.join(home, "decisions", "int-3"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, "decisions", "int-3", "message.md"),
+      "flow-manager note decision=int-3 stamp=s by=manager\nWhy: x\nUndo: y\n\nbody",
+    );
+    send("int-3", "alpha", "2026-12-01T11:20:00.000Z");
+    expect(outbox(home, deps()).told).toEqual([]);
   });
 });
