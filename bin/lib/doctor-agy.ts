@@ -84,7 +84,7 @@ export function checkAgy(
           details: missing.map(
             (m) => `"${m.model}" (${surfaceLabel(m.surface)})`,
           ),
-          fix: `set ${[...new Set(missing.map((m) => (m.surface.startsWith("research.") ? m.surface : `delegate.models.${m.surface}`)))].join(", ")} in ~/.flow/config.json to a model 'agy models' lists, or upgrade flow`,
+          fix: `set ${[...new Set(missing.map((m) => (m.surface.startsWith("research.") ? m.surface : `delegate.models.${m.surface}`)))].join(", ")} in ~/.flow/config.json to an id from the first column of 'agy models', or upgrade flow`,
         },
       ];
     }

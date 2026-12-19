@@ -519,6 +519,7 @@ describe("readAgyJsonOutcome", () => {
       now: () => 0,
       writeOut: () => {},
       artifactHasContent: () => true,
+      noteOutsideCall: () => {},
     }) as Deps;
 
   it("lifts status/error from a well-formed envelope", () => {
@@ -546,6 +547,7 @@ describe("readAgyJsonOutcome", () => {
       now: () => 0,
       writeOut: () => {},
       artifactHasContent: () => true,
+      noteOutsideCall: () => {},
     };
     expect(readAgyJsonOutcome(d, "/out.json")).toEqual({});
   });
@@ -621,6 +623,7 @@ function makeDeps(overrides: Partial<Deps> = {}): Deps & {
       calls.out.push(line);
     },
     artifactHasContent: () => true,
+    noteOutsideCall: () => {},
     calls,
     ...overrides,
   };
@@ -1514,6 +1517,63 @@ describe("run — --structured-fallback parse-validate-retry-once", () => {
   });
 });
 
+describe("run — outside-call notice hook", () => {
+  const gone = () => ({
+    exitCode: 1,
+    stderr: "invalid model selection: 'X' is not recognized as a known model",
+  });
+
+  it("passes a failed call's task, model, skipReason and failureClass once", () => {
+    const seen: unknown[] = [];
+    const deps = makeDeps({
+      runAgy: gone,
+      noteOutsideCall: (c) => seen.push(c),
+    });
+    run(["--prompt", "hi", "--task", "plan-review", "--model", "m-1"], deps);
+    expect(seen).toEqual([
+      {
+        task: "plan-review",
+        model: "m-1",
+        ran: false,
+        skipReason: "agy-model-unavailable",
+        failureClass: "model-unavailable",
+      },
+    ]);
+  });
+
+  it("passes the requested model even when the envelope carries none", () => {
+    const seen: Array<{ model: string | null }> = [];
+    const deps = makeDeps({
+      agyOnPath: () => false,
+      noteOutsideCall: (c) => seen.push(c),
+    });
+    run(["--prompt", "hi", "--model", "m-2"], deps);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.model).toBe("m-2");
+  });
+
+  it("passes ran:true for a success", () => {
+    const seen: Array<{ ran: boolean }> = [];
+    const deps = makeDeps({ noteOutsideCall: (c) => seen.push(c) });
+    run(["--prompt", "hi", "--model", "m-1"], deps);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.ran).toBe(true);
+  });
+
+  it("leaves stdout and the exit code unchanged when the hook throws", () => {
+    const quiet = makeDeps({ runAgy: gone });
+    const loud = makeDeps({
+      runAgy: gone,
+      noteOutsideCall: () => {
+        throw new Error("boom");
+      },
+    });
+    const args = ["--prompt", "hi", "--model", "m-1"];
+    expect(run(args, loud)).toBe(run(args, quiet));
+    expect(loud.calls.out).toEqual(quiet.calls.out);
+  });
+});
+
 // Real-subprocess spec for the graceful-skip-on-absent-agy path. Unlike the
 // unit test above (which stubs `agyOnPath: () => false`), this spawns the built
 // helper as an actual process so it exercises the un-injected `defaultAgyOnPath`
@@ -1549,7 +1609,7 @@ describe("flow-delegate (subprocess, agy absent from PATH)", () => {
       rmSync(telemetryDir, { recursive: true, force: true });
       const r = spawnSync(bunPath, ["run", HELPER, "--prompt", "x"], {
         encoding: "utf8",
-        env: { ...process.env, PATH: SKIP_PATH },
+        env: { ...process.env, PATH: SKIP_PATH, FLOW_NOTIFY: "0" },
       });
       expect(r.status).toBe(0);
       expect(JSON.parse(r.stdout.trim())).toMatchObject({

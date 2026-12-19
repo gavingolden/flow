@@ -6,8 +6,8 @@
  * EXISTS meaning "the Claude Code model alias for the Step-1b Task
  * subagent" (a `MODEL_ALIASES` value, e.g. "sonnet"). `config.delegate
  * .models.scout` means something else entirely: "delegate scouting to this
- * agy variant instead of spawning the Claude Task subagent" (an agy
- * display-name string, e.g. "Gemini 3.1 Pro (High)"). Same key suffix,
+ * agy variant instead of spawning the Claude Task subagent" (an agy model
+ * id, e.g. "gemini-4-carbon-high"). Same key suffix,
  * opposite meanings, disjoint value grammars — see docs/configuration.md
  * for both rows side by side.
  *
@@ -15,7 +15,10 @@
  * seam (tolerant boundary read, injectable for tests) but deliberately does
  * NOT reuse `readPhaseModel` — that function validates against Claude's
  * `MODEL_ALIASES` enum and would silently drop a well-formed agy variant
- * string like "Gemini 3.1 Pro (High)".
+ * string like "gemini-4-carbon-high".
+ *
+ * A value is the vendor id from the first column of `agy models`; a display
+ * name also works but breaks on a rename (vendor rename of 2026-12-18).
  *
  * This table is the single source of every agy model default; skills and
  * docs name the step and its config key, never a model
@@ -55,21 +58,21 @@ export const DELEGATE_MODEL_DEFAULTS: Record<DelegateSurface, string | null> = {
   // `agy models` stopped offering Argon (2026-12-06), so they moved to Carbon
   // on the vendor's withdrawal and the owner's request, not a new measurement
   // (see the 2026-12-06 addendum in the smoke record).
-  intentGuess: "Gemini 4 Carbon (Medium)",
-  researchGather: "Gemini 4 Carbon (Medium)",
-  blindSurvey: "Gemini 4 Carbon (Medium)",
-  planReview: "Gemini 4 Carbon (Medium)",
-  reviewLens: "Gemini 4 Carbon (High)",
+  intentGuess: "gemini-4-carbon-medium",
+  researchGather: "gemini-4-carbon-medium",
+  blindSurvey: "gemini-4-carbon-medium",
+  planReview: "gemini-4-carbon-medium",
+  reviewLens: "gemini-4-carbon-high",
   // The Gemini re-run of a Claude review lens the content filter refused.
-  lensReroute: "Gemini 4 Carbon (Medium)",
+  lensReroute: "gemini-4-carbon-medium",
   // Structural holds: the adversarial / second voter must be a different
   // vendor from its Gemini counterpart, whatever any bench says.
-  researchRefute: "Claude Opus 5.5 (Medium)",
-  planReviewSecond: "Claude Opus 5.5 (High)",
-  blindSurveySecond: "Claude Opus 5.5 (High)",
+  researchRefute: "claude-opus-5-5-medium",
+  planReviewSecond: "claude-opus-5-5-high",
+  blindSurveySecond: "claude-opus-5-5-high",
   // Second refute voter, and the stand-in refuter when researchRefute
   // collides with researchGather; a different vendor from the Gemini gather.
-  researchRefuteFallback: "Claude Sonnet 5.5 (Medium)",
+  researchRefuteFallback: "claude-sonnet-5-5-medium",
   // null means "use the Claude Task subagent" rather than delegating
   // scouting to an agy variant; setting it runs flow-agy-scout first.
   scout: null,
@@ -94,8 +97,8 @@ export const DEFAULT_DELEGATED_LENSES: readonly DelegatableLens[] = [];
 // Models `agy models` stopped offering (checked 2026-12-06). No default above
 // may name one; delegate-models.test.ts asserts it.
 export const WITHDRAWN_MODELS: readonly string[] = [
-  "Gemini 4 Argon (High)",
-  "Gemini 4 Argon (Medium)",
+  "gemini-4-argon-high",
+  "gemini-4-argon-medium",
   "GPT-OSS 120B (Medium)",
 ];
 
@@ -286,6 +289,20 @@ export function resolveDelegatedLenses(
     if (!out.includes(known)) out.push(known);
   }
   return out;
+}
+
+// The vendor dropped the "4" from names but not ids, and a false match only
+// swaps in a pinned stand-in.
+export function sameAgyModel(a: string, b: string): boolean {
+  const norm = (v: string): string =>
+    v
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .split("-")
+      .filter((seg) => !/^\d+$/.test(seg))
+      .join("-");
+  return norm(a) === norm(b);
 }
 
 /** True for a Claude-family agy variant; the one rule both the lens schema and the refusal re-run key off. */

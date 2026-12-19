@@ -977,6 +977,7 @@ describe("flow-delegate-fanout (subprocess, agy absent from PATH)", () => {
           env: {
             ...process.env,
             PATH: `${SKIP_PATH}:${path.dirname(bunPath)}`,
+            FLOW_NOTIFY: "0",
           },
         },
       );

@@ -52,6 +52,7 @@ import { classifyDelegateSkip } from "./lib/delegate-skip-class";
 import {
   DELEGATE_MODEL_DEFAULTS,
   resolveDelegateModel,
+  sameAgyModel,
 } from "./lib/delegate-models";
 import { judgeGiveUpSec, resolveJudgeLimits } from "./lib/delegate-step-limits";
 import { godurToSec } from "./lib/delegate-timeouts";
@@ -382,10 +383,10 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
   // resolveModels: a config override that collapses judge B onto judge A's
   // model would silently turn "two independent judges" into one judge run
   // twice, so fall back to the OTHER pinned default instead.
-  if (second === first) {
+  if (sameAgyModel(second, first)) {
     const defaultFirst = DELEGATE_MODEL_DEFAULTS.blindSurvey as string;
     const defaultSecond = DELEGATE_MODEL_DEFAULTS.blindSurveySecond as string;
-    second = first === defaultSecond ? defaultFirst : defaultSecond;
+    second = sameAgyModel(first, defaultSecond) ? defaultFirst : defaultSecond;
     console.error(
       `flow-blind-survey: blindSurveySecond resolved equal to blindSurvey ("${first}"); falling back to "${second}".`,
     );

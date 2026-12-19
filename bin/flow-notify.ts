@@ -19,7 +19,7 @@
  *   returns 0 even if the notification never appears.
  *
  * Usage:
- *   flow-notify --status <merged|gated|needs-human|waiting>
+ *   flow-notify --status <merged|gated|needs-human|waiting|review-skipped>
  *               [--slug <slug>] [--reason <text>] [--url <url>] [--tag <tag>]
  *
  * `--reason` is the TLDR sentence at every call site — the pause/terminal
@@ -57,7 +57,13 @@ import {
 } from "./flow-gate-summary";
 import { resolveSlugAmbient } from "./lib/session-identity";
 
-const VALID_STATUSES = new Set(["merged", "gated", "needs-human", "waiting"]);
+const VALID_STATUSES = new Set([
+  "merged",
+  "gated",
+  "needs-human",
+  "waiting",
+  "review-skipped",
+]);
 const MESSAGE_MAX_CHARS = 180;
 const SUBTITLE_DETAIL_MAX_CHARS = 40;
 
@@ -116,7 +122,10 @@ export function parseArgs(argv: string[]): Args | { error: string } {
 export type Payload = { title: string; subtitle: string; message: string };
 
 export function buildPayload(args: Args): Payload {
-  const title = `flow: ${args.status}`;
+  const title =
+    args.status === "review-skipped"
+      ? "flow: outside review"
+      : `flow: ${args.status}`;
   const slug = args.slug ?? "";
   const tag =
     args.status === "needs-human"
@@ -275,7 +284,7 @@ export function run(argv: string[], deps?: Partial<Deps>): number {
   if ("error" in parsed) {
     console.error(`flow-notify: ${parsed.error}`);
     console.error(
-      "usage: flow-notify --status <merged|gated|needs-human|waiting> [--slug <slug>] [--reason <text>] [--url <url>] [--tag <tag>]",
+      "usage: flow-notify --status <merged|gated|needs-human|waiting|review-skipped> [--slug <slug>] [--reason <text>] [--url <url>] [--tag <tag>]",
     );
     return 2;
   }

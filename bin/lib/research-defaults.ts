@@ -1,6 +1,7 @@
 import {
   DELEGATE_MODEL_DEFAULTS,
   extractDelegateModelsKey,
+  sameAgyModel,
 } from "./delegate-models";
 import { applyBounds, isGoDuration } from "./delegate-timeouts";
 
@@ -138,14 +139,13 @@ export function describeResearchModels(
   const gather = pick("model", "researchGather");
   let refute = pick("refuteModel", "researchRefute");
   const refuteFallback = pick(null, "researchRefuteFallback");
-  if (refute.model === gather.model) {
-    const swapped =
-      refuteFallback.model !== gather.model
-        ? refuteFallback
-        : (() => {
-            const d = DELEGATE_MODEL_DEFAULTS.researchRefute as string;
-            return { model: d, source: `built-in (${d})` };
-          })();
+  if (sameAgyModel(refute.model, gather.model)) {
+    const swapped = !sameAgyModel(refuteFallback.model, gather.model)
+      ? refuteFallback
+      : (() => {
+          const d = DELEGATE_MODEL_DEFAULTS.researchRefute as string;
+          return { model: d, source: `built-in (${d})` };
+        })();
     refute = {
       model: swapped.model,
       source: `${swapped.source}; diversity guard, the refute model matched gather`,

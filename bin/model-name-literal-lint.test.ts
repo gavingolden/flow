@@ -21,8 +21,15 @@ import { fileURLToPath } from "node:url";
  * evals/.
  */
 
-const MODEL_NAME_RE =
-  /(Claude (Opus|Sonnet|Haiku|Fable) [0-9.]+|GPT-OSS [0-9]+B|Gemini [0-9.]+ [A-Za-z]+) \((Low|Medium|High|Thinking)\)/;
+// A display name with a tier ("Gemini 4 Carbon (Medium)", or the number-free
+// "Gemini Carbon (Medium)"), or a tiered vendor id ("gemini-4-carbon-medium").
+const MODEL_NAME_RE = new RegExp(
+  "(Claude (Opus|Sonnet|Haiku|Fable) [0-9.]+|GPT-OSS [0-9]+B|Gemini [0-9.]+ [A-Za-z]+|Gemini (Carbon|Argon|Neon|Helium|Hydrogen|Pro|Flash)) \\((Low|Medium|High|Thinking)\\)" +
+    "|\\b(gemini|claude)-[a-z0-9-]+-(low|medium|high|xhigh)\\b",
+);
+
+// A benchmark names the models it measures.
+const EXEMPT_FILES = [path.join("bin", "flow-model-bench.ts")];
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TABLE_FILE = path.join("bin", "lib", "delegate-models.ts");
@@ -44,7 +51,8 @@ function listFiles(root: string, rel: string, binOnly: boolean): string[] {
         !f.endsWith(".test.ts") &&
         !parts.includes("fixtures") &&
         !parts.includes("__fixtures__") &&
-        f !== TABLE_FILE
+        f !== TABLE_FILE &&
+        !EXEMPT_FILES.includes(f)
       );
     });
 }
@@ -77,6 +85,26 @@ describe("model-name literal lint", () => {
       hits.map((h) => `${h.file}:${h.line}: ${h.text}`),
       "name the step and its delegate.models.<surface> key instead of a model; the table in bin/lib/delegate-models.ts decides the model",
     ).toEqual([]);
+  });
+
+  it("matches ids and number-free names, and only with a tier", () => {
+    for (const hit of [
+      "use gemini-4-carbon-medium here",
+      "claude-opus-5-5-high",
+      "Gemini Carbon (Medium)",
+      "Gemini Flash (High)",
+      "Gemini 4 Carbon (Low)",
+    ]) {
+      expect(MODEL_NAME_RE.test(hit), hit).toBe(true);
+    }
+    for (const miss of [
+      "Gemini 3.7 Flash existed",
+      "Gemini Carbon without a tier",
+      "gemini-4-carbon",
+      "claude-code",
+    ]) {
+      expect(MODEL_NAME_RE.test(miss), miss).toBe(false);
+    }
   });
 
   it("would fail on a reintroduced literal", () => {
