@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkSolutionPick, extractScopeLine, isNamedSkip } from "./plan-pick";
+import {
+  checkSolutionPick,
+  extractScopeLine,
+  isNamedSkip,
+  statesPick,
+} from "./plan-pick";
 
 const plan = (scope: string) =>
   `# PRD\n\n**Goal:** x\n\n## Scope Boundary\n\n${scope}\n\n## Next\n\nbody\n`;
@@ -109,5 +114,13 @@ describe("checkSolutionPick", () => {
         "feature",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("statesPick", () => {
+  it("is true for a pick and false for any Ceiling: none line", () => {
+    expect(statesPick("Ceiling: B — adds: 1 helper")).toBe(true);
+    expect(statesPick("Ceiling: none")).toBe(false);
+    expect(statesPick("Ceiling: none — trivial")).toBe(false);
   });
 });

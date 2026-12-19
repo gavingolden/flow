@@ -51,14 +51,15 @@ export function checkSolutionPick(
 ): void {
   if (opts.intent !== "feature") return;
   const ceiling = extractScopeLine(planText, "Ceiling");
-  const bareNone =
-    ceiling !== null &&
-    /^Ceiling:\s*none/i.test(ceiling) &&
-    !isNamedSkip(ceiling);
-  if (ceiling !== null && !bareNone) return;
+  if (ceiling !== null && (statesPick(ceiling) || isNamedSkip(ceiling))) return;
   misses.push(
     "feature plan has no solution pick and no named skip — '## Scope Boundary' carries no 'Ceiling:' line (a pick, or 'Ceiling: none — <reason>')",
   );
+}
+
+/** True when a `Ceiling:` line states a pick: it does not read `Ceiling: none`. */
+export function statesPick(ceilingLine: string): boolean {
+  return !/^Ceiling:\s*none/i.test(ceilingLine.trim());
 }
 
 /** True for `Ceiling: none — <reason>`: a skip the planner could name. */

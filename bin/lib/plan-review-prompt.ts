@@ -29,7 +29,7 @@
  */
 
 import { agyReadRules } from "./agy-read-rules";
-import { extractScopeLine, MOVING_PART_KINDS } from "./plan-pick";
+import { extractScopeLine, MOVING_PART_KINDS, statesPick } from "./plan-pick";
 
 /**
  * Extracts the PRD's `**Goal:**` line verbatim (including the `**Goal:**`
@@ -138,7 +138,7 @@ ${text}
  */
 function renderOwnerPickBlock(planText: string): string {
   const ceiling = extractScopeLine(planText, "Ceiling");
-  if (ceiling === null || /^Ceiling:\s*none/i.test(ceiling)) return "";
+  if (ceiling === null || !statesPick(ceiling)) return "";
   const quoted = [
     ceiling,
     extractScopeLine(planText, "Not chosen"),
