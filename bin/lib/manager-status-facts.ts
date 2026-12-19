@@ -17,6 +17,8 @@ import {
 import { readManagerConfig } from "./manager-config";
 import { readManagerLog, type ManagerLogEntry } from "./manager-log";
 import { names, readOwnerWords } from "./manager-owner-words";
+import type { PauseEvidence } from "./manager-pause-holder";
+import { readPauseEvidence } from "./manager-pause-evidence";
 import { limitEscalations } from "./manager-escalations";
 import { activeRecords, readStandingRecords } from "./manager-standing";
 import { dailySpendFrom } from "./manager-spend";
@@ -40,6 +42,8 @@ export type StatusFacts = {
   reversals: number;
   /** Pipelines whose pause the manager leaves to the owner: an active hold, or parked and not named by the owner since. */
   ownerHeld: string[];
+  /** Per pipeline at a decidable pause: the records that name who holds it. */
+  evidence: Record<string, PauseEvidence>;
 };
 
 export type RunCost = {
@@ -131,6 +135,7 @@ export function statusFacts(
   home: string,
   now: Date,
   read?: ReadConfigFile,
+  stateDir?: string,
 ): StatusFacts {
   const cfg = readManagerConfig(read);
   const log = readManagerLog({}, home);
@@ -174,5 +179,6 @@ export function statusFacts(
     },
     reversals: reversedApprovals(log, states),
     ownerHeld: ownerHeld.sort(),
+    evidence: readPauseEvidence(states, home, log, stateDir),
   };
 }

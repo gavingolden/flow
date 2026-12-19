@@ -10,15 +10,20 @@ import {
   pauseStamp,
   readMessage,
   type DecisionMeta,
+  type PauseKey,
 } from "./decision-store";
 import { classifyEscalations } from "./manager-escalations";
-import { readManagerLog } from "./manager-log";
+import { readManagerLog, type ManagerLogEntry } from "./manager-log";
 import { parseMessageHead, type MessageKind } from "./manager-message";
 import { markShown } from "./manager-standing-write";
 import { readThread } from "./manager-thread";
 import { readState } from "./state";
 
 export const SENT_NO_REPLY_SEC = 900;
+
+/** A send with no reply for more than the limit; an unreadable time is never quiet. The outbox and the status table share it. */
+export const sentQuiet = (nowMs: number, sentAt: string): boolean =>
+  nowMs - Date.parse(sentAt) > SENT_NO_REPLY_SEC * 1000;
 
 /** A stale prepared message older than this is forgotten rather than listed on every call. */
 const DROPPED_LISTED_MS = 86_400_000;
@@ -52,14 +57,37 @@ function stampCurrent(meta: DecisionMeta, stateDir?: string): string | null {
     : `the pipeline moved on to ${state.phase}`;
 }
 
-export function outbox(home: string, deps: OutboxDeps): OutboxResult {
-  const now = deps.now.getTime();
-  const sent = new Map<string, string>();
-  for (const e of readManagerLog({}, home)) {
+export type SendInfo = { sentAt: string; messageKind?: string };
+
+/** The latest `manager-send` line per decision. */
+export function sendsByDecision(log: ManagerLogEntry[]): Map<string, SendInfo> {
+  const sent = new Map<string, SendInfo>();
+  for (const e of log) {
     if (e.kind === "manager-send" && e.decisionId) {
-      sent.set(e.decisionId, e.ts);
+      sent.set(e.decisionId, {
+        sentAt: e.ts,
+        ...(e.messageKind === undefined ? {} : { messageKind: e.messageKind }),
+      });
     }
   }
+  return sent;
+}
+
+/** The first pipeline reply in the pause's thread after `sentAt`, if any. */
+export function pipelineRepliedAfter(
+  home: string,
+  slug: string,
+  pauseKey: PauseKey,
+  sentAt: string,
+): string | undefined {
+  return readThread(home, slug, pauseKey).find(
+    (t) => t.from === "pipeline" && Date.parse(t.ts) > Date.parse(sentAt),
+  )?.ts;
+}
+
+export function outbox(home: string, deps: OutboxDeps): OutboxResult {
+  const now = deps.now.getTime();
+  const sent = sendsByDecision(readManagerLog({}, home));
   const out: OutboxResult = {
     messages: [],
     escalations: [],
@@ -72,14 +100,13 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
     const head = text === null ? null : parseMessageHead(text);
     if (text === null || head === null) continue;
     const stale = stampCurrent(meta, deps.stateDir);
-    const sentAt = sent.get(meta.id);
+    const sentAt = sent.get(meta.id)?.sentAt;
     if (sentAt !== undefined) {
       const quiet =
-        now - Date.parse(sentAt) > SENT_NO_REPLY_SEC * 1000 &&
+        sentQuiet(now, sentAt) &&
         meta.pauseKey !== undefined &&
-        !readThread(home, meta.slug, meta.pauseKey).some(
-          (t) => t.from === "pipeline" && Date.parse(t.ts) > Date.parse(sentAt),
-        );
+        pipelineRepliedAfter(home, meta.slug, meta.pauseKey, sentAt) ===
+          undefined;
       if (stale === null && quiet) {
         out.noReply.push({ slug: meta.slug, decisionId: meta.id, sentAt });
       }

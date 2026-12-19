@@ -23,6 +23,7 @@ import {
   type ManagerLogEntry,
 } from "./manager-log";
 import { pauseStamp } from "./decision-store";
+import type { PauseEvidence } from "./manager-pause-holder";
 import { renderSamples } from "./manager-status-samples";
 import type { PipelineState } from "./state";
 
@@ -44,6 +45,52 @@ const extra = {
   },
   reversals: 0,
 };
+
+const minutesAgo = (m: number) =>
+  new Date(NOW.getTime() - m * 60_000).toISOString();
+const judging: PauseEvidence = {
+  decisions: [
+    {
+      id: "d1",
+      state: "running",
+      createdAt: minutesAgo(2),
+      startedAt: minutesAgo(1),
+      hasMessage: false,
+    },
+  ],
+};
+const queuedOnly: PauseEvidence = {
+  decisions: [
+    { id: "d1", state: "queued", createdAt: minutesAgo(1), hasMessage: false },
+  ],
+};
+const answerReady: PauseEvidence = {
+  decisions: [
+    {
+      id: "d1",
+      state: "finished",
+      createdAt: minutesAgo(6),
+      action: "approve",
+      messageKind: "approve",
+      hasMessage: true,
+      finishedAt: minutesAgo(1),
+    },
+  ],
+};
+const sentUnanswered = (m: number): PauseEvidence => ({
+  decisions: [
+    {
+      id: "d1",
+      state: "finished",
+      createdAt: minutesAgo(m + 5),
+      action: "approve",
+      messageKind: "approve",
+      hasMessage: true,
+      finishedAt: minutesAgo(m + 1),
+      sentAt: minutesAgo(m),
+    },
+  ],
+});
 
 describe("renderManagerStatus", () => {
   it("lists a gated pipeline first with its owner action and a 3d waiting age", () => {
@@ -116,9 +163,15 @@ describe("renderManagerStatus", () => {
     const out = renderManagerStatus(
       [state({ slug: "stuck", phase: "plan-pending-review" })],
       NOW,
-      { ...extra, unpicked: ["stuck"] },
+      {
+        ...extra,
+        mode: "drive",
+        evidence: { stuck: sentUnanswered(16) },
+      },
     );
-    expect(out).toContain("approval not picked up — answer in window stuck");
+    expect(out).toContain(
+      "manager's answer not picked up — answer in window stuck",
+    );
     const plain = renderManagerStatus(
       [state({ slug: "stuck", phase: "plan-pending-review" })],
       NOW,
@@ -528,21 +581,32 @@ describe("head lines", () => {
     ]);
   });
 
-  it("in drive mode counts a plan pause as the manager's, and gated as the owner's", () => {
-    const out = render("drive");
+  it("in drive mode counts a plan pause with a running judgment as the manager's, and gated as the owner's", () => {
+    const out = renderManagerStatus([plan, gated, busy], NOW, {
+      ...extra,
+      mode: "drive",
+      evidence: { p: judging },
+    });
     expect(out).toContain(
       "Mode: drive — prepared messages are sent to pipelines",
     );
     expect(out).toContain(
-      "Live pipelines: 3 · 1 need you · 1 awaiting the manager's decision",
+      "Live pipelines: 3 · 1 need you · 1 awaiting the manager's decision · 0 with the pipeline (answer sent)",
     );
   });
 
-  it("counts a plan at the exchange limit or unpicked as the owner's, in the head line and the row", () => {
+  it("in drive mode counts a plan pause with no evidence as the owner's", () => {
+    expect(render("drive")).toContain(
+      "Live pipelines: 3 · 2 need you · 0 awaiting the manager's decision · 0 with the pipeline (answer sent)",
+    );
+  });
+
+  it("counts a plan at the exchange limit with nothing in flight, or unpicked, as the owner's, in the head line and the row", () => {
     const limited = {
       ...extra,
       mode: "drive" as const,
       limits: { ...extra.limits, atExchangeLimit: ["p"] },
+      evidence: { p: queuedOnly },
     };
     const out = renderManagerStatus([plan, gated, busy], NOW, limited);
     expect(out).toContain("Live pipelines: 3 · 2 need you · 0 awaiting");
@@ -550,17 +614,113 @@ describe("head lines", () => {
     const unpicked = renderManagerStatus([plan], NOW, {
       ...extra,
       mode: "drive",
-      unpicked: ["p"],
+      evidence: { p: sentUnanswered(16) },
     });
     expect(unpicked).toContain("Live pipelines: 1 · 1 need you");
+    expect(unpicked).toContain(
+      "manager's answer not picked up — answer in window p",
+    );
   });
 
-  it("in drive mode a plan the manager decides is not worded as waiting on the owner", () => {
-    const row = render("drive")
+  it("in drive mode counts a sent answer under 15 minutes as the pipeline's, with no age flag", () => {
+    const old = {
+      ...plan,
+      phaseLog: [{ phase: plan.phase, at: minutesAgo(25 * 60) }],
+    };
+    const out = renderManagerStatus([old], NOW, {
+      ...extra,
+      mode: "drive",
+      evidence: { p: sentUnanswered(5) },
+    });
+    expect(out).toContain(
+      "Live pipelines: 1 · 0 need you · 0 awaiting the manager's decision · 1 with the pipeline (answer sent)",
+    );
+    const row = out.split("\n").find((l) => l.startsWith("| p |"))!;
+    expect(row).toContain("answer sent — pipeline picking it up");
+    expect(row).not.toContain("on you");
+  });
+
+  it("in drive mode counts an unsent finished answer as the manager's, also on the last allowed exchange", () => {
+    const at = (atExchangeLimit: string[]) =>
+      renderManagerStatus([plan], NOW, {
+        ...extra,
+        mode: "drive",
+        limits: { ...extra.limits, atExchangeLimit },
+        evidence: { p: answerReady },
+      });
+    for (const out of [at([]), at(["p"])]) {
+      expect(out).toContain(
+        "Live pipelines: 1 · 0 need you · 1 awaiting the manager's decision · 0 with the pipeline",
+      );
+      expect(out).toContain("answer ready — manager sending");
+    }
+  });
+
+  it("in drive mode a stalled judgment returns to the owner with its reason and window", () => {
+    const stalled: PauseEvidence = {
+      decisions: [
+        {
+          id: "d1",
+          state: "running",
+          createdAt: minutesAgo(600),
+          startedAt: minutesAgo(599),
+          hasMessage: false,
+        },
+      ],
+    };
+    const out = renderManagerStatus([plan], NOW, {
+      ...extra,
+      mode: "drive",
+      evidence: { p: stalled },
+    });
+    expect(out).toContain("manager's judgment stalled — answer in window p");
+    expect(out).toContain("Live pipelines: 1 · 1 need you");
+  });
+
+  it("in drive mode a queued judgment at the commitment cap is the owner's, one under it the manager's", () => {
+    const queued: PauseEvidence = {
+      decisions: [
+        {
+          id: "d1",
+          state: "queued",
+          createdAt: minutesAgo(1),
+          hasMessage: false,
+        },
+      ],
+    };
+    const at = (commitments: number) =>
+      renderManagerStatus([plan], NOW, {
+        ...extra,
+        mode: "drive",
+        limits: { ...extra.limits, commitments, commitmentCap: 30 },
+        evidence: { p: queued },
+      });
+    const full = at(30);
+    expect(full).toContain("manager's commitment limit reached");
+    expect(full).toContain("Live pipelines: 1 · 1 need you");
+    const under = at(29);
+    expect(under).toContain("the manager is deciding");
+    expect(under).toContain("Live pipelines: 1 · 0 need you");
+  });
+
+  it("in drive mode a plan the manager is judging is not worded as waiting on the owner", () => {
+    const row = renderManagerStatus([plan], NOW, {
+      ...extra,
+      mode: "drive",
+      evidence: { p: judging },
+    })
       .split("\n")
       .find((l) => l.startsWith("| p |"))!;
     expect(row).toContain("the manager is deciding");
     expect(row).not.toContain("on you");
+  });
+
+  it("in drive mode a plan with no evidence reads as the owner's phase reason", () => {
+    const row = render("drive")
+      .split("\n")
+      .find((l) => l.startsWith("| p |"))!;
+    expect(row).toContain("plan is waiting for your approval");
+    expect(row).not.toContain("the manager is deciding");
   });
 
   it("says no manager is running without a record", () => {

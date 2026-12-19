@@ -6,11 +6,16 @@
  * is never left filtered once the manager is gone.
  */
 
-import * as fs from "node:fs";
-import { OWNER_NEEDED_PHASES, REASON_BY_PHASE } from "./owner-needed-phases";
-import { managerFile, writeTextAtomic } from "./manager-home";
-import { pauseKeyForPhase } from "./decision-store";
-import { MEDIAN_RUN_COST_USD, money } from "./manager-limits";
+import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
+import { managerFile, readTextOrEmpty, writeTextAtomic } from "./manager-home";
+import { MEDIAN_RUN_COST_USD, money, reservedSpendUsd } from "./manager-limits";
+import {
+  holderCell,
+  pauseHolder,
+  type HolderContext,
+  type PauseEvidence,
+  type PauseHolder,
+} from "./manager-pause-holder";
 import { readManagerRecord, type ManagerMode } from "./manager-record";
 import { readScope, repoNameForPath, stateInScope } from "./manager-scope";
 import {
@@ -58,14 +63,11 @@ type StatusExtra = {
   budgetLine?: string;
   /** Pipelines the manager leaves to the owner: an active hold, or parked. */
   ownerHeld?: string[];
-  /** Pipelines whose manager ruling went unaccepted for 15 minutes: the owner answers in their window. */
-  unpicked?: string[];
+  /** Who holds each pause, from `statusFacts`; no evidence reads as the owner's. */
+  evidence?: Record<string, PauseEvidence>;
 };
 
-export type WriteExtra = Pick<
-  StatusExtra,
-  "aliveAt" | "budgetLine" | "unpicked"
->;
+export type WriteExtra = Pick<StatusExtra, "aliveAt" | "budgetLine">;
 
 /** Named constants, not config keys: revisit if a week of prints flags more than one in four live rows. */
 export const AGE_FLAG_MS = 24 * 3_600_000;
@@ -87,28 +89,25 @@ const MODE_LINE = {
   none: "Mode: no manager running",
 };
 
-/** Slugs whose pause the manager has handed back to the owner: at the exchange limit, held, parked, or a ruling nobody picked up. */
-export function handedBackSlugs(
-  extra: Pick<StatusExtra, "limits" | "unpicked" | "ownerHeld">,
-): Set<string> {
-  return new Set([
-    ...extra.limits.atExchangeLimit,
-    ...(extra.unpicked ?? []),
-    ...(extra.ownerHeld ?? []),
-  ]);
-}
-
-/** In drive mode, a pause the manager still decides: a decidable pause it has not handed back. */
-function managerDecides(
-  s: PipelineState,
-  mode: ManagerMode | null | undefined,
-  handedBack: ReadonlySet<string>,
-): boolean {
-  return (
-    mode === "drive" &&
-    pauseKeyForPhase(s.phase) !== null &&
-    s.phase !== "gated" &&
-    !handedBack.has(s.slug)
+/** Who holds each owner-needed row's pause, from the evidence; the one map the cells, age flags and head-line counts all read. */
+export function holdersFor(
+  states: PipelineState[],
+  extra: Pick<StatusExtra, "mode" | "limits" | "ownerHeld" | "evidence">,
+  now: Date,
+): Record<string, PauseHolder> {
+  const l = extra.limits;
+  const ctx: HolderContext = {
+    mode: extra.mode,
+    ownerHeld: new Set(extra.ownerHeld),
+    atExchangeLimit: new Set(l.atExchangeLimit),
+    commitmentsFull: l.commitments >= l.commitmentCap,
+    budgetReached: l.spentUsd + reservedSpendUsd(1) > l.budgetUsd,
+    nowMs: now.getTime(),
+  };
+  return Object.fromEntries(
+    states
+      .filter((s) => OWNER_NEEDED_PHASES.has(s.phase))
+      .map((s) => [s.slug, pauseHolder(s, extra.evidence?.[s.slug], ctx)]),
   );
 }
 
@@ -116,15 +115,13 @@ function managerDecides(
 export function statusHeadLines(
   rows: PipelineState[],
   mode: ManagerMode | null | undefined,
-  handedBack: ReadonlySet<string> = new Set(),
+  holders: Record<string, PauseHolder>,
 ): string[] {
-  const owned = rows.filter((s) => OWNER_NEEDED_PHASES.has(s.phase));
-  const managers = (s: PipelineState) => managerDecides(s, mode, handedBack);
-  const need = owned.filter((s) => !managers(s)).length;
-  const deciding = owned.length - need;
+  const who = (w: PauseHolder["who"]) =>
+    rows.filter((s) => holders[s.slug]?.who === w).length;
   return [
     MODE_LINE[mode ?? "none"],
-    `Live pipelines: ${rows.length} · ${need} need you${mode === "drive" ? ` · ${deciding} awaiting the manager's decision` : ""}`,
+    `Live pipelines: ${rows.length} · ${who("owner")} need you${mode === "drive" ? ` · ${who("manager")} awaiting the manager's decision · ${who("pipeline")} with the pipeline (answer sent)` : ""}`,
   ];
 }
 
@@ -156,17 +153,14 @@ export function renderManagerStatus(
         a.s.slug.localeCompare(b.s.slug),
     );
 
-  const handedBack = handedBackSlugs(extra);
+  const live = rows.map((r) => r.s);
+  const holders = holdersFor(live, extra, now);
   const lines = [
     "# Manager status",
     "",
     `Generated ${now.toISOString()}${extra.aliveAt ? ` · watcher last alive at ${extra.aliveAt}` : ""}`,
     "",
-    ...statusHeadLines(
-      rows.map((r) => r.s),
-      extra.mode,
-      handedBack,
-    ),
+    ...statusHeadLines(live, extra.mode, holders),
     limitsLine(extra.limits),
     `Manager approvals later redirected or cancelled: ${extra.reversals}`,
     ...(extra.costs
@@ -197,13 +191,13 @@ export function renderManagerStatus(
       `| --- | --- | --- | --- | --- | --- |${costs ? " --- | --- |" : ""}`,
     );
     for (const { s, since, needed } of rows) {
-      const reason = extra.unpicked?.includes(s.slug)
-        ? `approval not picked up — answer in window ${s.slug}`
-        : (REASON_BY_PHASE[s.phase] ?? s.phase);
-      const deciding = managerDecides(s, extra.mode, handedBack);
-      const age = needed && !deciding ? ageFlag(now.getTime() - since) : null;
+      const holder = holders[s.slug];
+      const age =
+        needed && holder?.who === "owner"
+          ? ageFlag(now.getTime() - since)
+          : null;
       const longWait = age ? ` — ${age}` : "";
-      const what = deciding ? "the manager is deciding" : cell(reason);
+      const what = cell(holder === undefined ? s.phase : holderCell(s, holder));
       const action = needed
         ? `${s.pr !== undefined ? `#${s.pr} ` : ""}${what}${longWait}`
         : "-";
@@ -225,6 +219,7 @@ export function writeManagerStatus(
   now: Date,
   extra: WriteExtra,
   home: string,
+  stateDir?: string,
 ): { path: string; changed: boolean } {
   const scope = readScope(home);
   const record = readManagerRecord(home);
@@ -233,20 +228,16 @@ export function writeManagerStatus(
       ? { inScope: (s: PipelineState) => stateInScope(s, scope) }
       : {};
   const shown = states.filter((s) => view.inScope?.(s) ?? true);
+  const facts = statusFacts(shown, home, now, undefined, stateDir);
   const text = renderManagerStatus(
     states,
     now,
-    { ...extra, mode: record?.mode ?? null, ...statusFacts(shown, home, now) },
+    { ...extra, mode: record?.mode ?? null, ...facts },
     view,
   );
   const file = managerFile("status.md", home);
   const stamp = (t: string) => t.replace(/^Generated \S+/m, "Generated");
-  let before = "";
-  try {
-    before = fs.readFileSync(file, "utf8");
-  } catch {
-    // first write
-  }
+  const before = readTextOrEmpty(file);
   const changed = stamp(before) !== stamp(text);
   if (changed) writeTextAtomic(file, text);
   return { path: file, changed };

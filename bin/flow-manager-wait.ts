@@ -374,6 +374,7 @@ export async function run(
           ...(budgetLine ? { budgetLine } : {}),
         },
         home,
+        deps.stateDir,
       );
 
       if (events.length > 0) {
