@@ -2636,9 +2636,7 @@ describe("run (end-to-end CLI)", () => {
       expect(body).toContain("Paused at phase: implementing");
       const state = readState(slug, tmpRoot);
       expect(state?.checkpoint?.site).toBe("terminal");
-      expect(err).toContain(
-        "checkpointed: true — site=terminal — safe to /clear",
-      );
+      expect(err).toContain("checkpointed: true — site=terminal");
     });
 
     it("the checkpoint body's Why: uses the per-reason default when --why is absent", () => {

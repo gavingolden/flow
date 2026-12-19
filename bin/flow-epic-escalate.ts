@@ -19,7 +19,7 @@
  * `flow-state-update`'s `runUpdate` (so `phaseLog` keeps the paused phase and
  * the pane-read / write-site parity lints hold), writes a "Paused at phase"
  * note when the terminal-site freshness probe says `write`, arms
- * `--site terminal` (one `checkpointed: …` stderr line — echo it verbatim),
+ * `--site terminal` (one `checkpointed: …` stderr status line),
  * and prints the pause block on stdout ending in the byte-exact
  * `NEEDS HUMAN: <reason>` sentinel. An already-`needs-human` state (a
  * resume-mode escalation) skips the phase write and still re-arms + prints.

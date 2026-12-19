@@ -2,8 +2,9 @@
  * Tagged checkpoint decisions: parse a note body into items and decide which
  * items are still instructions. Pure — no I/O. A note line `- [standing] …`,
  * `- [one-time] …` or `- [revoke S<n>] …` starts an item; every other
- * non-blank line is gathered verbatim into one `one-time` item, so an
- * untagged note behaves exactly as it did before tagging existed.
+ * non-blank line is gathered verbatim into one `one-time` item placed where
+ * the first untagged line appeared, so an untagged note behaves exactly as it
+ * did before tagging existed and supervisor text written first stays first.
  */
 
 export type ParsedItem =
@@ -36,6 +37,7 @@ const TAG_LINE = /^- \[(standing|one-time|revoke S(\d+))\][ \t]*(.*)$/;
 export function parseNoteItems(body: string): ParsedItem[] {
   const items: ParsedItem[] = [];
   const loose: string[] = [];
+  let loosePos = -1;
   let current: { item: ParsedItem; lines: string[] } | null = null;
   const flush = (): void => {
     if (current) {
@@ -57,12 +59,13 @@ export function parseNoteItems(body: string): ParsedItem[] {
       current.lines.push(line.trim());
     } else if (line.trim() !== "") {
       flush();
+      if (loosePos < 0) loosePos = items.length;
       loose.push(line);
     }
   }
   flush();
   if (loose.length > 0) {
-    items.push({ tag: "one-time", text: loose.join("\n") });
+    items.splice(loosePos, 0, { tag: "one-time", text: loose.join("\n") });
   }
   return items;
 }

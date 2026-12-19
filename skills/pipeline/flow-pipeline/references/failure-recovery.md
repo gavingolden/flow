@@ -200,12 +200,12 @@ or an open PR it resolves the `awaiting-human` verdict (mirrors the
 `gated` branch — see the `awaiting-human` row in
 `references/phases/resume.md`'s Resume mode table), pausing on the pending human step and continuing once the user
 confirms it is done; only when the worktree is gone does it resolve
-`terminal` like the others. The tree also short-circuits the two
-no-in-flight-work pending phases — `triaged-no-change` and
-`triage-pending-clarification` — to `terminal` as well. Those two carry
-no worktree/plan/PR, so without the short-circuit they would reach row
+`terminal` like the others. The tree also short-circuits the one
+no-in-flight-work pending phase, `triaged-no-change`, to `terminal` as well.
+It carries no worktree/plan/PR, so without the short-circuit it would reach row
 2 (`worktree not yet created`) and spin up a worktree + plan + build,
-contradicting the recorded triage.
+contradicting the recorded triage. `triage-pending-clarification` is not one
+of these: it resolves `step-1`, which shows the saved question again.
 
 A pause class is decided inside the walk, not before it:
 `browser-retry-pending` (step 9's non-terminal pause when open `Browser:`
@@ -241,12 +241,12 @@ and notifies with `--tag browser-retry-pending`.
   should run `flow feature create` afresh.
 - **PR `CLOSED` without merge.** The user closed the PR while the
   session was crashed. Escalate `NEEDS HUMAN: pr-closed-without-merge`; do not resume. Let the user decide reopen vs. abandon.
-- **No-change / pending-clarification triage with no worktree
-  (`triaged-no-change` / `triage-pending-clarification`).** Resolved to
+- **No-change triage with no worktree (`triaged-no-change`).** Resolved to
   `terminal` before the row walk (see the note above the table). Re-surface
-  that the pipeline already completed (a no-change investigation) or was
-  awaiting a clarification a resume can't re-ask, and end — do not build a
-  worktree.
+  that the pipeline already completed (a no-change investigation) and end —
+  do not build a worktree. A pending clarification
+  (`triage-pending-clarification`) resolves `step-1` instead and shows the
+  saved question again.
 
 ### What `--resume` does NOT do
 

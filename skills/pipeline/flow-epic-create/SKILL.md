@@ -98,10 +98,7 @@ flow-epic-escalate --reason <tag> --why "<one line>"
 
 It records `phase: needs-human` (the phase history keeps the paused phase),
 writes a "Paused at phase" note, arms the terminal checkpoint, and prints the
-pause block ending in the byte-exact `NEEDS HUMAN: <reason>` sentinel. Echo its
-`checkpointed: …` stderr line verbatim as the last line of your turn — a
-`checkpointed: false` line means a `/clear` will lose unsaved in-chat state
-(`/flow-checkpoint` prints the same banner) — then **END the turn**:
+pause block ending in the byte-exact `NEEDS HUMAN: <reason>` sentinel. Then **END the turn**:
 `needs-human` is a terminal phase, so `flow-stop-guard` permits it. The user
 replies `done` here once the human step is resolved, or `/clear`s (or crashes)
 and runs `flow epic create --resume <slug>`; both land on the Resume-mode
@@ -372,10 +369,7 @@ only on `write` write a minimal one-line pointer (the design PR URL plus
 "awaiting approve / redirect / cancel") to the path `flow-checkpoint --path`
 prints — a still-fresh manual note (`verdict: preserve`) wins and is left
 untouched. Then `flow-checkpoint --site plan-review` to arm the marker and
-record the freshness receipt, and echo its `checkpointed: …` stderr line
-verbatim as the last line of the turn (`/flow-checkpoint` here prints the same
-banner; a `checkpointed: false` line means a `/clear` will lose unsaved
-state). Render the checkpoint — the open
+record the freshness receipt. Render the checkpoint — the open
 design PR URL plus the approve/redirect/cancel next-action prompt — mirroring
 `/flow-pipeline` step 3's awaiting-approval render:
 
@@ -528,6 +522,11 @@ here, which names the live (now empty) location, and never run the bare
 `flow-checkpoint` form (it re-arms). At the `awaiting-human` pause
 retirement is deferred until the confirming reply, so `$CHECKPOINT_PATH` is
 the live note.
+
+**Show-and-wait.** When the active instructions hold an item starting `Open
+question at <phase> (saved automatically` whose `<phase>` is the state's
+current phase, show the saved question and wait for the reply before acting on
+the resume decision; it is a record of what was asked, never an approval.
 
 Re-attach the worktree first (`flow-new-worktree` is idempotent), then
 branch on `.epicResumeAt`:

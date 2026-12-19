@@ -22,9 +22,7 @@ mid-phase. Apply `references/redirect-handling.md`:
   best-effort checkpoint, always AFTER that render, since arming first
   is stale on arrival (`flow-checkpoint --probe --site terminal`; on
   `write`, echo a one-line residue to `flow-checkpoint --path`'s
-  target, then `flow-checkpoint --site terminal` to arm — echo its
-  `checkpointed: ` stderr line verbatim per the [Checkpoint arm signal
-  (echo-verbatim)](shared-gate-contracts.md#checkpoint-arm-signal-echo-verbatim) subsection), end.
+  target, then `flow-checkpoint --site terminal` to arm), end.
 - Ambiguous → one clarifying question; if still unclear, escalate.
 
 ## Mid-flight code-change redirects

@@ -5,10 +5,18 @@ import {
   badgeShort,
   closeVerdict,
   isOpenItem,
+  isOwnerPausePhase,
   verdictWord,
   windowLine,
 } from "./close-verdict";
-import type { PipelinePhase, PipelineState, UntrackedItem } from "./state";
+import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
+import {
+  PENDING_PHASES,
+  TERMINAL_PHASES,
+  type PipelinePhase,
+  type PipelineState,
+  type UntrackedItem,
+} from "./state";
 
 function item(id: number, extra: Partial<UntrackedItem> = {}): UntrackedItem {
   return { id, title: `item ${id}`, source: "pr-review", at: "t", ...extra };
@@ -234,5 +242,45 @@ describe("attnTier", () => {
         expect(attnTier(st(phase, [], { kind }))).toBeNull();
       }
     }
+  });
+});
+
+describe("isOwnerPausePhase", () => {
+  const OWNER_PAUSES = [
+    "merged",
+    "gated",
+    "needs-human",
+    "cancelled",
+    "epic-approved",
+    "plan-pending-review",
+    "plan-pending-interview",
+    "triaged-no-change",
+    "triage-pending-clarification",
+    "triage-pending-interview",
+    "approval-pending-clarification",
+    "browser-retry-pending",
+    "checkpoint-pending-clear",
+    "epic-design-pending-review",
+  ];
+  const MACHINE_WAITS = [
+    "ci-wait-pending",
+    "plan-review-pending",
+    "epic-plan-review-pending",
+  ];
+
+  it("classifies every legitimate end phase as an owner pause or a machine wait", () => {
+    const all = [...TERMINAL_PHASES, ...PENDING_PHASES].sort();
+    expect([...OWNER_PAUSES, ...MACHINE_WAITS].sort()).toEqual(all);
+  });
+
+  it("is true for owner pauses and false for machine waits and working phases", () => {
+    for (const p of OWNER_PAUSES) expect(isOwnerPausePhase(p)).toBe(true);
+    for (const p of MACHINE_WAITS) expect(isOwnerPausePhase(p)).toBe(false);
+    expect(isOwnerPausePhase("implementing")).toBe(false);
+  });
+
+  it("covers every phase that notifies the owner", () => {
+    for (const p of OWNER_NEEDED_PHASES)
+      expect(isOwnerPausePhase(p)).toBe(true);
   });
 });

@@ -224,20 +224,19 @@ pipeline auto-checkpoint sites (`plan-review`, `plan-approval`, `gate`,
 `terminal`) deciding whether to overwrite an existing note, so `.status`
 here only ever takes `ready` or `needs`.
 
-## 3. Tell the user it is safe to `/clear`, then end the turn
+## 3. Tell the user whether it is safe to `/clear`, then end the turn
 
-On **both** the `ready` and `needs` verdicts, extract step 2's helper's
-`checkpointed: ` line from its stderr and echo it **verbatim** as the last
-line of the turn — per the pipeline SKILL.md's [Checkpoint arm signal
-(echo-verbatim)](../../pipeline/flow-pipeline/references/phases/shared-gate-contracts.md#checkpoint-arm-signal-echo-verbatim)
-subsection: never restate it from memory, paraphrase it, reorder it, or
-drop it. Every branch in `flow-checkpoint.ts` prints this line on stderr,
-including the `needs` failure branches — scoping the echo to `ready` only
-loses the one line that stops a destructive `/clear`, exactly at the site
-the user explicitly invoked this skill for.
+On **both** the `ready` and `needs` verdicts, report step 2's result in your
+own words. The helper prints one status line on stderr (`checkpointed: true —
+site=<site>` when it saved, `checkpointed: false — <reason> — /clear will lose
+unsaved in-chat state` when it did not, including the `needs` failure
+branches). On `ready`, say plainly that the note is saved. On `needs`, say it
+was NOT saved and give the reason from `.reason`, and do not tell the user a
+`/clear` is safe. This skill can run outside a pause, where the turn-end hook
+prints no line, so the report stays here.
 
-When step 2's JSON carried a non-empty `.warning`, echo it verbatim
-alongside that line, so the user knows the notes will carry over but the
+When step 2's JSON carried a non-empty `.warning`, say it
+alongside that report, so the user knows the notes will carry over but the
 pipeline will not pick back up:
 
 ```

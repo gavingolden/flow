@@ -256,22 +256,19 @@ export type Inputs = {
 // lib/state's own PIPELINE_PHASE_SET.
 export const TERMINAL_PHASE_SET = new Set<string>(TERMINAL_PHASES);
 
-// The pending phases that have NO in-flight work on a clean crash — no worktree,
-// no plan, no PR — because they occur BEFORE step 2 creates the worktree.
-// `triaged-no-change`: the no-change investigation already produced its answer
-// and ended. `triage-pending-clarification`: a single, UNPERSISTED ask —
-// awaiting the user's reply to one clarifying question, which a `--resume`
-// can't re-ask in-context. A resume of either must resolve to a terminal
+// The pending phase that has NO in-flight work on a clean crash — no worktree,
+// no plan, no PR: `triaged-no-change`, where the no-change investigation
+// already produced its answer and ended. A resume must resolve to a terminal
 // no-op, NOT fall through to Row 2 (which would spin up a worktree + plan +
 // build, contradicting the recorded triage).
 //
-// `triage-pending-interview` is DELIBERATELY excluded from this set even
-// though it also precedes the worktree: unlike the single unpersisted
-// clarification above, the intent interview (adaptive) is multi-round and
-// PERSISTED (`state.interview`), so it is re-renderable and resumes at
-// step-1 rather than terminating — see its dedicated branch in decide()
-// below, placed before the Row-2 fall-through for the same reason this set
-// is checked before Row 2.
+// `triage-pending-clarification` and `triage-pending-interview` are
+// DELIBERATELY excluded even though they also precede the worktree: the
+// question the owner was asked is saved by the turn-end hook (and the
+// interview is PERSISTED in `state.interview`), so both resume at step-1 and
+// show it again — see their dedicated branches in decide() below, placed
+// before the Row-2 fall-through for the same reason this set is checked
+// before Row 2.
 //
 // The other PENDING_PHASES (plan-pending-review, approval-pending-clarification,
 // ci-wait-pending, plan-pending-interview, browser-retry-pending) DO have
@@ -279,10 +276,7 @@ export const TERMINAL_PHASE_SET = new Set<string>(TERMINAL_PHASES);
 // the dedicated browser-retry branch) — deliberately excluded here.
 // The subset relationship to the canonical PENDING_PHASES is guarded in
 // flow-resume-decide.test.ts.
-export const NO_INFLIGHT_WORK_PHASES = new Set<string>([
-  "triaged-no-change",
-  "triage-pending-clarification",
-]);
+export const NO_INFLIGHT_WORK_PHASES = new Set<string>(["triaged-no-change"]);
 
 // Row 4: approval done — phase advanced past plan-pending-review.
 // `ci-wait-pending` (the step-7 yield-while-backgrounded pending phase)
@@ -513,42 +507,50 @@ export function decide(inputs: Inputs): DecisionResult {
     };
   }
 
-  // No-in-flight-work pending phases: the pipeline already produced its answer
-  // and ended (triaged-no-change), or is awaiting a user reply a `--resume`
-  // can't re-ask in-context (triage-pending-clarification). Both occur before
-  // the worktree exists, so there is nothing to resume — resolve to a terminal
-  // no-op. Checked here, before the worktree/PR branches, precisely because
-  // these phases carry no worktree and no PR: without this short-circuit they
-  // reach Row 2's "worktree not yet created" → step-2 and mechanically spin up
-  // a worktree + plan + build, contradicting the recorded triage.
+  // No-in-flight-work pending phase: the pipeline already produced its answer
+  // and ended (triaged-no-change), before the worktree exists, so there is
+  // nothing to resume — resolve to a terminal no-op. Checked here, before the
+  // worktree/PR branches, precisely because the phase carries no worktree and
+  // no PR: without this short-circuit it reaches Row 2's "worktree not yet
+  // created" → step-2 and mechanically spins up a worktree + plan + build,
+  // contradicting the recorded triage.
   if (NO_INFLIGHT_WORK_PHASES.has(inputs.state.phase)) {
     ctx.checkpointExists = inputs.checkpointExists;
     ctx.checkpointMarkerExists = inputs.checkpointMarkerExists;
     ctx.checkpointPath = inputs.checkpointPath;
     return {
       resumeAt: "terminal",
-      reason:
-        inputs.state.phase === "triaged-no-change"
-          ? "no-change-investigation-complete"
-          : "awaiting-triage-clarification",
+      reason: "no-change-investigation-complete",
       context: ctx,
     };
   }
 
-  // Intent interview (adaptive), step 1: distinct from
-  // triage-pending-clarification above — the interview is multi-round and
-  // re-renderable from `state.interview`, so it resumes at step-1 rather
-  // than terminating. Occurs before the worktree exists (same as the
-  // no-in-flight-work phases), so this MUST be checked before Row 2's
+  // Triage questions, step 1: the intent interview (adaptive) is multi-round
+  // and re-renderable from `state.interview`; a clarification is one question
+  // the turn-end hook saved, which resume shows again and waits on. Both
+  // occur before the worktree exists, so this MUST be checked before Row 2's
   // "worktree not yet created" fall-through, which would otherwise spin up
-  // a worktree and skip the unresolved interview.
-  if (inputs.state.phase === "triage-pending-interview") {
-    if (inputs.state.interview !== undefined) {
+  // a worktree and skip the unanswered question. The checkpoint fields let
+  // resume show the saved question.
+  if (
+    inputs.state.phase === "triage-pending-interview" ||
+    inputs.state.phase === "triage-pending-clarification"
+  ) {
+    if (
+      inputs.state.phase === "triage-pending-interview" &&
+      inputs.state.interview !== undefined
+    ) {
       ctx.interview = inputs.state.interview;
     }
+    ctx.checkpointExists = inputs.checkpointExists;
+    ctx.checkpointMarkerExists = inputs.checkpointMarkerExists;
+    ctx.checkpointPath = inputs.checkpointPath;
     return {
       resumeAt: "step-1",
-      reason: "awaiting-triage-interview-answers",
+      reason:
+        inputs.state.phase === "triage-pending-interview"
+          ? "awaiting-triage-interview-answers"
+          : "awaiting-triage-clarification",
       context: ctx,
     };
   }
@@ -618,6 +620,9 @@ export function decide(inputs: Inputs): DecisionResult {
     inputs.pr.kind === "found" &&
     inputs.pr.state === "OPEN"
   ) {
+    ctx.checkpointExists = inputs.checkpointExists;
+    ctx.checkpointMarkerExists = inputs.checkpointMarkerExists;
+    ctx.checkpointPath = inputs.checkpointPath;
     return {
       resumeAt: "browser-retry",
       reason: "browser-retry-pending-open-browser-items",
@@ -1017,7 +1022,7 @@ export function gatherInputs(
   stateDir = flowStateDir(),
   hasOverlay: (slug: string) => boolean = (s) => overlayPluginRoots(s) !== null,
 ): Inputs {
-  // Terminal phases — and the no-in-flight-work pending phases — short-circuit
+  // Terminal phases — and the no-in-flight-work pending phase — short-circuit
   // gh/git I/O: decide() returns terminal from the phase check alone, so
   // probing gh/git on a completed (or pre-worktree) pipeline is wasted work
   // (and unsafe under a stub gh/git in tests). The checkpoint signals are
