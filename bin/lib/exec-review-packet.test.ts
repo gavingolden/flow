@@ -123,6 +123,7 @@ describe("buildDecisionPacket", () => {
     readablePaths: ["/r/a.md", "/r/b.md"],
     finalExchange: false,
     settle: [],
+    opinion: false,
     ...over,
   });
 

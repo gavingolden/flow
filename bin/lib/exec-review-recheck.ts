@@ -65,7 +65,8 @@ export function screenedDocsUnchanged(
   deps: ExecReviewDeps,
 ): boolean {
   return (
-    !!state?.worktree &&
+    !!state &&
+    (!!state.worktree || meta.pauseKey === "first-questions") &&
     judgedDigest(meta.kind, state, deps) === meta.screenedSha
   );
 }

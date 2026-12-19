@@ -36,7 +36,7 @@ export type JudgeRecord = {
 };
 
 export type Interpretation = {
-  action: Exclude<DecisionResult["action"], "cancel" | "note">;
+  action: Exclude<DecisionResult["action"], "cancel">;
   normalized: NormalizedDecision | null;
   reason: string;
   recommendation: string;

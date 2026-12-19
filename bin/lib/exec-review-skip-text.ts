@@ -3,6 +3,7 @@
  * the owner never reads a raw reason id.
  */
 
+import type { PauseKey } from "./decision-store";
 import type { PreconditionId } from "./exec-review-preconditions";
 import type { RefusalId } from "./exec-review-types";
 
@@ -47,9 +48,21 @@ export const NEW_REFUSAL_TEXT: Record<
     "the preparation of this judgment was interrupted before it finished, so it was dropped; nothing was judged or spent, and the next decision starts a fresh one",
   "repo-name":
     "the pipeline's repository name cannot be used as a manager folder name, so nothing was started",
+  "owner-clarification":
+    "the pipeline is asking you to clarify what you meant, which only you can answer; answer it in the pipeline's window",
+  "questions-unreadable":
+    "the pipeline's record of this round does not hold its questions with their options, so the manager gave no opinion rather than guess; nothing was spent",
+  "brief-not-blind":
+    "the pipeline's own picks could not be hidden from the manager for this round, so it gave no opinion rather than echo them; nothing was spent",
 };
 
-export function refusalText(id: RefusalId): string {
+const FIRST_QUESTIONS_EXCHANGE_LIMIT =
+  "the manager has given its opinion on as many rounds of this interview as it may, so this round is yours; answer it in the pipeline's window";
+
+export function refusalText(id: RefusalId, pauseKey?: PauseKey): string {
+  if (id === "exchange-limit" && pauseKey === "first-questions") {
+    return FIRST_QUESTIONS_EXCHANGE_LIMIT;
+  }
   return id in NEW_REFUSAL_TEXT
     ? NEW_REFUSAL_TEXT[id as keyof typeof NEW_REFUSAL_TEXT]
     : PRECONDITION_SKIP_TEXT[id as PreconditionId];

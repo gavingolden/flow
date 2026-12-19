@@ -35,6 +35,8 @@ export type EvidenceDecision = Pick<
   action?: string;
   messageKind?: string;
   hasMessage: boolean;
+  /** True for a first-questions opinion, which the commitment limit does not hold back. */
+  opinion?: boolean;
   finishedAt?: string;
   landedAt?: string;
   sentAt?: string;
@@ -95,7 +97,9 @@ export function pauseHolder(
   const oldestQueued = ds.find((d) => d.state === "queued");
   if (oldestQueued !== undefined) {
     if (ctx.atExchangeLimit.has(s.slug)) return OWNER_PHASE;
-    if (ctx.commitmentsFull) return { who: "owner", why: "commitment-limit" };
+    if (ctx.commitmentsFull && oldestQueued.opinion !== true) {
+      return { who: "owner", why: "commitment-limit" };
+    }
     if (ctx.budgetReached) return { who: "owner", why: "budget" };
     return within(ctx.nowMs, oldestQueued.createdAt, QUEUED_LIMIT_MS)
       ? deciding

@@ -13,9 +13,14 @@ typed something into the tmux chat. Classify the input using
   in the same turn. Bundled tasks and ticked candidates proceed exactly
   as authored — the user had the full `--details` disclosure (step 3's
   End condition above) in front of them before replying Affirmative.
+  When a plan opinion note from the manager is in the thread, run
+  `flow-manager-msg adopt` first, per `references/manager-messages.md` (the
+  advised plan approval rule); `approve without conditions` skips it.
 - **Affirmative, asking for a fresh context** (`approve, then clear`,
   `approve and checkpoint first`, or the same in other words) → proceed
-  to the auto-checkpoint sub-step below, which ends the turn at
+  to the auto-checkpoint sub-step below (run `flow-manager-msg adopt` first
+  when a manager plan opinion note is in the thread; `approve without
+  conditions` skips it), which ends the turn at
   `checkpoint-pending-clear`; the user resumes into step 5 by typing
   `continue` (same session) or `/clear` (fresh, auto-resumed session).
   The trigger is deterministic: approval words PLUS one of `clear`,

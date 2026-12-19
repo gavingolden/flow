@@ -21,8 +21,10 @@ import {
 } from "./decision-store";
 import { epicDirRelative } from "./epic-manifest-schema";
 import { readCharter } from "./exec-charter";
+import { shuffleOptions } from "./exec-review-blind";
 import {
   judgedDocuments,
+  judgeRoot,
   planPath,
   readOptional,
   repoBrief,
@@ -102,9 +104,13 @@ function build(
     };
   }
   const state = read.kind === "ok" ? read.state : null;
-  if (!state?.worktree)
+  if (!state?.worktree && meta.pauseKey !== "first-questions") {
     return { ok: false, reason: "the pipeline has no worktree" };
+  }
+  if (!state) return { ok: false, reason: "the pipeline has no state" };
   const worktree = state.worktree;
+  const root = judgeRoot(state);
+  const opinion = meta.prep?.opinion !== undefined;
   const charter = readCharter({
     homeDir: deps.homeDir,
     readFile: deps.readFile,
@@ -117,12 +123,13 @@ function build(
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : String(e) };
   }
-  const designPath = state.epic
-    ? path.join(worktree, epicDirRelative(state.epic.slug), "design.md")
-    : undefined;
+  const designPath =
+    state.epic && worktree
+      ? path.join(worktree, epicDirRelative(state.epic.slug), "design.md")
+      : undefined;
   const log = readManagerLog({ repo: meta.repo }, home);
   const extracts = buildExtracts({
-    targetPlan: readOptional(deps, planPath(worktree)),
+    targetPlan: worktree ? readOptional(deps, planPath(worktree)) : null,
     siblings: siblingCopies(home, meta.id, deps),
     designText: designPath ? readOptional(deps, designPath) : null,
     ...(designPath ? { designPath } : {}),
@@ -140,11 +147,19 @@ function build(
     standing: activeRecords(readStandingRecords(home)).filter(
       (r) => r.kind !== "escalation",
     ),
-    judged: judgedDocuments(meta.kind, state, deps),
+    judged: judgedDocuments(meta.kind, state, deps).map((j) =>
+      opinion && j.name === "questions"
+        ? { ...j, body: shuffleOptions(j.body, meta.id) }
+        : j,
+    ),
     extracts: extracts.sections,
-    thread: meta.pauseKey ? readThread(home, meta.slug, meta.pauseKey) : [],
+    thread:
+      meta.pauseKey && !opinion
+        ? readThread(home, meta.slug, meta.pauseKey)
+        : [],
+    opinion,
     ownerPrompts: allOwnerWords.filter((o) => since === null || o.ts > since),
-    readablePaths: [decisionDir(home, meta.id), worktree],
+    readablePaths: [decisionDir(home, meta.id), root],
     finalExchange: meta.prep?.finalExchange ?? false,
     settle: meta.prep?.settle ?? [],
     moveOut: {

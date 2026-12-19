@@ -5,7 +5,12 @@ import { run } from "../flow-manager-msg";
 import { pauseStamp, readMessage } from "./decision-store";
 import { finishDecision } from "./exec-review-finish";
 import { prepareDecision } from "./exec-review-plan";
-import { goodVerdict, makeEnv, type Env } from "./exec-review-test-deps";
+import {
+  firstQuestions,
+  goodVerdict,
+  makeEnv,
+  type Env,
+} from "./exec-review-test-deps";
 import { appendManagerLog, readManagerLog } from "./manager-log";
 import { CONDITIONS_HEADING } from "./manager-conditions";
 import { coverDeps, msgDeps } from "./manager-msg-deps";
@@ -102,6 +107,41 @@ const ask = (id: string, over: { from?: string; stamp?: string } = {}) =>
     deps(),
   );
 const reason = (r: MsgResult) => (r.ok ? "ok" : r.reason);
+
+describe("a worktree-less first-questions note", () => {
+  it("is received without a document-changed refusal and adds no condition", () => {
+    firstQuestions(e);
+    const r = prepareDecision({ slug: "feat", kind: "interview" }, e.deps());
+    if (r.state !== "started") throw new Error(`not started: ${r.state}`);
+    const dir = path.join(e.repoHome, "decisions", r.decisionId);
+    fs.writeFileSync(
+      path.join(dir, "judge.json"),
+      JSON.stringify({
+        exitCode: 0,
+        costUsd: 0.4,
+        ms: 10,
+        verdictReturned: true,
+        timedOut: false,
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "verdict.json"),
+      JSON.stringify({
+        decision: "advise",
+        goal: "export the run",
+        rationale: "one command",
+        picks: [{ question: "Q1", pick: "a", why: "same" }],
+      }),
+    );
+    finishDecision({ repo: e.repoName, decisionId: r.decisionId }, e.deps());
+    sent(r.decisionId, { messageKind: "note" });
+
+    const got = ask(r.decisionId);
+
+    expect(got).toMatchObject({ ok: true, kind: "note", conditions: [] });
+    expect(readState("feat", e.stateDir)?.approvalConditions).toBeUndefined();
+  });
+});
 
 describe("each refusal changes nothing", () => {
   it.each([

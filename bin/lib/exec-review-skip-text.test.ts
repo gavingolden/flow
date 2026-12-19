@@ -70,6 +70,9 @@ describe("refusalText", () => {
     "packet-unavailable",
     "pause-changed",
     "prepare-interrupted",
+    "owner-clarification",
+    "questions-unreadable",
+    "brief-not-blind",
   ];
 
   it("gives every refusal id, old and new, its own non-empty sentence", () => {
@@ -77,6 +80,15 @@ describe("refusalText", () => {
     const texts = all.map((id) => refusalText(id));
     expect(new Set(texts).size).toBe(all.length);
     for (const t of texts) expect(t.length).toBeGreaterThan(20);
+  });
+
+  it("words the exchange limit for first questions as the pipeline's window, other pauses as before", () => {
+    expect(refusalText("exchange-limit", "first-questions")).toBe(
+      "the manager has given its opinion on as many rounds of this interview as it may, so this round is yours; answer it in the pipeline's window",
+    );
+    expect(refusalText("exchange-limit", "plan-approval")).toBe(
+      refusalText("exchange-limit"),
+    );
   });
 
   it("tells the owner what to type to go on past the commitment limit", () => {

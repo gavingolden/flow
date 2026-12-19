@@ -15,6 +15,10 @@ import {
 import { readCharter } from "./exec-charter";
 import { planPath, readOptional } from "./exec-review-docs";
 import {
+  writeOpinionOutcome,
+  writePlanOpinionOutcome,
+} from "./exec-review-opinion-outcome";
+import {
   anchorCheck,
   escalationText,
   interpretVerdict,
@@ -26,6 +30,7 @@ import {
 import type { Advice } from "./exec-review-advice-text";
 import { screenEscalationText } from "./exec-review-escalation-text";
 import { screenedDocsUnchanged } from "./exec-review-recheck";
+import { readManagerConfig } from "./manager-config";
 import { resolveExecModel, type ExecReviewDeps } from "./exec-review-shared";
 import type { FinishResult } from "./exec-review-types";
 import { claimManagerLogKey } from "./manager-log";
@@ -66,6 +71,9 @@ export function writeOutcome(
   meta: DecisionMeta,
   deps: ExecReviewDeps,
 ): Omit<FinishResult, "started"> {
+  if (meta.prep?.opinion !== undefined) {
+    return writeOpinionOutcome(home, meta, deps);
+  }
   const id = meta.id;
   const dir = decisionDir(home, id);
   const state = readState(meta.slug, deps.stateDir);
@@ -90,6 +98,20 @@ export function writeOutcome(
     !screenedDocsUnchanged(meta, state, deps)
       ? CHANGED_WHILE_JUDGING
       : verdict;
+  if (
+    meta.kind === "plan" &&
+    !meta.prep?.advisory &&
+    i.action === "approve" &&
+    i.normalized !== null &&
+    readManagerConfig(deps.readConfig).planApproval === "advise"
+  ) {
+    return writePlanOpinionOutcome(
+      home,
+      meta,
+      { ...i, normalized: i.normalized },
+      deps,
+    );
+  }
   const { model, effort } = resolveExecModel(state?.epic?.slug, deps);
   const ts = deps.now().toISOString();
   let message: { kind: MessageKind; sha256: string } | undefined;

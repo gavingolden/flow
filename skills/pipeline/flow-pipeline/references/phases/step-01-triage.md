@@ -142,6 +142,12 @@ When the trigger **fires**:
    EOF
    ```
 
+   Write every `still-open` question in full, in the playbook's `## 3` shape
+   (title, body, options, `Recommended:`, `Flips if:`, each on one unwrapped
+   line), and the goal reading on its own line starting `Goal as I read it:`.
+   The write is refused when an open question has nothing beyond its title or
+   no `Recommended:` line; fix the round and write it again in the same turn.
+
    Unlike step 3's question gate — whose battery survives the pause on
    disk at `.flow-tmp/interview-questions.md` — the step-1 battery
    exists ONLY in the turn being ended here, so a `/clear` or crash at
@@ -158,6 +164,9 @@ When the trigger **fires**:
    slots, no open prose). A feature request's solutions-menu pause takes its heading, summary line and reply line
    from the playbook's `## 9` **Pause shape** rule, not from the shared reply line.
    <!-- any new pause site below must reference pause-output-contract.md -->
+   When `flow-manager-msg covered` prints `{"covered":true}`, the question
+   block's `**Next action:**` adds `The manager's view usually arrives within a
+   few minutes; answer now or wait.`
 3. End the turn.
 4. On the user's reply, parse it per the playbook's `## 5. Answer
    parsing` (compact `1a 2c 3: <text>` form; a vague/non-committal
@@ -168,7 +177,8 @@ When the trigger **fires**:
 5. Immediately after parsing the reply — BEFORE recomputing the
    frontier — persist the full interview digest so far (every question
    asked in every round up to and including this one, and its
-   resolution) via `flow-state-update --interview-stdin` (see the
+   resolution) via `flow-state-update --phase triaging --interview-stdin`
+   (the `triaging` write makes the next round a new pause entry; see the
    playbook's `## 7. Persistence contract`; the write REPLACES the
    prior digest with the full interview-to-date, not a delta). This
    per-round write is what makes a mid-interview crash or `/clear`
@@ -177,7 +187,9 @@ When the trigger **fires**:
    started.
 6. Recompute the frontier: settled answers may reveal new questions
    (push them to the next round) or the frontier may be empty (proceed
-   to step 2). Repeat from step 2 above for a non-empty frontier.
+   to step 2). Repeat from item 1 above for a non-empty frontier (item 1
+   writes the ask-time `triage-pending-interview` phase again, so each round is
+   a fresh pause entry with its own stamp).
    On a feature request the frontier is not empty until the digest carries `CHOSEN SOLUTION:` or
    `Solutions round: skipped` (playbook `## 9`).
 

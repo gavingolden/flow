@@ -28,6 +28,7 @@ import {
   DEFAULT_MAX_COMMITMENTS,
   DEFAULT_MAX_EXCHANGES_PER_PAUSE,
   DEFAULT_PARKED_AFTER_DAYS,
+  DEFAULT_PLAN_APPROVAL,
   DEFAULT_HEARTBEAT_SEC,
   validDailyBudgetUsd,
   validHeartbeatSec,
@@ -430,6 +431,21 @@ const DESCRIPTORS: Descriptor[] = [
         source: configured
           ? "config (manager.parkedAfterDays)"
           : `built-in (${DEFAULT_PARKED_AFTER_DAYS})`,
+      };
+    },
+  },
+  {
+    key: "manager.planApproval",
+    meaning:
+      "whether the manager may approve a plan in drive mode (decide) or only advise, leaving the approval to the owner (advise)",
+    resolve: (read) => {
+      const raw = getPath(safeRead(read), ["manager", "planApproval"]);
+      return {
+        value: readManagerConfig(read).planApproval,
+        source:
+          raw === "decide" || raw === "advise"
+            ? "config (manager.planApproval)"
+            : `built-in (${DEFAULT_PLAN_APPROVAL})`,
       };
     },
   },

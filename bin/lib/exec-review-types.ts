@@ -15,11 +15,21 @@ export type RefusalId =
   | "repo-name"
   | "packet-unavailable"
   | "pause-changed"
-  | "prepare-interrupted";
+  | "prepare-interrupted"
+  | "owner-clarification"
+  | "questions-unreadable"
+  | "brief-not-blind";
 
 export type FinishResult = {
   decisionId: string;
-  action: "approve" | "redirect" | "answer" | "ask" | "escalate" | "no-verdict";
+  action:
+    | "approve"
+    | "redirect"
+    | "answer"
+    | "ask"
+    | "note"
+    | "escalate"
+    | "no-verdict";
   messagePath?: string;
   messageKind?: MessageKind;
   messageSha256?: string;
@@ -44,6 +54,12 @@ export type PrepareResult =
       repo: string;
       action: "redirect";
       messagePath: string;
+    }
+  | {
+      state: "no-opinion";
+      decisionId: string;
+      repo: string;
+      ownerLine: string;
     }
   | {
       state: "refused";

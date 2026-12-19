@@ -10,6 +10,7 @@
 import {
   listDecisions,
   readDecisionMeta,
+  readOwnerLine,
   updateDecisionMeta,
   type DecisionState,
 } from "./decision-store";
@@ -143,6 +144,14 @@ function escalated(
   const ended = noVerdict(home, id, deps, note, from);
   if (ended) startQueued(home, deps, counted);
   const meta = readDecisionMeta(home, id);
+  if (ended && meta?.prep?.opinion !== undefined) {
+    return {
+      state: "no-opinion",
+      decisionId: id,
+      repo: meta.repo,
+      ownerLine: readOwnerLine(home, id) ?? "",
+    };
+  }
   return {
     state: ended ? "escalated" : "existing",
     decisionId: id,

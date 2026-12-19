@@ -6,7 +6,6 @@
  * stands.
  */
 
-import * as path from "node:path";
 import {
   createDecision,
   listDecisions,
@@ -23,18 +22,11 @@ import { reapStale, startPrepared, startQueued } from "./exec-review-finish";
 import { existingDecision } from "./exec-review-existing";
 import { gateRefusal } from "./exec-review-gates";
 import { taskPaths } from "./exec-review-overlap";
-import {
-  checkPlanPreconditions,
-  type PreconditionFailure,
-} from "./exec-review-preconditions";
-import { MECHANICAL, OWNER_RULING_FIT } from "./exec-review-reasons";
+import { firstQuestionsRound, planChecks } from "./exec-review-plan-checks";
+import type { PreconditionFailure } from "./exec-review-preconditions";
 import { canStart } from "./exec-review-queue";
 import { dropIfInterrupted, dropIfPauseChanged } from "./exec-review-recheck";
-import {
-  refuse,
-  screenRedirect,
-  type RefusalContext,
-} from "./exec-review-refuse";
+import { refuse, type RefusalContext } from "./exec-review-refuse";
 import { makeDecisionId, type ExecReviewDeps } from "./exec-review-shared";
 import { refusalText } from "./exec-review-skip-text";
 import { snapshot, watchOnly } from "./exec-review-snapshot";
@@ -45,7 +37,6 @@ import { readOwnerWords } from "./manager-owner-words";
 import { readManagerRecord } from "./manager-record";
 import { repoNameForPath } from "./manager-scope";
 import { readThread } from "./manager-thread";
-import { planOneWayPaths } from "./one-way-paths";
 import { readState } from "./state";
 
 export function evidenceKey(a: {
@@ -98,7 +89,7 @@ export function prepareDecision(
     home: null,
     ...(state?.epic ? { epic: state.epic.slug } : {}),
   };
-  if (!state?.worktree) return refuse(ctx, "not-paused", deps);
+  if (!state) return refuse(ctx, "not-paused", deps);
   let home: string;
   try {
     home = repoManagerHome(ctx.repo, deps.managerHome);
@@ -113,6 +104,23 @@ export function prepareDecision(
   ctx.pauseKey = pauseKey;
   if (!FITS[input.kind].includes(pauseKey)) {
     return refuse(ctx, "kind-mismatch", deps);
+  }
+  const firstQuestions = pauseKey === "first-questions";
+  if (state.phase === "triage-pending-clarification") {
+    return refuse(ctx, "owner-clarification", deps);
+  }
+  if (!state.worktree && !firstQuestions) {
+    return refuse(ctx, "packet-unavailable", deps, {
+      detail: "the pipeline has no worktree",
+    });
+  }
+  let fingerprint: string | undefined;
+  if (firstQuestions) {
+    const round = firstQuestionsRound(state, deps);
+    if (!round.ok) {
+      return refuse(ctx, round.failed, deps, { detail: round.detail });
+    }
+    fingerprint = round.fingerprint;
   }
 
   const owner = readOwnerWords(home);
@@ -151,6 +159,7 @@ export function prepareDecision(
     pauseKey,
     stamp: ctx.stamp,
     deps,
+    opinion: firstQuestions,
   });
   const blocked = gate.failed;
   if (blocked !== null && !ADVICE_FALLBACKS.includes(blocked)) {
@@ -165,7 +174,7 @@ export function prepareDecision(
 
   const worktree = state.worktree;
   const screenedSha = judgedDigest(input.kind, state, deps);
-  const planText = readOptional(deps, planPath(worktree));
+  const planText = worktree ? readOptional(deps, planPath(worktree)) : null;
   ctx.taskPaths = planText === null ? [] : taskPaths(planText);
   ctx.evidenceKey = key;
   ctx.screenedSha = screenedSha;
@@ -173,67 +182,18 @@ export function prepareDecision(
   let settle: string[] = [];
   let oneWay: DecisionLogPayload["oneWay"] = { words: [], paths: [] };
   let advisory: PreconditionFailure[] | undefined;
-  if (input.kind === "plan") {
-    let failures: PreconditionFailure[] = [];
-    if (planText === null) {
-      failures = [
-        {
-          failed: "plan-lint",
-          reason: "plan-unreadable",
-          detail: "the plan file could not be read",
-          quotes: [planPath(worktree)],
-        },
-      ];
-    } else {
-      const pre = checkPlanPreconditions(
-        {
-          planText,
-          runRecordText: readOptional(
-            deps,
-            path.join(worktree, ".flow-tmp", "plan-review.md.run.json"),
-          ),
-          worktree,
-        },
-        deps.preconditions,
-      );
-      oneWay = {
-        words: pre.oneWayHits,
-        paths: planOneWayPaths(ctx.taskPaths),
-      };
-      ctx.oneWay = oneWay;
-      if (pre.ok) settle = pre.settle;
-      else failures = pre.failures;
-    }
-    if (failures.length > 0) {
-      const redirectsSent = gate.screenRedirects;
-      const ruling = failures.every((f) => OWNER_RULING_FIT.has(f.reason));
-      if (blocked !== null) {
-        if (!ruling || watch) return refuse(ctx, blocked, deps);
-        return refuse(ctx, blocked, deps, {
-          screen: true,
-          detail: failures[0].detail,
-          failures,
-          redirectsSent,
-          advice: { ran: false, why: refusalText(blocked), spent: false },
-        });
-      }
-      if (
-        !watch &&
-        redirectsSent === 0 &&
-        failures.every((f) => MECHANICAL.has(f.reason))
-      ) {
-        return screenRedirect(ctx, deps, failures);
-      }
-      if (watch || !ruling) {
-        return refuse(ctx, failures[0].failed, deps, {
-          screen: true,
-          detail: failures[0].detail,
-          failures,
-          redirectsSent,
-        });
-      }
-      advisory = failures;
-    }
+  if (input.kind === "plan" && worktree) {
+    const checks = planChecks({
+      ctx,
+      deps,
+      worktree,
+      planText,
+      blocked,
+      watch,
+      redirectsSent: gate.screenRedirects,
+    });
+    if ("done" in checks) return checks.done;
+    ({ settle, oneWay, advisory } = checks);
   }
   if (blocked !== null) return refuse(ctx, blocked, deps);
 
@@ -255,6 +215,7 @@ export function prepareDecision(
       finalExchange: gate.finalExchange,
       oneWay,
       ...(advisory ? { advisory: { failures: advisory } } : {}),
+      ...(fingerprint === undefined ? {} : { opinion: { fingerprint } }),
     },
   };
   createDecision(home, meta);

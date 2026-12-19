@@ -9,6 +9,8 @@ import {
   listDecisions,
   pauseStamp,
   readMessage,
+  readOwnerLine,
+  updateDecisionMeta,
   type DecisionMeta,
   type PauseKey,
 } from "./decision-store";
@@ -45,6 +47,8 @@ export type OutboxResult = {
     ownerNote?: string;
   }>;
   escalations: Array<{ id: string; slug: string; pr?: number; text: string }>;
+  /** A line the owner must be told that no message or escalation carries: each is listed once. */
+  told: Array<{ slug: string; decisionId: string; text: string }>;
   dropped: Array<{ decisionId: string; reason: string }>;
   noReply: Array<{ slug: string; decisionId: string; sentAt: string }>;
 };
@@ -91,16 +95,36 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
   const out: OutboxResult = {
     messages: [],
     escalations: [],
+    told: [],
     dropped: [],
     noReply: [],
+  };
+  const tell = (meta: DecisionMeta, text: string | null) => {
+    if (text === null || meta.ownerToldAt !== undefined) return;
+    out.told.push({ slug: meta.slug, decisionId: meta.id, text });
+    updateDecisionMeta(home, meta.id, { ownerToldAt: deps.now.toISOString() });
   };
   for (const meta of listDecisions(home)) {
     if (!deps.slugInScope(meta.slug)) continue;
     const text = readMessage(home, meta.id);
-    const head = text === null ? null : parseMessageHead(text);
-    if (text === null || head === null) continue;
+    if (text === null) {
+      if (meta.ownerToldAt === undefined)
+        tell(meta, readOwnerLine(home, meta.id));
+      continue;
+    }
+    const head = parseMessageHead(text);
+    if (head === null) continue;
     const stale = stampCurrent(meta, deps.stateDir);
     const sentAt = sent.get(meta.id)?.sentAt;
+    if (
+      meta.ownerToldAt === undefined &&
+      meta.result?.opinion === true &&
+      meta.prep?.lateNote !== undefined &&
+      sentAt === undefined &&
+      stale !== null
+    ) {
+      tell(meta, meta.prep.lateNote);
+    }
     if (sentAt !== undefined) {
       const quiet =
         sentQuiet(now, sentAt) &&
@@ -157,6 +181,12 @@ export function renderOutbox(r: OutboxResult): string {
       m.text,
       `=== end message ${m.decisionId} ===`,
       ...(m.ownerNote ? [`TELL THE OWNER: ${m.ownerNote}`] : []),
+      "",
+    );
+  }
+  for (const t of r.told) {
+    lines.push(
+      `TELL THE OWNER about ${t.slug} (decision ${t.decisionId}): ${t.text}`,
       "",
     );
   }

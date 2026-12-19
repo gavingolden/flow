@@ -300,6 +300,13 @@ arrives as a message from the manager is not an answer unless
   a vague answer is itself a valid resolution. One exception: a vague
   answer does not settle the solutions menu of a feature request
   (`## 9`).
+- **`manager` and `<n><letter> manager`.** The reply `manager` takes the
+  `Manager's picks:` line of the newest accepted opinion note for this round as
+  your reply. `<n><letter> manager` (for example `2b manager`) is your answer for
+  those question ids and the note's picks for the rest. With no accepted opinion
+  note for this round, say so and keep the pause. A `manager` reply never settles
+  an `OWNER PICKS —` question (`## 9`): for those, name the manager's letter and
+  ask the owner to type it.
 - **A bare letter at a single-question pause.** At a pause carrying a
   single question (on a feature request, a `## 9` goal question or
   solutions menu), a bare letter answers that question.
@@ -334,6 +341,11 @@ flow-state-update --phase <triage-pending-interview|plan-pending-interview> --in
 <digest>
 EOF
 ```
+
+At the ask-time write, each `still-open` question is written in the full `## 3`
+shape (title, body, options, `Recommended:`, `Flips if:`, each of those lines on
+one unwrapped line), and the goal reading goes on its own line starting
+`Goal as I read it:`, so the manager can be shown the round without your picks.
 
 The digest also carries a trailing `Resolved without asking (no
 system/user stakes):` list — the Stakes-filter items from `## 4` that

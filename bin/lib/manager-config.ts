@@ -1,6 +1,6 @@
 /**
  * Tolerant boundary reader for `~/.flow/config.json` `manager.*`: the heartbeat,
- * the per-repo daily spend backstop and the three decision-limit knobs. Same shape as
+ * the per-repo daily spend backstop, the three decision-limit knobs and the plan-approval setting. Same shape as
  * `epic-config.ts`: an injectable `ReadConfigFile` seam, and anything
  * unreadable, malformed or wrong-typed collapses to the built-in default.
  *
@@ -17,6 +17,7 @@ export const DEFAULT_MAX_EXCHANGES_PER_PAUSE = 5;
 export const DEFAULT_MAX_COMMITMENTS = 30;
 export const DEFAULT_PARKED_AFTER_DAYS = 7;
 export const ORCHESTRATOR_UNAVAILABLE_SEC = 1800;
+export const DEFAULT_PLAN_APPROVAL = "advise";
 
 function managerKey(raw: unknown, key: string): unknown {
   if (typeof raw !== "object" || raw === null) return undefined;
@@ -47,6 +48,8 @@ export function readManagerConfig(
   maxExchangesPerPause: number;
   maxCommitments: number;
   parkedAfterDays: number;
+  /** `advise`: a plan the manager would approve arrives as a note and the owner approves; `decide`: the manager approves it. */
+  planApproval: "advise" | "decide";
 } {
   const raw = read();
   const hb = managerKey(raw, "heartbeatSec");
@@ -68,5 +71,9 @@ export function readManagerConfig(
       managerKey(raw, "parkedAfterDays"),
       DEFAULT_PARKED_AFTER_DAYS,
     ),
+    planApproval:
+      managerKey(raw, "planApproval") === "decide"
+        ? "decide"
+        : DEFAULT_PLAN_APPROVAL,
   };
 }

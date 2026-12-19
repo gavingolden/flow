@@ -60,6 +60,8 @@ artifacts under `.flow-tmp/`, not in the transcript. Keep their paths:
 - `state.interview` while either interview pending phase
   (`triage-pending-interview`, `plan-pending-interview`) is in flight —
   losing it forces re-asking answered questions.
+- The newest opinion note's decision id and its `Manager's picks:` line while
+  the pause is open — the `manager` reply form reads them.
 - The pause-output contract — pause-point messages stay slot-labeled
   after compaction.
 - `.flow-tmp/ui-critique/log.json` while `/flow-verify`'s critique loop or

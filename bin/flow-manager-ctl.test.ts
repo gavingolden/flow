@@ -624,6 +624,7 @@ describe("outbox, owner-reply, note and reverse", () => {
     expect(JSON.parse((await ctl("outbox", "--json")).out)).toEqual({
       messages: [],
       escalations: [],
+      told: [],
       dropped: [],
       noReply: [],
     });

@@ -61,6 +61,10 @@ export type DecisionPrep = {
   newestOwnerPromptId?: string | null;
   /** A prepared screen redirect: the plain-words line the owner reads under it, written by code and printed by `outbox`. */
   ownerNote?: string;
+  /** The line the owner reads when an opinion note goes stale before it is sent. */
+  lateNote?: string;
+  /** Set on a first-questions opinion: the round's fingerprint. The pipeline's picks are never stored here, because the judge may read this folder; Finish recomputes them from the pipeline's record. */
+  opinion?: { fingerprint: string };
   /** Set when the judge runs as advice only on an owner-ruling fit failure: Finish writes an escalation and sends nothing. */
   advisory?: { failures: PreconditionFailure[] };
 };
@@ -79,6 +83,8 @@ export type DecisionResult = {
   messagePath?: string;
   messageKind?: string;
   messageSha256?: string;
+  /** Set on a first-questions opinion's ending, whatever it was: one opinion decision stands for its round. */
+  opinion?: true;
   /** The numbered conditions of an approve, word for word, so the pipeline's receipt check never parses the message body. */
   conditions?: string[];
   escalationPath?: string;
@@ -98,6 +104,8 @@ export type DecisionMeta = {
   createdAt: string;
   startedAt?: string;
   snapshotAt?: string;
+  /** When `outbox` told the owner this decision's owner line, so it is told once. */
+  ownerToldAt?: string;
   /** The process preparing this decision; a dead one before `snapshotAt` means Prepare was interrupted. */
   preparePid?: number;
   /** Queue passes in which starting this decision threw; at the limit it is escalated. */
@@ -118,6 +126,7 @@ export const DECISION_FILES = {
   judge: "judge.json",
   message: "message.md",
   escalation: "escalation.md",
+  ownerLine: "owner-line.md",
   prBody: "pr-body.md",
   siblingsDir: "siblings",
   movedDir: "moved",
@@ -151,6 +160,25 @@ export function writeMessage(home: string, id: string, text: string): string {
   const file = path.join(decisionDir(home, id), DECISION_FILES.message);
   writeTextAtomic(file, text);
   return file;
+}
+
+/** The one line the owner reads for a decision that sends no message and opens no escalation. */
+export function writeOwnerLine(home: string, id: string, text: string): void {
+  writeTextAtomic(
+    path.join(decisionDir(home, id), DECISION_FILES.ownerLine),
+    text,
+  );
+}
+
+export function readOwnerLine(home: string, id: string): string | null {
+  try {
+    return fs.readFileSync(
+      path.join(decisionDir(home, id), DECISION_FILES.ownerLine),
+      "utf8",
+    );
+  } catch {
+    return null;
+  }
 }
 
 export function siblingPlanPath(

@@ -157,6 +157,8 @@ type LimitArgs = {
   state: PipelineState;
   pauseKey: PauseKey;
   deps: ExecReviewDeps;
+  /** An opinion commits the owner to nothing, so the commitment limit never holds it. */
+  opinion?: boolean;
 };
 
 function limitCounts(
@@ -183,10 +185,13 @@ function limitCounts(
 function reachedLimit(
   counts: { used: number; commitments: number },
   deps: ExecReviewDeps,
+  opinion = false,
 ): "exchange-limit" | "commitment-limit" | null {
   const cfg = readManagerConfig(deps.readConfig);
   if (counts.used >= cfg.maxExchangesPerPause) return "exchange-limit";
-  if (counts.commitments >= cfg.maxCommitments) return "commitment-limit";
+  if (!opinion && counts.commitments >= cfg.maxCommitments) {
+    return "commitment-limit";
+  }
   return null;
 }
 
@@ -194,7 +199,11 @@ function reachedLimit(
 export function limitRefusal(
   a: LimitArgs,
 ): "exchange-limit" | "commitment-limit" | null {
-  return reachedLimit(limitCounts(a, readOwnerWords(a.home)), a.deps);
+  return reachedLimit(
+    limitCounts(a, readOwnerWords(a.home)),
+    a.deps,
+    a.opinion,
+  );
 }
 
 /** The limit a queued decision has reached before it starts, against the pipeline state its caller just read; null when it has no pause. */
@@ -211,6 +220,7 @@ export function queuedLimit(
     state,
     pauseKey: meta.pauseKey,
     deps,
+    opinion: meta.prep?.opinion !== undefined,
   });
 }
 
@@ -239,7 +249,7 @@ export function gateRefusal(
     }
   }
   const counts = limitCounts(a, ownerPrompts);
-  const limit = reachedLimit(counts, deps);
+  const limit = reachedLimit(counts, deps, a.opinion);
   const alert = {
     home,
     repo: a.repo,

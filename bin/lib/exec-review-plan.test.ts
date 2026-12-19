@@ -5,11 +5,13 @@ import { listDecisions } from "./decision-store";
 import { evidenceKey, prepareDecision } from "./exec-review-plan";
 import { finishDecision } from "./exec-review-finish";
 import {
+  firstQuestions,
   goodVerdict,
   makeEnv,
   planWith,
   type Env,
 } from "./exec-review-test-deps";
+import { readStandingRecords } from "./manager-standing";
 import { appendManagerLog, readManagerLog } from "./manager-log";
 import { writeManagerRecord } from "./manager-record";
 import { appendThread } from "./manager-thread";
@@ -651,5 +653,113 @@ describe("a repeat decide after Finish prepared a message", () => {
     ownerPrompt("o9", "2026-10-26T04:00:00.000Z", "one more thing");
 
     expect(plan().state).toBe("started");
+  });
+});
+
+describe("a triage pause", () => {
+  const interview = () => plan("interview");
+  const refusals = () =>
+    decisionLines().filter((l) => l.decision?.action === "refused");
+
+  it("starts a worktree-less first-questions round", () => {
+    firstQuestions(e);
+    const r = interview();
+    expect(r).toMatchObject({ state: "started", repo: "myrepo" });
+    if (r.state !== "started") throw new Error("not started");
+    const packet = fs.readFileSync(
+      path.join(folder(r.decisionId), "packet.md"),
+      "utf8",
+    );
+    expect(packet).toContain("Which store?");
+    expect(packet).not.toContain("Recommended:");
+    const argv = e.spawns[0];
+    expect(argv[argv.indexOf("--cwd") + 1]).toBe(path.join(e.root, e.repoName));
+  });
+
+  it("keeps the pipeline's picks out of the decision folder", () => {
+    firstQuestions(e);
+    const r = interview();
+    const meta = fs.readFileSync(
+      path.join(folder(r.decisionId), "meta.json"),
+      "utf8",
+    );
+    expect(meta).toContain("fingerprint");
+    expect(meta).not.toMatch(/fewer files|"pick"|pipelinePicks/);
+  });
+
+  it("refuses a clarification truthfully and logs it", () => {
+    firstQuestions(e, { phase: "triage-pending-clarification" });
+    const r = interview();
+    expect(r).toMatchObject({
+      state: "refused",
+      failed: "owner-clarification",
+    });
+    expect(r.state === "refused" ? r.skipText : "").toContain(
+      "only you can answer",
+    );
+    expect(refusals()).toHaveLength(1);
+    expect(refusals()[0].decision).toMatchObject({
+      failedCheck: "owner-clarification",
+      costUsd: 0,
+    });
+    expect(e.spawns).toHaveLength(0);
+  });
+
+  it("logs a refusal for a missing request, a title-only question and a leaky round", () => {
+    firstQuestions(e, {}, null);
+    expect(interview()).toMatchObject({ failed: "questions-unreadable" });
+    firstQuestions(e, {
+      interview: "Q1. What now? still-open\n  Recommended: a — x",
+    });
+    expect(interview()).toMatchObject({ failed: "questions-unreadable" });
+    firstQuestions(e, {
+      interview:
+        "Q1. Which? still-open\n  a) one ( recommended )\n  b) two\n  Recommended: a — x",
+    });
+    expect(interview()).toMatchObject({ failed: "brief-not-blind" });
+    expect(refusals()).toHaveLength(3);
+    expect(e.spawns).toHaveLength(0);
+    expect(listDecisions(e.repoHome)).toHaveLength(0);
+  });
+
+  it("keeps a plan pause with no working copy refused as an unbuildable packet", () => {
+    e.addPipeline("feat", { worktree: undefined });
+    expect(plan()).toMatchObject({
+      state: "refused",
+      failed: "packet-unavailable",
+    });
+    expect(refusals()).toHaveLength(1);
+  });
+
+  it("keeps the not-paused refusal for a missing state file, unlogged", () => {
+    expect(
+      prepareDecision({ slug: "ghost", kind: "interview" }, e.deps()),
+    ).toMatchObject({ state: "refused", failed: "not-paused" });
+  });
+
+  it("a sixth round points to the pipeline window", () => {
+    firstQuestions(e);
+    for (let i = 0; i < 5; i++) {
+      logLine({ kind: "manager-send", pauseKey: "first-questions" });
+    }
+    const r = interview();
+    expect(r).toMatchObject({ state: "refused", failed: "exchange-limit" });
+    expect(r.state === "refused" ? r.skipText : "").toContain(
+      "answer it in the pipeline's window",
+    );
+    expect(exists(r.decisionId, "escalation.md")).toBe(false);
+    expect(readStandingRecords(e.repoHome)).toEqual([]);
+    expect(e.spawns).toHaveLength(0);
+  });
+
+  it("returns the same decision for a repeat in the same round", () => {
+    firstQuestions(e);
+    const first = interview();
+    const again = interview();
+    expect(again).toMatchObject({
+      state: "existing",
+      decisionId: first.decisionId,
+    });
+    expect(e.spawns).toHaveLength(1);
   });
 });

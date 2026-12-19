@@ -145,7 +145,7 @@ export function makeEnv(): Env {
     stateDir: env.stateDir,
     managerHome,
     homeDir: env.homeDir,
-    readConfig: () => undefined,
+    readConfig: () => ({ manager: { planApproval: "decide" } }),
     now: () => new Date(Date.UTC(2026, 9, 26, 1, 2, 3 + tick++)),
     random: () => (nth++).toString(16).padStart(4, "0"),
     recordEvent: (_e, a) => void env.events.push(a),
@@ -235,4 +235,35 @@ export function makeEnv(): Env {
   env.put(path.join(env.homeDir, ".flow", "product.md"), CHARTER);
   env.addPipeline("feat");
   return env;
+}
+
+export const FQ_ROUND = [
+  "Q1. Which store? still-open",
+  "  a) sqlite",
+  "  b) json files",
+  "  Recommended: a — fewer files [confidence: high]",
+  "  Flips if: the data must be hand-edited.",
+  "Q2. Name the flag? still-open",
+  "  A short name.",
+  "  Recommended: use the existing pattern",
+].join("\n");
+
+export const FQ_REQUEST = "Add an export command that writes the run as CSV.";
+
+/** A pipeline at its first questions: no working copy yet, the round in `state.interview`, the request file written. */
+export function firstQuestions(
+  env: Env,
+  over: Partial<PipelineState> = {},
+  request: string | null = FQ_REQUEST,
+) {
+  const state = env.addPipeline("feat", {
+    phase: "triage-pending-interview",
+    worktree: undefined,
+    interview: FQ_ROUND,
+    ...over,
+  });
+  if (request !== null) {
+    env.put(path.join(env.stateDir, "feat.request.md"), request);
+  }
+  return state;
 }
