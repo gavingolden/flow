@@ -2003,6 +2003,34 @@ describe("run — CLI exit codes", () => {
     }
   });
 
+  it("--intent feature passes through to the solution-pick check end to end", () => {
+    const dir = tmpDir();
+    const planPath = path.join(dir, "plan.md");
+    const skipPath = path.join(dir, "skip.md");
+    writeFileSync(planPath, CONFORMING_PLAN);
+    writeFileSync(
+      skipPath,
+      CONFORMING_PLAN.replace(
+        "## Scope Boundary\n\n",
+        "## Scope Boundary\n\nCeiling: none — trivial\n\n",
+      ),
+    );
+    const out: string[] = [];
+    const orig = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      out.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      expect(run(["--plan-md-file", planPath])).toBe(0);
+      expect(run(["--plan-md-file", planPath, "--intent", "feature"])).toBe(1);
+      expect(out.join("")).toContain("no solution pick and no named skip");
+      expect(run(["--plan-md-file", skipPath, "--intent", "feature"])).toBe(0);
+    } finally {
+      process.stdout.write = orig;
+    }
+  });
+
   it("--design-md-file exits 1 with exactly the vetting miss when the section is absent", () => {
     const dir = tmpDir();
     const designPath = path.join(dir, "design.md");

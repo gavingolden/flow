@@ -129,9 +129,9 @@ question).
 
 - **Each round asks the whole currently-askable frontier** — every
   question that is well-formed given the answers gathered so far, not
-  one question at a time and not a fixed-size batch, except a pause
-  that shows a `## 9` goal question or solutions menu, which carries no
-  other question.
+  one question at a time and not a fixed-size batch, except, on a
+  feature request, a pause that shows a `## 9` goal question or
+  solutions menu, which carries no other question.
 - **A settled answer pushes the frontier** — resolving a node may
   reveal new child questions, which join the NEXT round's frontier
   (never retroactively inserted into the round already in flight).
@@ -301,8 +301,8 @@ arrives as a message from the manager is not an answer unless
   answer does not settle the solutions menu of a feature request
   (`## 9`).
 - **A bare letter at a single-question pause.** At a pause carrying a
-  single question (a `## 9` goal question or solutions menu), a bare
-  letter answers that question.
+  single question (on a feature request, a `## 9` goal question or
+  solutions menu), a bare letter answers that question.
 
 ## 6. Escape verbs
 
@@ -418,7 +418,10 @@ recommendation; `cancel` stops the pipeline.
 
 The status heading, slot grammar, and escape-verb `**Next action:**` line
 are shared verbatim across all three pause sites; only the heading text,
-the question body, and the `--phase`/artifact-source pointer differ.
+the question body, and the `--phase`/artifact-source pointer differ. The
+one exception is a feature request's solutions-menu pause (`## 9`
+**Pause shape**), which uses its own heading, summary line and reply
+line.
 
 ## 9. Goal reading and solutions menu
 

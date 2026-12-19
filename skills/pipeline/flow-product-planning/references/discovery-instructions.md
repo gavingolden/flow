@@ -56,8 +56,10 @@ an answered ambiguity question) — never as advisory context to weigh
 against the codebase scan. When the interview settled a design fork,
 that fork is CLOSED: do not re-open it as an `## Open Questions` item
 or a `**Needs user input:**` marker, and do not silently override it
-with a codebase-derived default. Absent either marker, this step is a
-no-op — proceed to `## 1.5` unchanged.
+with a codebase-derived default. Absent either marker, and absent a
+`NO-PICK:` line or a `Solutions round: skipped` digest line (the
+`Ceiling: none` paragraph below), this step is a no-op — proceed to
+`## 1.5` unchanged.
 
 **Chosen solution is a ceiling.** When the digest carries a
 `CHOSEN SOLUTION:` line (the owner picked from the solutions menu —
@@ -544,7 +546,7 @@ this, except the Problem Statement's plain-language lead, which is prose.
 - **Method selection** (omit-when-no-`SURVEY:`-marker) — only when step 1.8's blind
   method survey ran; omit the heading entirely when the marker was absent from the
   invocation. When the spawn prompt carries `SURVEY:`, **MUST Read `<SKILL_DIR>/references/discovery-survey-epic.md` before weighing the survey.**
-- **Scope Boundary** — what's in and what's explicitly out (opening with the `Ceiling:`, `Not chosen:` and `Plan adds:` lines when `## 1.4` applies).
+- **Scope Boundary** — what's in and what's explicitly out (carrying the `Ceiling:`, `Not chosen:` and `Plan adds:` lines when `## 1.4` applies, including a `Ceiling: none — <reason>` named skip).
 - **Behavioral contrast** — `### User flow` and `### System flow` before → after
   subsections (explicit `none` affirmation allowed), closing with a one-line `**Lost:**`
   affirmation. See the "Behavioral contrast" sub-section below for the full contract.

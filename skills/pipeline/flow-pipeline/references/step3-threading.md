@@ -389,13 +389,13 @@ helper is missing from `PATH` (skip silently, mirroring discovery's own
 self-check contract).
 
 **Solution pick (feature intent).** With `--intent feature` the lint
-also looks for the pick on the first line of `## Scope Boundary`.
-When there is no `Ceiling:` line (`Ceiling: none — <reason>` is a
-named skip and passes), put its miss in the plan summary's
+also looks for a `Ceiling:` line inside `## Scope Boundary`.
+When there is no `Ceiling:` line, or only a bare `Ceiling: none`
+(`Ceiling: none — <reason>` is a named skip and passes), put its miss in the plan summary's
 `**Needs attention:**` slot in the owner's words:
 `No solution pick: this feature plan was written without your pick from a solutions menu and without a named reason for skipping it.`
 
-The lint does not read what the pick says, counts nothing and does
+The lint does not read what the pick says beyond that, counts nothing and does
 not judge whether the plan stays within the pick; the `You picked:`
 and `This plan adds` lines do that for the owner. This is a
 warning: never block planning or approval on it, and never pass

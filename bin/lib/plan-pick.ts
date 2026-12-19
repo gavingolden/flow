@@ -6,6 +6,8 @@
  * depend on it.
  */
 
+import { sliceToNextHeading } from "./plan-runtime-surface";
+
 export type ScopeLabel = "Ceiling" | "Not chosen" | "Plan adds";
 
 export const MOVING_PART_KINDS =
@@ -21,15 +23,17 @@ export function extractScopeLine(
   planText: string,
   label: ScopeLabel,
 ): string | null {
-  const lines = planText.split("\n");
-  const start = lines.findIndex((l) => /^##\s+Scope Boundary\s*$/i.test(l));
-  if (start === -1) return null;
+  const heading = planText.match(/^##\s+Scope Boundary\s*$/im);
+  if (!heading) return null;
+  const body = sliceToNextHeading(
+    planText,
+    (heading.index ?? 0) + heading[0].length,
+  );
   const pattern = new RegExp(
     `^\\s*(?:[-*]\\s+)?(?:\\*\\*|\`)?${label}:(?:\\*\\*|\`)?\\s*(\\S.*)$`,
   );
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^#{1,2} /.test(lines[i])) break;
-    const m = lines[i].match(pattern);
+  for (const line of body.split("\n")) {
+    const m = line.match(pattern);
     if (m) return `${label}: ${m[1].trim()}`;
   }
   return null;

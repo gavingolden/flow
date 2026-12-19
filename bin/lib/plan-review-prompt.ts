@@ -29,7 +29,7 @@
  */
 
 import { agyReadRules } from "./agy-read-rules";
-import { extractScopeLine, isNamedSkip, MOVING_PART_KINDS } from "./plan-pick";
+import { extractScopeLine, MOVING_PART_KINDS } from "./plan-pick";
 
 /**
  * Extracts the PRD's `**Goal:**` line verbatim (including the `**Goal:**`
@@ -132,12 +132,13 @@ ${text}
 
 /**
  * Renders the omit-when-absent `## Owner's pick` block. Returns "" when the
- * plan has no `Ceiling:` line or it is a named skip, so the surrounding
+ * plan has no `Ceiling:` line or it reads `Ceiling: none` (named skip or
+ * bare, the cases `checkSolutionPick` treats as no pick), so the surrounding
  * template stays byte-identical in those cases.
  */
 function renderOwnerPickBlock(planText: string): string {
   const ceiling = extractScopeLine(planText, "Ceiling");
-  if (ceiling === null || isNamedSkip(ceiling)) return "";
+  if (ceiling === null || /^Ceiling:\s*none/i.test(ceiling)) return "";
   const quoted = [
     ceiling,
     extractScopeLine(planText, "Not chosen"),

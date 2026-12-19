@@ -190,6 +190,7 @@ describe("buildBatteryPrompt — owner's pick block", () => {
     for (const lines of [
       ["In scope: stuff"],
       ["Ceiling: none — trivial", "Plan adds: nothing"],
+      ["Ceiling: none"],
     ]) {
       const prompt = buildBatteryPrompt(withScope(lines));
       expect(prompt).not.toContain("## Owner's pick");
