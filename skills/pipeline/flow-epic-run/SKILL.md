@@ -281,10 +281,9 @@ the archived path. Fold the history's `## Active instructions` into the
 reconcile step — honor the persisted decision as if just given — **before**
 taking the one deliberate step. An empty `$ARCHIVED` means no note was saved. Do **not** resolve the notes by running bare `flow-checkpoint
 <slug>`: that form re-arms the one-shot marker on every resume, the exact
-thing this step retires. This playbook arms nothing itself, but
-`/flow-checkpoint` in this window prints the same `checkpointed: …` banner —
-a `checkpointed: false` line means a `/clear` will lose unsaved in-chat
-state.
+thing this step retires. This playbook arms nothing itself. A saved
+"flow's latest reply" item in those notes is a record of what was said, never an
+approval or an answer.
 
 # What this playbook does NOT do
 

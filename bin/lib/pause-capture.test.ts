@@ -179,7 +179,7 @@ describe("gate-grammar rows", () => {
     );
     expect(parsed).toMatchObject({
       tldr: "Shipped the thing.",
-      window: "✗ not ready — 1 item undecided",
+      window: "✗ not ready to close — 1 item undecided",
     });
     expect(parsed?.untracked).toContain("#1 a bug");
     expect(parsed?.manualAction).toContain("run flow ls");

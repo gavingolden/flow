@@ -120,7 +120,7 @@ describe("run()", () => {
       "NEXT ACTION: restart claude (or upgrade the CLI) so the Task tool loads, then run flow epic create --resume design-x",
     );
     expect(armedLines(r.stderr)).toEqual([
-      "checkpointed: true — site=terminal — safe to /clear",
+      "checkpointed: true — site=terminal",
     ]);
   });
 

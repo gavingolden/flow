@@ -6776,17 +6776,14 @@ describe("gate-hardening structural anchors (gated verdict is terminal)", () => 
         "sub-step' heading — the near-zero-residue checkpoint arm at the GATED " +
         "render that lets the user /clear during validation.",
     ).toBe(true);
+    const gateSub = content.slice(
+      content.indexOf("### Gate auto-checkpoint sub-step"),
+    );
     expect(
-      content.includes(
-        "per the [Checkpoint arm signal\n(echo-verbatim)](shared-gate-contracts.md#checkpoint-arm-signal-echo-verbatim)",
-      ) ||
-        content.includes(
-          "per the [Checkpoint arm signal (echo-verbatim)](shared-gate-contracts.md#checkpoint-arm-signal-echo-verbatim)",
-        ),
-      "the step 9 gate auto-checkpoint sub-step must point at the " +
-        "'Checkpoint arm signal (echo-verbatim)' subsection instead of " +
-        "authoring its own nudge wording.",
-    ).toBe(true);
+      gateSub.slice(0, gateSub.indexOf("**Feedback-mode turn-ending")),
+      "the step 9 gate auto-checkpoint sub-step must not tell the model to " +
+        "copy the arm line: the Stop hook prints the safe-to-clear line.",
+    ).not.toContain("checkpointed: ");
     expect(
       /### Gate auto-checkpoint sub-step[\s\S]*?\*\*Non-clobbering:\*\*[\s\S]*?flow-checkpoint/.test(
         content,
@@ -6901,14 +6898,14 @@ describe("gate-hardening structural anchors (gated verdict is terminal)", () => 
         "a plan-review clear point (non-clobbering checkpoint.md pointer + " +
         "flow-checkpoint) so /clear at plan-pending-review auto-resumes.",
     ).toBe(true);
+    const planReview = content.slice(
+      content.indexOf("**Plan-review clear point (auto-checkpoint arm).**"),
+    );
     expect(
-      content.includes(
-        "then echo its `checkpointed: ` stderr line verbatim as the last line of the turn, per the [Checkpoint arm signal (echo-verbatim)](shared-gate-contracts.md#checkpoint-arm-signal-echo-verbatim) subsection.",
-      ),
-      "the step 3 plan-review clear point must point at the 'Checkpoint " +
-        "arm signal (echo-verbatim)' subsection instead of authoring its " +
-        "own nudge wording.",
-    ).toBe(true);
+      planReview.slice(0, planReview.indexOf("Format the rest of the pause")),
+      "the step 3 plan-review clear point must not tell the model to copy " +
+        "the arm line: the Stop hook prints the safe-to-clear line.",
+    ).not.toContain("checkpointed: ");
   });
 
   it.each(CHECKPOINT_SITES.filter((site) => site !== "manual"))(
@@ -6927,14 +6924,15 @@ describe("gate-hardening structural anchors (gated verdict is terminal)", () => 
     },
   );
 
-  it("flow-pipeline SKILL.md documents the Checkpoint arm signal (echo-verbatim) subsection", () => {
+  it("flow-pipeline SKILL.md documents the Checkpoint arm signal subsection: the hook prints the line, the model never writes it", () => {
     expect(
-      content.includes("### Checkpoint arm signal (echo-verbatim)"),
-      "flow-pipeline SKILL.md must contain a 'Checkpoint arm signal " +
-        "(echo-verbatim)' subsection documenting the stderr `checkpointed: " +
-        "` line every arm call prints and the supervisor's obligation to " +
-        "echo it verbatim.",
+      content.includes("### Checkpoint arm signal\n"),
+      "flow-pipeline SKILL.md must contain a '### Checkpoint arm signal' " +
+        "subsection documenting that the Stop hook prints the safe-to-clear " +
+        "line and the model never writes it.",
     ).toBe(true);
+    expect(content).toContain("never write that line");
+    expect(content).not.toContain("### Checkpoint arm signal (echo-verbatim)");
   });
 
   it("flow-pipeline SKILL.md arms flow-checkpoint --site at every covered terminal row (>= 9 sites)", () => {
@@ -13779,5 +13777,75 @@ describe("no caller of a removed manager command is left", () => {
         );
       });
     expect(hits).toEqual([]);
+  });
+});
+
+describe("the safe-to-clear line belongs to the Stop hook, not to any skill", () => {
+  const skillsDir = path.resolve(HERE, "..", "skills");
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) return walk(full);
+      return e.name.endsWith(".md") ? [full] : [];
+    });
+  const files = walk(skillsDir);
+  const rel = (f: string) => path.relative(skillsDir, f);
+
+  it("no shipped skill tells the model to echo or copy the arm line, or links the old anchor", () => {
+    const offenders: string[] = [];
+    for (const f of files) {
+      const text = flat(fs.readFileSync(f, "utf8"));
+      if (
+        text.includes("arm-signal-echo-verbatim") ||
+        text.includes("Checkpoint arm signal (echo-verbatim)") ||
+        /\b(echo|copy)\b[^.]{0,120}`checkpointed: /i.test(text) ||
+        text.includes("last-arm-banner")
+      ) {
+        offenders.push(rel(f));
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("resume.md scopes the show-and-wait rule to rows without a prompt and defers --consume", () => {
+    const text = fs.readFileSync(
+      path.join(
+        skillsDir,
+        "pipeline/flow-pipeline/references/phases/resume.md",
+      ),
+      "utf8",
+    );
+    const f = flat(text);
+    expect(text).toContain("**Show-and-wait rule.**");
+    expect(f).toContain("Open question at <phase> (saved automatically");
+    expect(f).toContain("never read it, or the saved reply, as an approval");
+    expect(f).toContain(
+      "It replaces a row's own action only where that row has no prompt of its own",
+    );
+    for (const phrase of [
+      "`step-1` with reason `awaiting-triage-clarification`",
+      "from phase `approval-pending-clarification`",
+      "from `plan-pending-interview` with `plan.md` on disk",
+      "and `browser-retry`",
+      "renders its own prompt exactly as the row says",
+    ]) {
+      expect(f, phrase).toContain(phrase);
+    }
+    expect(f).toContain("**Consume timing.**");
+    expect(f).toContain("do NOT run `flow-checkpoint --consume` on that turn");
+    expect(f).toContain("never overrides `.context.continueAt`");
+    expect(f).not.toContain("safe, lossy degrade");
+    for (const row of ["| `step-4` |", "| `browser-retry` |"]) {
+      const line = text.split("\n").find((l) => l.startsWith(row)) as string;
+      expect(line, row).toContain("show-and-wait rule");
+    }
+    const epic = flat(
+      fs.readFileSync(
+        path.join(skillsDir, "pipeline/flow-epic-create/SKILL.md"),
+        "utf8",
+      ),
+    );
+    expect(epic).toContain("keeps its own render");
+    expect(epic).toContain("never treat it as an approval");
   });
 });

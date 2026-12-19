@@ -26,9 +26,12 @@
  * re-engages with a "phase has not advanced" reminder. `stop_hook_active`
  * is treated as advisory (used to detect turn boundaries) rather than
  * authoritative budget.
+ *
+ * At an owner pause the hook also saves a checkpoint when the turn did not,
+ * and ends its one `systemMessage` with the "safe to /clear" line.
  */
 
-import { resolveSlugFromEnv } from "./lib/session-identity";
+import { resolveKindAmbient, resolveSlugFromEnv } from "./lib/session-identity";
 import {
   installedGuardCapability,
   isCommittableOnBaseBranch,
@@ -41,6 +44,7 @@ import {
   PENDING_PHASES,
   readState,
   resolveStateKind,
+  type PipelineKind,
   type PipelineState,
 } from "./lib/state";
 import {
@@ -63,10 +67,18 @@ import {
 import {
   attnTier,
   closeVerdict,
+  isOwnerPausePhase,
   VERDICT_PHASES,
   verdictWord,
   type CloseVerdict,
 } from "./lib/close-verdict";
+import {
+  ensurePauseCheckpoint,
+  pauseCheckpointLine,
+  pauseSaveFailure,
+  type PauseSave,
+  type PauseSaveInput,
+} from "./lib/pause-checkpoint";
 import { defaultPublishBadges } from "./lib/untracked-verbs";
 import { recordTurnEndItems } from "./lib/untracked-merge-seed";
 import {
@@ -191,6 +203,22 @@ export type Deps = {
   ) => PipelineState;
   /** Re-publishes the tab badges (production: `publishStateBadges`). */
   publishBadges?: (state: PipelineState) => void;
+  /**
+   * Saves a checkpoint at an owner pause this turn did not save (production:
+   * `ensurePauseCheckpoint`). Absent: no line is printed and nothing is saved.
+   */
+  savePauseCheckpoint?: (input: PauseSaveInput) => PauseSave;
+  /** The window's kind as read from its pane (production: `resolveKindAmbient`). */
+  resolveKind?: () => PipelineKind | null;
+  /** The saved pause record before this stop rewrites it (production: `readLastPause`). */
+  readPriorPause?: (slug: string) => PauseSlots | null;
+};
+
+type RunCtx = {
+  /** Owner-facing lines from this stop, in print order. */
+  notices: string[];
+  /** The stall pause's own text; set only when the guard recorded the pause. */
+  stallText?: string;
 };
 
 function defaultParsePause(message: string | undefined): PauseSlots | null {
@@ -231,20 +259,21 @@ export function verdictNotice(
     .join("; ");
   const detail = open ? ` (${open})` : "";
   const next = v.steps.length > 0 ? `. Next: ${v.steps.join("; then ")}` : "";
-  return `flow: ✗ not ready — ${v.reason}${detail}${next}`;
+  return `flow: ✗ not ready to close — ${v.reason}${detail}${next}`;
 }
 
 /**
  * At merged / cancelled / gated / needs-human turn ends: record the message's
  * un-numbered Untracked / Manual action (and, at finished phases, Unsolved)
  * bullets into the ledger, refresh the badges on every such turn end
- * (recorded items or not), and print the close verdict as one `systemMessage` unless the
+ * (recorded items or not), and queue the close verdict line unless the
  * message already carries the helper's matching `WINDOW:` row. Best-effort;
  * never changes the exit code. Other tiered windows (pending feature phases,
  * epic design) only get their badges refreshed.
  */
 function closeVerdictHook(
   deps: Deps,
+  ctx: RunCtx,
   slug: string,
   state: PipelineState,
   message: string | undefined,
@@ -321,8 +350,7 @@ function closeVerdictHook(
       recorded,
       state.phase === "merged" || state.phase === "cancelled",
     );
-    if (notice)
-      deps.writeOut?.(JSON.stringify({ systemMessage: notice }) + "\n");
+    if (notice) ctx.notices.push(notice);
   } catch {
     // the stop decision never depends on the verdict line
   }
@@ -489,45 +517,106 @@ export function epicMetadataBlockIsSatisfiable(
   );
 }
 
+const EPOCH = "1970-01-01T00:00:00.000Z";
+
+/**
+ * The "safe to /clear" line for an owner pause, after saving the checkpoint
+ * when this turn did not. Null for machine waits, an epic run with background
+ * work still waking it, or when the seam is absent.
+ */
+function ownerPauseLine(
+  deps: Deps,
+  seen: { slug: string; input: HookInput; priorPause: PauseSlots | null },
+  stallText: string | undefined,
+): string | null {
+  if (!deps.savePauseCheckpoint) return null;
+  const { slug, input } = seen;
+  const state = deps.loadState(slug);
+  if (!state || !isOwnerPausePhase(state.phase)) return null;
+  let kind: PipelineKind | null = null;
+  try {
+    kind = deps.resolveKind?.() ?? null;
+  } catch {
+    // an unread kind is handled like an unreadable pane option
+  }
+  if (kind === "epic-run" && hasWakingBackgroundWork(input.background_tasks)) {
+    return null;
+  }
+  const turnStartedAt =
+    deps.readTurn(slug)?.turnStartedAt ?? state.createdAt ?? EPOCH;
+  let result: PauseSave;
+  try {
+    result = deps.savePauseCheckpoint({
+      slug,
+      kind,
+      message: stallText ?? input.last_assistant_message,
+      turnStartedAt,
+      priorPause: stallText === undefined ? seen.priorPause : null,
+    });
+  } catch (err) {
+    result = pauseSaveFailure(err);
+  }
+  if (!result.safe && result.detail) {
+    deps.writeErr(`flow-stop-guard: pause save failed: ${result.detail}\n`);
+  }
+  // The next turn starts at this stop; without moving it, the marker this
+  // save just wrote would look armed during that turn and a follow-up answer
+  // would never be saved.
+  try {
+    const turn = deps.readTurn(slug);
+    if (turn) deps.writeTurn({ ...turn, lastStopAt: deps.nowIso() });
+  } catch {
+    // best-effort
+  }
+  return pauseCheckpointLine(result);
+}
+
 /**
  * Sweeps leftover busy processes first, then decides the stop. The notice
  * reaches the model on an exit-2 block (stderr) and the owner on an exit-0
- * stop (one `systemMessage`, merged with any pause message).
+ * stop (one `systemMessage`: verdict or stall notice, orphan notice, then the
+ * safe-to-clear line).
  */
 export async function run(deps: Deps): Promise<number> {
-  let notice: string | null = null;
-  let pausedOut: string | null = null;
-  const code = await runCore(
-    { ...deps, writeOut: (s) => (pausedOut = s) },
-    (slug, state) => {
-      notice = sweepAndRecord(deps, slug, state);
-    },
-  );
-  if (code === 2) {
-    if (notice) deps.writeErr(`flow-stop-guard: ${notice}\n`);
-    return code;
-  }
-  if (!notice) {
-    if (pausedOut) deps.writeOut?.(pausedOut);
-    return code;
-  }
-  let message: string = notice;
-  if (pausedOut) {
+  let orphanNotice: string | null = null;
+  let seen: {
+    slug: string;
+    input: HookInput;
+    priorPause: PauseSlots | null;
+  } | null = null;
+  const ctx: RunCtx = { notices: [] };
+  const code = await runCore(deps, ctx, (slug, state, input) => {
+    orphanNotice = sweepAndRecord(deps, slug, state);
+    // Read before the verdict hook marks the gate record consumed and the
+    // pause save overwrites it.
+    let priorPause: PauseSlots | null = null;
     try {
-      const prior = (JSON.parse(pausedOut) as { systemMessage?: string })
-        .systemMessage;
-      if (prior) message = `${prior} ${notice}`;
+      priorPause = deps.readPriorPause?.(slug) ?? null;
     } catch {
-      // keep the notice alone
+      // best-effort
     }
+    seen = { slug, input, priorPause };
+  });
+  if (code === 2) {
+    if (orphanNotice) deps.writeErr(`flow-stop-guard: ${orphanNotice}\n`);
+    return code;
   }
-  deps.writeOut?.(JSON.stringify({ systemMessage: message }) + "\n");
+  const lines = [...ctx.notices];
+  if (orphanNotice) lines.push(orphanNotice);
+  if (seen) {
+    const line = ownerPauseLine(deps, seen, ctx.stallText);
+    if (line) lines.push(line);
+  }
+  if (lines.length > 0) {
+    deps.writeOut?.(JSON.stringify({ systemMessage: lines.join("\n") }) + "\n");
+  }
   return code;
 }
 
 async function runCore(
   deps: Deps,
-  onLoaded: (slug: string, state: PipelineState) => void,
+  ctx: RunCtx,
+  onLoaded: (slug: string, state: PipelineState, input: HookInput) => void,
 ): Promise<number> {
   let input: HookInput = {};
   try {
@@ -547,7 +636,7 @@ async function runCore(
 
   const state = deps.loadState(slug);
   if (!state) return 0;
-  onLoaded(slug, state);
+  onLoaded(slug, state, input);
 
   const now = deps.nowIso();
   const prior = deps.readTurn(slug);
@@ -565,6 +654,7 @@ async function runCore(
         blockCount: 0,
         lastPhase: state.phase,
         lastStopAt: now,
+        turnStartedAt: prior?.lastStopAt ?? state.createdAt ?? EPOCH,
         ...(carriedExempt !== undefined ? { exemptCount: carriedExempt } : {}),
       }
     : prior!;
@@ -661,7 +751,7 @@ async function runCore(
     deps.writeTurn(tracking);
     savePause(deps, slug, state.phase, input.last_assistant_message);
     saveReply(deps, slug, state, input.last_assistant_message);
-    closeVerdictHook(deps, slug, state, input.last_assistant_message);
+    closeVerdictHook(deps, ctx, slug, state, input.last_assistant_message);
     return 0;
   }
 
@@ -705,16 +795,11 @@ async function runCore(
         `flow-stop-guard: phase=${state.phase} has not advanced after ${tracking.blockCount} blocked stops; ${recorded ? "recorded" : "could not record"} a needs-human pause (${outcome}). Ending the turn.\n`,
       );
       if (recorded) {
-        savePause(
-          deps,
-          slug,
-          "needs-human",
-          `**TLDR:** ${outcome}\n\n**Next action:** reply ${pauseReply(state)}`,
-        );
-        deps.writeOut?.(
-          JSON.stringify({
-            systemMessage: `flow paused this pipeline (needs-human): ${outcome}.`,
-          }) + "\n",
+        const stallText = `**TLDR:** ${outcome}\n\n**Next action:** reply ${pauseReply(state)}`;
+        savePause(deps, slug, "needs-human", stallText);
+        ctx.stallText = stallText;
+        ctx.notices.push(
+          `flow paused this pipeline (needs-human): ${outcome}.`,
         );
       }
       tracking = { ...tracking, lastStopAt: now };
@@ -875,5 +960,8 @@ if (import.meta.main) {
     consumeGatePause: (slug) => markPauseConsumed(slug),
     recordItems: (slug, items) => recordTurnEndItems(slug, items),
     publishBadges: (s) => defaultPublishBadges(s),
+    savePauseCheckpoint: (input) => ensurePauseCheckpoint(input),
+    resolveKind: () => resolveKindAmbient(),
+    readPriorPause: (slug) => readLastPause(slug),
   }).then((code) => process.exit(code));
 }

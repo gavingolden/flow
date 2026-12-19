@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { flowStateDir } from "./paths";
+import { holdsOnlyAutomaticItems } from "./pause-note";
 import { isValidSlug } from "./slug";
 
 /** The `/flow-checkpoint` arm sites. Single source of truth — `CheckpointSiteValue`
@@ -73,6 +74,22 @@ export function checkpointBodyPath(slug: string, dir = flowStateDir()): string {
   return path.join(checkpointDir(slug, dir), "checkpoint.md");
 }
 
+/** Absolute path of the one-shot marker the SessionStart:clear hook gates on. */
+export function checkpointMarkerPath(
+  slug: string,
+  dir = flowStateDir(),
+): string {
+  return path.join(checkpointDir(slug, dir), "checkpoint.pending");
+}
+
+/** Absolute path of the retired-body archive `--consume` writes to. */
+export function checkpointConsumedPath(
+  slug: string,
+  dir = flowStateDir(),
+): string {
+  return path.join(checkpointDir(slug, dir), "checkpoint.consumed.md");
+}
+
 /**
  * True iff `state.phaseLog` carries any entry strictly newer than `isoTs`.
  * Absent/empty `phaseLog` => false — no evidence of an advance is treated as
@@ -88,10 +105,21 @@ export function hasPhaseAdvancedSince(
   return log.some((e) => e.at > isoTs);
 }
 
+function isOnlyAutomatic(slug: string, dir: string): boolean {
+  try {
+    return holdsOnlyAutomaticItems(
+      fs.readFileSync(checkpointBodyPath(slug, dir), "utf8"),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Read-only freshness verdict for the checkpoint body, evaluated in order:
  *   1. absent/empty body                              -> write   (absent)
- *   2. no recorded arm (legacy/unrecorded body)        -> mtime-vs-newest-phaseLog fallback
+ *   2. no recorded arm (legacy/unrecorded body)        -> mtime-vs-newest-phaseLog fallback;
+ *      a body of only the Stop hook's automatic items is always `write` (auto-pause-unrecorded)
  *   3. manual arm, no phase advance since arm          -> preserve (fresh-manual)
  *   4. manual arm, phase advanced since arm            -> write   (stale-manual:<phase>)
  *   5. auto-site arm (any non-manual site)             -> write   (auto-refresh:<site>) — always
@@ -123,6 +151,9 @@ export function probeFreshness(
 
   const record = state.checkpoint;
   if (!record) {
+    if (isOnlyAutomatic(state.slug, dir)) {
+      return { verdict: "write", reason: "auto-pause-unrecorded" };
+    }
     const log = state.phaseLog;
     const newest =
       log && log.length > 0

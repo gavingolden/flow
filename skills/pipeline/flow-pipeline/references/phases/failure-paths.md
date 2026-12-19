@@ -28,7 +28,7 @@ flow-gate-summary --status needs-human --reason "<reason>" \
   --deferred-file "$WORKTREE/.flow-tmp/followups-block.txt" \
   --tldr "$TLDR" --lens "$LENS" \
   --untracked-file <(flow-untracked render --format gate --unfiled-only) \
-  --counts-line "$COUNTS_LINE"  # records phase: needs-human itself, then arms the terminal checkpoint — echo its `checkpointed: ` stderr line verbatim per the Checkpoint arm signal (echo-verbatim) subsection
+  --counts-line "$COUNTS_LINE"  # records phase: needs-human itself, then arms the terminal checkpoint
 flow-notify --status needs-human --reason "$TLDR" --tag "<reason>"
 ```
 

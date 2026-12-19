@@ -516,7 +516,7 @@ only and the helper exact-matches against them. The blind survey's
   branch on `jq -r '.verdict'`, and only on `write` write a minimal
   one-line pointer to the path `flow-checkpoint --path` prints (a still-fresh
   manual note — `verdict: preserve` — wins and is left untouched). Then
-  `flow-checkpoint --site plan-review` to arm the marker and record the freshness receipt, then echo its `checkpointed: ` stderr line verbatim as the last line of the turn, per the [Checkpoint arm signal (echo-verbatim)](shared-gate-contracts.md#checkpoint-arm-signal-echo-verbatim) subsection.
+  `flow-checkpoint --site plan-review` to arm the marker and record the freshness receipt.
   No helper change is needed: `plan-pending-review` is non-terminal, so
   `flow-resume-decide` already resolves it to step-4 and the
   `SessionStart:clear` hook already fires on it when the marker is present.
@@ -524,7 +524,7 @@ only and the helper exact-matches against them. The blind survey's
   like every other resume — archiving it to `checkpoint.consumed.md` (same
   directory), clearing the receipt.
 
-  Format the rest of the pause per `references/pause-output-contract.md` — labeled slots, no open prose, appended under the plan-summary block's heading (template: `approve / redirect: … / cancel`, the plan re-renders on resume); the echoed `checkpointed: ` line above is the arm signal, not the `**Next action:**` slot, and stays a separate trailing line rather than being folded into it.
+  Format the rest of the pause per `references/pause-output-contract.md` — labeled slots, no open prose, appended under the plan-summary block's heading (template: `approve / redirect: … / cancel`, the plan re-renders on resume).
   <!-- any new pause site below must reference pause-output-contract.md -->
 
   Then end the turn. Wait for the user to attach and respond.

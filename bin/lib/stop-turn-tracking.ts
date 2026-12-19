@@ -33,6 +33,12 @@ export type TurnTracking = {
    * turn files written before it existed still pass `isTurnTracking`.
    */
   exemptCount?: number;
+  /**
+   * `turnId` is the time of the turn's FIRST STOP, not its start. This is the
+   * previous turn's last stop, so a checkpoint armed during this turn is newer
+   * than it. Optional so older turn files still validate.
+   */
+  turnStartedAt?: string;
 };
 
 /**
@@ -67,6 +73,9 @@ function isTurnTracking(x: unknown): x is TurnTracking {
   if (typeof o.lastPhase !== "string") return false;
   if (typeof o.lastStopAt !== "string") return false;
   if (o.exemptCount !== undefined && typeof o.exemptCount !== "number") {
+    return false;
+  }
+  if (o.turnStartedAt !== undefined && typeof o.turnStartedAt !== "string") {
     return false;
   }
   return true;

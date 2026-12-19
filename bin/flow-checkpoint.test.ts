@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   archiveCheckpointBody,
-  armBannerPath,
   checkpointBodyPath,
   checkpointConsumedPath,
   checkpointDir,
@@ -639,12 +638,11 @@ describe("run() — --consume archives the body", () => {
 });
 
 describe("consumeCheckpoint (shared retire function)", () => {
-  it("archives the body, clears the record, removes the banner file and the marker, and reports the marker and archive path", () => {
+  it("archives the body, clears the record, removes the marker, and reports the marker and archive path", () => {
     seedState("retire-all");
     writeCheckpoint("retire-all", "notes\n");
-    runCapture(["retire-all", "--site", "manual"]); // arm: marker + record + banner
+    runCapture(["retire-all", "--site", "manual"]); // arm: marker + record
     expect(fs.existsSync(markerFile("retire-all"))).toBe(true);
-    expect(fs.existsSync(armBannerPath("retire-all", stateDir))).toBe(true);
     const r = consumeCheckpoint("retire-all", stateDir);
     expect(r).toEqual({
       marker: checkpointMarkerPath("retire-all", stateDir),
@@ -652,7 +650,6 @@ describe("consumeCheckpoint (shared retire function)", () => {
       archived: checkpointConsumedPath("retire-all", stateDir),
     });
     expect(fs.existsSync(markerFile("retire-all"))).toBe(false);
-    expect(fs.existsSync(armBannerPath("retire-all", stateDir))).toBe(false);
     expect(readState("retire-all", stateDir)?.checkpoint).toBeUndefined();
   });
 
@@ -908,7 +905,7 @@ describe("probeFreshness vs isCheckpointUsable — intentional divergence", () =
 describe("renderArmBanner()", () => {
   it("true branch renders the exact site-bearing string", () => {
     expect(renderArmBanner({ armed: true, site: "manual" })).toBe(
-      "checkpointed: true — site=manual — safe to /clear",
+      "checkpointed: true — site=manual",
     );
   });
 
@@ -948,27 +945,6 @@ describe("renderArmBanner()", () => {
   });
 });
 
-describe("armBannerPath()", () => {
-  it("resolves to last-arm-banner.txt inside the slug's checkpoint dir", () => {
-    expect(armBannerPath("iota", stateDir)).toBe(
-      path.join(checkpointDir("iota", stateDir), "last-arm-banner.txt"),
-    );
-  });
-
-  it("honours an explicit stateDir override", () => {
-    // Pure path.join under the hood — no directory needs to exist on disk,
-    // so a literal placeholder string is enough; this used to pay a real
-    // mkdtemp/rmSync round-trip for a computation that never touches fs.
-    const otherDir = "/does/not/exist/flow-checkpoint-other-state";
-    expect(armBannerPath("iota", otherDir)).toBe(
-      path.join(checkpointDir("iota", otherDir), "last-arm-banner.txt"),
-    );
-    expect(armBannerPath("iota", otherDir)).not.toBe(
-      armBannerPath("iota", stateDir),
-    );
-  });
-});
-
 describe("run() — arm banner on stderr", () => {
   it("ready arm prints a 'checkpointed: true' banner naming the site", () => {
     seedState("banner-ready");
@@ -979,9 +955,7 @@ describe("run() — arm banner on stderr", () => {
       l.startsWith("checkpointed: "),
     );
     expect(bannerLines).toHaveLength(1);
-    expect(bannerLines[0]).toBe(
-      "checkpointed: true — site=gate — safe to /clear\n",
-    );
+    expect(bannerLines[0]).toBe("checkpointed: true — site=gate\n");
   });
 
   it("state-missing needs arm prints a 'checkpointed: false' banner with that reason", () => {
@@ -1178,33 +1152,20 @@ describe("run() — stdout purity (byte-identity regression guard)", () => {
   });
 });
 
-describe("run() — durable arm-banner file", () => {
-  it("writes the rendered banner to armBannerPath on a successful arm", () => {
-    seedState("durable-ready");
-    writeCheckpoint("durable-ready");
-    const r = runCapture(["durable-ready", "--site", "plan-review"]);
+describe("run() — no saved copy of the arm banner", () => {
+  it("an arm leaves no last-arm-banner.txt in the checkpoint dir", () => {
+    seedState("no-banner-file");
+    writeCheckpoint("no-banner-file");
+    const r = runCapture(["no-banner-file", "--site", "plan-review"]);
     expect(r.status).toBe("ready");
-    const bannerFile = armBannerPath("durable-ready", stateDir);
-    expect(fs.existsSync(bannerFile)).toBe(true);
-    expect(fs.readFileSync(bannerFile, "utf8")).toBe(
-      "checkpointed: true — site=plan-review — safe to /clear\n",
-    );
-  });
-
-  it("a banner-file write failure still exits 0 with normal JSON (best-effort)", () => {
-    seedState("durable-fail");
-    writeCheckpoint("durable-fail");
-    // Pre-occupy the banner file's path with a directory so the write fails.
-    const bannerFile = armBannerPath("durable-fail", stateDir);
-    fs.mkdirSync(bannerFile, { recursive: true });
-    const r = runCaptureBoth(["durable-fail", "--site", "manual"]);
-    expect(r.exit).toBe(0);
-    expect(r.status).toBe("ready");
-    expect(r.marker).toBe(markerFile("durable-fail"));
-    // The stderr banner still fires even though the durable copy failed.
-    expect(r.stderrLines.some((l) => l.startsWith("checkpointed: true"))).toBe(
-      true,
-    );
+    expect(
+      fs.existsSync(
+        path.join(
+          checkpointDir("no-banner-file", stateDir),
+          "last-arm-banner.txt",
+        ),
+      ),
+    ).toBe(false);
   });
 });
 

@@ -352,7 +352,7 @@ export type Deps = {
   readCheckpointBody: (slug: string) => string | null;
   /**
    * Retires the checkpoint via `consumeCheckpoint` (logs the note, archives
-   * the body, clears the freshness record and arm banner, removes the marker)
+   * the body, clears the freshness record, removes the marker)
    * so the history renders it as the newest retired note. Best-effort — never
    * throws.
    */

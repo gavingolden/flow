@@ -251,9 +251,9 @@ describe("decide() — pre-tree edge cases", () => {
     expect(r.context.answer).toBeUndefined();
   });
 
-  it("returns terminal (NOT step-2) when phase is 'triage-pending-clarification' with no worktree", () => {
-    // A pipeline awaiting the user's triage-clarification reply has no
-    // worktree; a --resume can't re-ask in-context and must not build.
+  it("resumes at step-1 (NOT step-2, NOT terminal) when phase is 'triage-pending-clarification' with no worktree", () => {
+    // The question the owner was asked is saved by the turn-end hook, so a
+    // resume shows it again at step 1 and waits; it must not build.
     const r = decide(
       makeInputs({
         state: baseState({
@@ -261,11 +261,18 @@ describe("decide() — pre-tree edge cases", () => {
           worktree: undefined,
         }),
         worktree: { kind: "absent-from-state" },
+        checkpointExists: true,
+        checkpointMarkerExists: true,
+        checkpointPath: "/tmp/.flow/state/checkpoints/test/checkpoint.md",
       }),
     );
-    expect(r.resumeAt).toBe("terminal");
-    expect(r.resumeAt).not.toBe("step-2");
+    expect(r.resumeAt).toBe("step-1");
     expect(r.reason).toBe("awaiting-triage-clarification");
+    expect(r.context.checkpointExists).toBe(true);
+    expect(r.context.checkpointMarkerExists).toBe(true);
+    expect(r.context.checkpointPath).toBe(
+      "/tmp/.flow/state/checkpoints/test/checkpoint.md",
+    );
   });
 
   it("returns terminal when state.phase is 'needs-human' and the worktree is gone (canonical-set parity)", () => {
@@ -848,6 +855,22 @@ describe("decide() — row 7 (ci-wait)", () => {
     expect(r.context.pr).toBe(100);
   });
 
+  it("passes the saved note along when resuming at browser-retry", () => {
+    const r = decide(
+      makeInputs({
+        state: baseState({ phase: "browser-retry-pending" }),
+        checkpointExists: true,
+        checkpointMarkerExists: true,
+      }),
+    );
+    expect(r.resumeAt).toBe("browser-retry");
+    expect(r.context.checkpointExists).toBe(true);
+    expect(r.context.checkpointMarkerExists).toBe(true);
+    expect(r.context.checkpointPath).toBe(
+      "/tmp/.flow/state/checkpoints/test/checkpoint.md",
+    );
+  });
+
   it("keeps the shared merged / closed handling for 'browser-retry-pending'", () => {
     const merged = decide(
       makeInputs({
@@ -997,6 +1020,7 @@ describe("canonical phase-set parity", () => {
       "approval-pending-clarification",
       "ci-wait-pending",
       "triage-pending-interview",
+      "triage-pending-clarification",
       "plan-pending-interview",
       "plan-review-pending",
     ]) {
@@ -1040,6 +1064,24 @@ describe("decide() — intent interview pending phases", () => {
     );
     expect(r.resumeAt).toBe("step-1");
     expect(r.context).not.toHaveProperty("interview");
+  });
+
+  it("passes the saved note along when resuming at step-1 for 'triage-pending-interview'", () => {
+    const r = decide(
+      makeInputs({
+        worktree: { kind: "absent-from-state" },
+        pr: { kind: "none" },
+        checkpointExists: true,
+        checkpointMarkerExists: true,
+        state: baseState({
+          phase: "triage-pending-interview",
+          worktree: undefined,
+        }),
+      }),
+    );
+    expect(r.resumeAt).toBe("step-1");
+    expect(r.context.checkpointExists).toBe(true);
+    expect(r.context.checkpointMarkerExists).toBe(true);
   });
 
   it("resumes at step-3 for 'plan-pending-interview' and carries the interview digest", () => {

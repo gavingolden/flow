@@ -95,34 +95,17 @@ and merged, start from the PR body's `## TLDR`. When reusing the drafted
 or PR-body TLDR, drop backticks, `$`, and double quotes before putting it in
 the `TLDR="..."` assignment, so nothing in it can run in the shell.
 
-### Checkpoint arm signal (echo-verbatim)
+### Checkpoint arm signal
 
-`flow-checkpoint` prints exactly ONE stderr line at every arm —
-`checkpointed: true — site=<site> — safe to /clear`, or
-`checkpointed: false — <reason> — /clear will lose unsaved in-chat state`.
-The supervisor extracts it by anchoring on `^checkpointed: (true|false)` (never
-a raw stderr dump) and echoes it **verbatim** as the last line of its assistant
-message at that arm site — same mirror-only discipline as the [Gate-stage
-echo-verbatim recap](#gate-stage-echo-verbatim-recap---echo-prose): never
-restate from memory, paraphrase, reorder, or drop it.
-
-This does not conflict with `references/pause-output-contract.md`'s
-`## Closing-summary` clause ("the block is always the last thing in the
-message"): the banner is not a slot inside the block. It is a carved-out
-trailer that follows the completed pause block as its own line — see that
-file's own carve-out note for the authoritative statement of the exception.
+The Stop hook saves a checkpoint at any owner pause this turn did not save, and
+prints whether `/clear` is safe under your reply; never write that line
+yourself. The arming steps at each site stay: they keep your own note.
 
 **Never mute an arm call's stderr** (`2>/dev/null`, `2>&1`, `&>`) — that
-silently swallows the line and leaves the arm invisible. An arm whose call
-already redirects *stdout* to null (keeping the raw JSON verdict off the gate
-block) keeps that redirect: it is stdout-only, and stderr stays connected.
-
-The same line is also written to `last-arm-banner.txt` in the slug's checkpoint
-dir (`armBannerPath`), for a reader that missed the original — a fresh session
-resuming from a checkpoint. Treat its absence as unknown, never as "never
-armed": `--consume` unlinks this file alongside the marker (never a recursive
-directory delete — the checkpoint dir itself is never removed), so a consumed
-checkpoint's banner is gone by design. Every `needs-human` render via `flow-gate-summary` that records a new pause prints this same line itself, regardless of which call site triggered it; echo it there like any other arm.
+silently swallows the arm's own status line and leaves a failed arm invisible.
+An arm whose call already redirects *stdout* to null (keeping the raw JSON
+verdict off the gate block) keeps that redirect: it is stdout-only, and stderr
+stays connected.
 
 ### Phase journal
 
