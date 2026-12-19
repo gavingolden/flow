@@ -77,13 +77,15 @@ export function configuredAgyModels(raw: unknown): ConfiguredModel[] {
   return out;
 }
 
-// `agy models` prints a progress line, then one `<slug>\t<Display Name>` row
-// per model.
+// `agy models` prints a progress line, then one `<id>\t<Display Name>` row per
+// model. Both columns count as offered; a stale display name is in neither.
 export function parseAgyModelNames(stdout: string): Set<string> {
   const names = new Set<string>();
   for (const line of stdout.split("\n")) {
     if (!/^[\w.-]+\t\S/.test(line)) continue;
-    names.add(line.slice(line.indexOf("\t") + 1).trim());
+    const tab = line.indexOf("\t");
+    names.add(line.slice(0, tab).trim());
+    names.add(line.slice(tab + 1).trim());
   }
   return names;
 }

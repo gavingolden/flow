@@ -739,4 +739,30 @@ describe("run — injected fanout stub", () => {
     expect(run(["--task", "x"])).toBe(2);
     errSpy.mockRestore();
   });
+
+  it("swaps in the fallback refuter when refute is the gather model written as a display name", () => {
+    const r = resolveModels({
+      research: {
+        model: "gemini-4-carbon-medium",
+        refuteModel: "Gemini 4 Carbon (Medium)",
+      },
+    });
+    expect(r.refuteModel).toBe(DELEGATE_MODEL_DEFAULTS.researchRefuteFallback);
+  });
+
+  it("skips the stand-in when gather is a display name of the stand-in id", () => {
+    const name = "Claude Sonnet 5.5 (Medium)";
+    const r = resolveModels({ research: { model: name, refuteModel: name } });
+    expect(r.refuteModel).toBe(DELEGATE_MODEL_DEFAULTS.researchRefute);
+  });
+
+  it("swaps in the fallback refuter when gather is a display name of the refute id", () => {
+    const r = resolveModels({
+      research: {
+        model: "Claude Opus 5.5 (Medium)",
+        refuteModel: "claude-opus-5-5-medium",
+      },
+    });
+    expect(r.refuteModel).toBe(DELEGATE_MODEL_DEFAULTS.researchRefuteFallback);
+  });
 });

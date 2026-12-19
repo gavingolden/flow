@@ -5,6 +5,7 @@ import {
   DELEGATABLE_LENSES,
   DELEGATE_MODEL_DEFAULTS,
   DELEGATED_SCOUT_TIMEOUT,
+  sameAgyModel,
   WITHDRAWN_MODELS,
   collectDelegateModelWarnings,
   resolveDelegateModel,
@@ -192,23 +193,21 @@ describe("resolveDelegateModel", () => {
     // planReview/planReviewSecond is the one adversarial pair with NO
     // runtime protection, so this static default-level guard is the only
     // thing standing between it and a same-family collapse.
-    const planFamily = DELEGATE_MODEL_DEFAULTS.planReview!.split(/\s+/)[0];
+    const planFamily = DELEGATE_MODEL_DEFAULTS.planReview!.split(/[\s-]/)[0];
     const secondFamily =
-      DELEGATE_MODEL_DEFAULTS.planReviewSecond!.split(/\s+/)[0];
+      DELEGATE_MODEL_DEFAULTS.planReviewSecond!.split(/[\s-]/)[0];
+    expect(planFamily).toBe("gemini");
+    expect(secondFamily).toBe("claude");
     expect(planFamily).not.toBe(secondFamily);
   });
 
-  it("every non-null default is a display-name form (ends in a parenthesised tier)", () => {
-    // Pins the convention that production helpers pass agy DISPLAY NAMES,
-    // while the benchmark harness pins SLUGS (a different namespace, since
-    // `agy models` emits slugs). Nothing yet verifies the two forms name
-    // the same underlying model — this guard only pins the FORM, which is
-    // enough to catch silent cross-namespace drift (a slug landing here by
-    // mistake) mechanically.
+  it("every non-null default is an agy model id (lowercase, ends in a tier)", () => {
+    // Ids survived the vendor's 2026-12-18 rename of display names; the
+    // form is pinned so a display name does not creep back in.
     for (const surface of ALL_SURFACES) {
       const value = DELEGATE_MODEL_DEFAULTS[surface];
       if (value === null) continue;
-      expect(value).toMatch(/\(.*\)$/);
+      expect(value).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*-(low|medium|high|xhigh)$/);
     }
   });
 
@@ -225,21 +224,22 @@ describe("resolveDelegateModel", () => {
   });
 
   it("adversarial pairs stay on DIFFERENT product-line prefixes, not merely different strings", () => {
-    // The two distinctness guards above test string inequality, which is all
-    // flow-research-run.ts' resolveModels and flow-blind-survey enforce at
-    // runtime. That is too weak for the property those pairs actually exist
-    // to hold: gather-vs-refute and survey-vs-second are ADVERSARIAL, so two
+    // The two distinctness guards above test string inequality. The runtime
+    // guards (resolveModels, flow-blind-survey) treat an id and a display name
+    // of one model as equal via sameAgyModel, but still allow two different
+    // models from the same product line. That is too weak for the property
+    // those pairs actually exist to hold: gather-vs-refute and survey-vs-second are ADVERSARIAL, so two
     // different models from the SAME product line (e.g. "Gemini 3.1 Pro
     // (High)" refuting "Gemini 3.8 Flash (High)") would pass both string
     // checks while collapsing the cross-line tension into intra-line
     // confirmation, with nothing warning. Scope is defaults only; a config
     // override stays deliberately unguarded (a configured pair can collide;
-    // flow-research-run's runtime guard substitutes the fallback). NOTE: `family()` here derives a
-    // product-line PREFIX (first whitespace token, e.g. "Claude" / "Gemini"
-    // / "GPT-OSS"), not a vendor — "Claude Opus" and "Claude Sonnet" both
-    // reduce to "Claude" and would NOT be caught by this guard; that's a
+    // flow-research-run's runtime guard substitutes the fallback). NOTE: `family()` here
+    // derives a product-line PREFIX (first token of the id, e.g. "claude" /
+    // "gemini"), not a vendor: "claude-opus" and "claude-sonnet" both reduce to
+    // "claude" and would NOT be caught by this guard; that's a
     // known narrower-than-the-name gap, not a bug in this assertion.
-    const family = (value: string) => value.split(/\s+/)[0]!;
+    const family = (value: string) => value.split(/[\s-]/)[0]!;
     for (const [a, b] of [
       ["researchGather", "researchRefute"],
       ["blindSurvey", "blindSurveySecond"],
@@ -330,20 +330,90 @@ describe("resolveDelegateModel", () => {
       expect(verdict, `no smoke verdict for ${surface}`).toBeDefined();
       if (withdrawnDefaultSteps.includes(surface)) continue;
       if (verdict.startsWith("pass")) {
-        expect(DELEGATE_MODEL_DEFAULTS[surface]).toBe(
-          "Gemini 4 Carbon (Medium)",
-        );
+        expect(DELEGATE_MODEL_DEFAULTS[surface]).toBe("gemini-4-carbon-medium");
       }
     }
   });
 
   it("no default names a model agy no longer offers", () => {
     for (const surface of ALL_SURFACES) {
-      expect(WITHDRAWN_MODELS).not.toContain(DELEGATE_MODEL_DEFAULTS[surface]);
+      const value = DELEGATE_MODEL_DEFAULTS[surface];
+      if (value === null) continue;
+      for (const withdrawn of WITHDRAWN_MODELS) {
+        expect(sameVersionedModel(value, withdrawn)).toBe(false);
+      }
     }
-    expect(DELEGATE_MODEL_DEFAULTS.reviewLens).toBe("Gemini 4 Carbon (High)");
-    expect(DELEGATE_MODEL_DEFAULTS.lensReroute).toBe(
-      "Gemini 4 Carbon (Medium)",
+    expect(DELEGATE_MODEL_DEFAULTS.reviewLens).toBe("gemini-4-carbon-high");
+    expect(DELEGATE_MODEL_DEFAULTS.lensReroute).toBe("gemini-4-carbon-medium");
+  });
+});
+
+// sameAgyModel ignores every version number; the withdrawn-model check must
+// not confuse a future generation with a withdrawn one, yet still match an id
+// with the old display name (which carries no version) of the same version.
+const slug = (v: string): string =>
+  v
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+const hasVersion = (v: string): boolean =>
+  slug(v)
+    .split("-")
+    .some((seg) => /^\d+$/.test(seg));
+function sameVersionedModel(a: string, b: string): boolean {
+  return hasVersion(a) && hasVersion(b)
+    ? slug(a) === slug(b)
+    : sameAgyModel(a, b);
+}
+
+describe("withdrawn-model comparison", () => {
+  it("does not confuse a future generation with a withdrawn model", () => {
+    expect(
+      sameVersionedModel("gemini-5-argon-high", "gemini-4-argon-high"),
+    ).toBe(false);
+  });
+
+  it("still matches an id and the old display name of the same version", () => {
+    expect(
+      sameVersionedModel("Gemini Argon (High)", "gemini-4-argon-high"),
+    ).toBe(true);
+    expect(
+      sameVersionedModel("gemini-4-argon-high", "gemini-4-argon-high"),
+    ).toBe(true);
+  });
+});
+
+describe("sameAgyModel", () => {
+  it("treats one model written as an id or a display name as equal", () => {
+    expect(sameAgyModel("Gemini 4 Carbon (High)", "Gemini Carbon (High)")).toBe(
+      true,
+    );
+    expect(sameAgyModel("Gemini Carbon (High)", "gemini-4-carbon-high")).toBe(
+      true,
+    );
+    expect(sameAgyModel("Gemini 4 Carbon (High)", "gemini-4-carbon-high")).toBe(
+      true,
+    );
+    expect(sameAgyModel("Claude Opus 5.5 (High)", "claude-opus-5-5-high")).toBe(
+      true,
+    );
+  });
+
+  it("ignores every version number, by design", () => {
+    expect(sameAgyModel("claude-opus-5-5-high", "claude-opus-4-7-high")).toBe(
+      true,
+    );
+  });
+
+  it("keeps different tiers, product lines and families apart", () => {
+    expect(sameAgyModel("gemini-4-carbon-high", "gemini-4-carbon-medium")).toBe(
+      false,
+    );
+    expect(sameAgyModel("claude-opus-5-5-high", "claude-sonnet-5-5-high")).toBe(
+      false,
+    );
+    expect(sameAgyModel("gemini-4-carbon-high", "gemini-4-neon-high")).toBe(
+      false,
     );
   });
 });

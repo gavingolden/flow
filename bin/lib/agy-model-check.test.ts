@@ -115,9 +115,14 @@ describe("configuredAgyModels", () => {
 });
 
 describe("parseAgyModelNames", () => {
-  it("parses display names from the live tab-separated format", () => {
+  it("parses both the id and the display name from the live tab-separated format", () => {
     expect(parseAgyModelNames(LIVE)).toEqual(
-      new Set(["Claude Opus 5.5 (High)", "Gemini 4 Argon (High)"]),
+      new Set([
+        "claude-opus-5-5-high",
+        "Claude Opus 5.5 (High)",
+        "gemini-4-argon-high",
+        "Gemini 4 Argon (High)",
+      ]),
     );
   });
 
@@ -134,6 +139,50 @@ describe("missingAgyModels", () => {
     ];
     expect(missingAgyModels(configured, parseAgyModelNames(LIVE))).toEqual([
       { surface: "b", model: "Claude Opus 4.6 (Thinking)" },
+    ]);
+  });
+});
+
+describe("the vendor's 2026-12-18 display-name rename", () => {
+  const tiers = ["low", "medium", "high"] as const;
+  const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
+  const listing = (name: (family: string, tier: string) => string) =>
+    "Fetching available models...\n" +
+    [
+      ...tiers.map((t) => `gemini-4-carbon-${t}\t${name("Gemini Carbon", t)}`),
+      ...tiers.map((t) => `gemini-4-neon-${t}\t${name("Gemini Neon", t)}`),
+      ...tiers.map(
+        (t) => `claude-opus-5-5-${t}\t${name("Claude Opus 5.5", t)}`,
+      ),
+      ...tiers.map(
+        (t) => `claude-sonnet-5-5-${t}\t${name("Claude Sonnet 5.5", t)}`,
+      ),
+    ].join("\n") +
+    "\n";
+  const today = listing((family, t) => `${family} (${cap(t)})`);
+
+  it("finds every built-in default in today's listing", () => {
+    expect(
+      missingAgyModels(configuredAgyModels({}), parseAgyModelNames(today)),
+    ).toEqual([]);
+  });
+
+  it("still finds every default when the display names change but the ids stay", () => {
+    const renamed = listing((family, t) => `Renamed ${family} ${t}`);
+    expect(
+      missingAgyModels(configuredAgyModels({}), parseAgyModelNames(renamed)),
+    ).toEqual([]);
+  });
+
+  it("reports an override written as the old display name", () => {
+    const missing = missingAgyModels(
+      configuredAgyModels({
+        delegate: { models: { reviewLens: "Gemini 4 Carbon (High)" } },
+      }),
+      parseAgyModelNames(today),
+    );
+    expect(missing).toEqual([
+      { surface: "reviewLens", model: "Gemini 4 Carbon (High)" },
     ]);
   });
 });

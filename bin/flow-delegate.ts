@@ -45,7 +45,8 @@
  * - No `--model` is passed unless requested, deferring to the user's agy
  *   session default; hardcoding a variant string would rot on the next agy
  *   rename and silently force every run to skip. Research callers should
- *   pass `--model "<agy display name>"` for Gemini diversity + arbitrage.
+ *   pass `--model "<agy model id>"` (a display name also works but breaks
+ *   on a vendor rename) for Gemini diversity + arbitrage.
  * - Every prompt is prefixed, UNCONDITIONALLY, with AGY_SAFETY_PREAMBLE at
  *   the single buildAgyArgv chokepoint (withSafetyPreamble). The prompt is
  *   the only viable delivery vehicle for this: there is no global
@@ -116,6 +117,9 @@ import { redactForPublish, redactSecrets } from "./lib/redact-secrets";
 import { parseStructured } from "./lib/structured-response";
 import { recordEvent } from "./lib/telemetry";
 import { classifyAgyFailure } from "./lib/agy-failure-class";
+import type { AgyFailureClass } from "./lib/agy-failure-class";
+import { defaultNotify } from "./lib/owner-needed-announce";
+import { noteOutsideCall, type OutsideCall } from "./lib/outside-review-alert";
 import {
   DEADLINE_GRACE_MS,
   GUARD_DEADLINE_MARKER,
@@ -433,6 +437,9 @@ export type Deps = {
   // the case where agy ran clean and left nothing behind, not every I/O
   // failure mode.
   artifactHasContent: (path: string) => boolean;
+  // Reports every call's outcome to the owner-notice rule. Defaults to a
+  // no-op so an in-process run() never reaches the real sender.
+  noteOutsideCall: (call: OutsideCall) => void;
 };
 
 // Second, telemetry-only context argument to `emit()` — deliberately kept
@@ -444,6 +451,8 @@ export type Deps = {
 type TelemetryCtx = {
   outputFormat?: "text" | "json";
   outPath?: string;
+  // The requested model, for envelopes that carry none.
+  model?: string | null;
 };
 
 // Single emission chokepoint for both the printed stdout envelope and the
@@ -458,6 +467,24 @@ function emit(
   ctx: TelemetryCtx = {},
 ): number {
   deps.writeOut(JSON.stringify(envelope));
+  try {
+    deps.noteOutsideCall({
+      task: typeof envelope.task === "string" ? envelope.task : "default",
+      model:
+        typeof envelope.model === "string"
+          ? envelope.model
+          : (ctx.model ?? null),
+      ran: envelope.ran === true,
+      ...(typeof envelope.skipReason === "string"
+        ? { skipReason: envelope.skipReason }
+        : {}),
+      ...(typeof envelope.failureClass === "string"
+        ? { failureClass: envelope.failureClass as AgyFailureClass }
+        : {}),
+    });
+  } catch {
+    // a notice must never change the printed envelope or the exit code
+  }
   try {
     const attrs: Record<string, unknown> = {};
     const copy = (envKey: string, attrKey: string) => {
@@ -769,7 +796,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
             `flow-delegate: --json-schema file ${schemaProblem}: ${parsed.jsonSchema}`,
           ),
         },
-        { outputFormat: parsed.outputFormat },
+        { outputFormat: parsed.outputFormat, model: parsed.model ?? null },
       );
     }
   }
@@ -784,7 +811,7 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
         failureClass: classifyAgyFailure({ skipReason: "agy-not-found" }),
         task: parsed.task,
       },
-      { outputFormat: parsed.outputFormat },
+      { outputFormat: parsed.outputFormat, model: parsed.model ?? null },
     );
   }
 
@@ -824,7 +851,11 @@ export function run(argv: string[], depsOverride?: Partial<Deps>): number {
         task: parsed.task,
         ...(tail ? { stderrTail: tail } : {}),
       },
-      { outputFormat: parsed.outputFormat, outPath },
+      {
+        outputFormat: parsed.outputFormat,
+        outPath,
+        model: parsed.model ?? null,
+      },
     );
   }
 
@@ -1071,9 +1102,20 @@ function resolveDeps(o?: Partial<Deps>): Deps {
     now: o?.now ?? (() => Date.now()),
     writeOut: o?.writeOut ?? ((line) => console.log(line)),
     artifactHasContent: o?.artifactHasContent ?? defaultArtifactHasContent,
+    noteOutsideCall: o?.noteOutsideCall ?? (() => {}),
   };
 }
 
 if (import.meta.main) {
-  process.exit(run(process.argv.slice(2)));
+  process.exit(
+    run(process.argv.slice(2), {
+      noteOutsideCall: (call) => {
+        noteOutsideCall(call, {
+          env: process.env,
+          notify: defaultNotify,
+          now: new Date(),
+        });
+      },
+    }),
+  );
 }

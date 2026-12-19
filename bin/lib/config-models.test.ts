@@ -414,7 +414,7 @@ describe("runConfigModelsCli", () => {
       limitSource: expect.stringContaining("fixed"),
     });
     expect(get("review-lens (Gemini)")).toMatchObject({
-      model: "Gemini 4 Carbon (High)",
+      model: "gemini-4-carbon-high",
       limit: "20m",
     });
   });

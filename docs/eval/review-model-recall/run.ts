@@ -116,6 +116,7 @@ function strippedEnv(): Record<string, string> {
   const env = { ...process.env } as Record<string, string>;
   delete env.FLOW_SLUG;
   delete env.TMUX_PANE;
+  delete env.FLOW_NOTIFY;
   return env;
 }
 

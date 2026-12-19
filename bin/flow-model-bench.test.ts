@@ -9,6 +9,7 @@ import {
   DEFAULT_MODELS,
   dispatchWithRetries,
   parseArgs,
+  pinnedDelegateEnv,
   runBench,
   type Deps,
 } from "./flow-model-bench";
@@ -43,6 +44,13 @@ function baseCase(overrides: Partial<BenchCase> = {}): BenchCase {
     ...overrides,
   };
 }
+
+describe("pinnedDelegateEnv", () => {
+  it("turns notices off and keeps the rest of the environment", () => {
+    const env = pinnedDelegateEnv({ FLOW_NOTIFY: "1", HOME: "/h", PATH: "/p" });
+    expect(env).toEqual({ FLOW_NOTIFY: "0", HOME: "/h", PATH: "/p" });
+  });
+});
 
 describe("buildManifest", () => {
   it("yields one entry per (case, arm, model, repeat) plus one flagged warm-up per slot group", () => {

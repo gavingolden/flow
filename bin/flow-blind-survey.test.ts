@@ -889,4 +889,47 @@ describe("run — diversity guard", () => {
     );
     expect(warned).toBe(true);
   });
+
+  it("falls back to the stand-in when judge B is written as a display name of judge A's id model", () => {
+    fs.mkdirSync(path.join(tmp, ".flow"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, ".flow", "config.json"),
+      JSON.stringify({
+        delegate: {
+          models: {
+            blindSurvey: "gemini-4-carbon-medium",
+            blindSurveySecond: "Gemini 4 Carbon (Medium)",
+          },
+        },
+      }),
+    );
+    const deps = makeDeps();
+    expect(run(BASE_ARGV, deps)).toBe(0);
+    const manifest = JSON.parse(
+      deps.calls.writes.find(
+        (w) => w.path === deps.calls.fanout[0]!.manifestPath,
+      )!.contents,
+    );
+    expect(manifest[0].model).toBe("gemini-4-carbon-medium");
+    expect(manifest[1].model).toBe(DELEGATE_MODEL_DEFAULTS.blindSurveySecond);
+  });
+
+  it("falls back to the stand-in when judge A is written as a display name of judge B's default id", () => {
+    fs.mkdirSync(path.join(tmp, ".flow"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, ".flow", "config.json"),
+      JSON.stringify({
+        delegate: { models: { blindSurvey: "Claude Opus 5.5 (High)" } },
+      }),
+    );
+    const deps = makeDeps();
+    expect(run(BASE_ARGV, deps)).toBe(0);
+    const manifest = JSON.parse(
+      deps.calls.writes.find(
+        (w) => w.path === deps.calls.fanout[0]!.manifestPath,
+      )!.contents,
+    );
+    expect(manifest[0].model).toBe("Claude Opus 5.5 (High)");
+    expect(manifest[1].model).toBe(DELEGATE_MODEL_DEFAULTS.blindSurvey);
+  });
 });

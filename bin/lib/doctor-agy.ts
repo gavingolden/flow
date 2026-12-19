@@ -28,6 +28,34 @@ export const TOOLS_AGY_META = {
   title: "agy",
 } as const;
 
+const nonEmptyString = (v: unknown): boolean =>
+  typeof v === "string" && v.trim() !== "";
+
+// Core surfaces that call agy without the research module: the Gemini review
+// lens, delegated lenses, and any delegate.models override.
+function coreAgySurfaceConfigured(raw: unknown): boolean {
+  if (typeof raw !== "object" || raw === null) return false;
+  const cfg = raw as Record<string, unknown>;
+  const review = cfg.review;
+  if (
+    typeof review === "object" &&
+    review !== null &&
+    (review as Record<string, unknown>).gemini === true
+  ) {
+    return true;
+  }
+  const delegate = cfg.delegate;
+  if (typeof delegate !== "object" || delegate === null) return false;
+  const d = delegate as Record<string, unknown>;
+  if (Array.isArray(d.lenses) && d.lenses.length > 0) return true;
+  const models = d.models;
+  return (
+    typeof models === "object" &&
+    models !== null &&
+    Object.values(models).some(nonEmptyString)
+  );
+}
+
 export function checkAgy(
   deps: DoctorDeps,
   io: { researchActive?: () => boolean } = {},
@@ -42,7 +70,11 @@ export function checkAgy(
         readManifest: () => readManifest(deps.manifestPath),
         readSelection,
       }));
-  if (!researchActive()) {
+  const research = researchActive();
+  if (
+    !research &&
+    !coreAgySurfaceConfigured(readConfigFileAt(deps.configPath))
+  ) {
     return [
       {
         ...base,
@@ -52,7 +84,18 @@ export function checkAgy(
       },
     ];
   }
+  const steps = research ? "research steps" : "outside reviews";
   const r = deps.run("agy", ["models"], { timeoutMs: AGY_TIMEOUT_MS });
+  if (r.notFound && !research) {
+    return [
+      {
+        ...base,
+        status: "warn",
+        summary: `agy is not on PATH; ${steps} will be skipped`,
+        details: ["install agy"],
+      },
+    ];
+  }
   if (r.notFound) {
     const current =
       readSelection() ??
@@ -84,7 +127,7 @@ export function checkAgy(
           details: missing.map(
             (m) => `"${m.model}" (${surfaceLabel(m.surface)})`,
           ),
-          fix: `set ${[...new Set(missing.map((m) => (m.surface.startsWith("research.") ? m.surface : `delegate.models.${m.surface}`)))].join(", ")} in ~/.flow/config.json to a model 'agy models' lists, or upgrade flow`,
+          fix: `set ${[...new Set(missing.map((m) => (m.surface.startsWith("research.") ? m.surface : `delegate.models.${m.surface}`)))].join(", ")} in ~/.flow/config.json to an id from the first column of 'agy models', or upgrade flow`,
         },
       ];
     }
@@ -103,8 +146,8 @@ export function checkAgy(
       ...base,
       status: "warn",
       summary: signedOut
-        ? "agy is not signed in; research steps will be skipped"
-        : "could not confirm agy works; research steps may be skipped",
+        ? `agy is not signed in; ${steps} will be skipped`
+        : `could not confirm agy works; ${steps} may be skipped`,
       details: ["run it in a terminal and sign in if prompted"],
       fix: "agy models",
     },
