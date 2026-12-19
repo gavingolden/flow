@@ -3,25 +3,33 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  checkpointBodyPath,
+  checkpointDir,
   checkpointMarkerPath,
   consumeCheckpoint,
   probeCheckpointBody,
 } from "../flow-checkpoint";
-import { decide, type Inputs } from "../flow-resume-decide";
-import { decide as decideEpic } from "../flow-epic-resume-decide";
-import { parseNoteItems } from "./checkpoint-decisions";
 import {
-  checkpointBodyPath,
-  checkpointDir,
-  isCheckpointUsable,
-} from "./checkpoint-freshness";
+  run as runSessionStart,
+  type Deps as HookDeps,
+} from "../flow-session-start-hook";
+import { decide, type Inputs } from "../flow-resume-decide";
+import {
+  decide as decideEpic,
+  type Inputs as EpicInputs,
+} from "../flow-epic-resume-decide";
+import { parseNoteItems } from "./checkpoint-decisions";
+import { isCheckpointUsable, probeFreshness } from "./checkpoint-freshness";
+import { readHistoryEvents } from "./checkpoint-history";
 import { loadAndRenderHistory } from "./checkpoint-history-load";
 import { isOwnerPausePhase } from "./close-verdict";
 import {
-  composePauseNote,
   ensurePauseCheckpoint,
   pauseCheckpointLine,
+  pauseSaveFailure,
+  type PauseSaveInput,
 } from "./pause-checkpoint";
+import { composePauseNote } from "./pause-note";
 import {
   FINISHED_PHASE_SET,
   PENDING_PHASES,
@@ -95,7 +103,7 @@ function save(
     kind?: PipelineKind | null;
     message?: string;
     turnStartedAt?: string;
-    priorPause?: Parameters<typeof ensurePauseCheckpoint>[0]["priorPause"];
+    priorPause?: PauseSaveInput["priorPause"];
   } = {},
 ) {
   return ensurePauseCheckpoint(
@@ -116,7 +124,7 @@ describe("ensurePauseCheckpoint", () => {
     const r = save({
       message: "**TLDR:** Approve?\n\n**Next action:** yes/no",
     });
-    expect(r).toEqual({ safe: true, resumes: true });
+    expect(r).toEqual({ safe: true, resumes: true, kept: "both" });
     expect(hasMarker()).toBe(true);
     expect(body()).toContain(
       "Open question at plan-pending-review (saved automatically",
@@ -131,8 +139,9 @@ describe("ensurePauseCheckpoint", () => {
     writeMarker();
     const before = body();
     const markerBefore = fs.statSync(checkpointMarkerPath(SLUG, dir)).mtimeMs;
-    expect(save()).toEqual({ safe: true, resumes: true });
-    expect(save({ message: "again" })).toEqual({ safe: true, resumes: true });
+    const armed = { safe: true, resumes: true, kept: "note" };
+    expect(save()).toEqual(armed);
+    expect(save({ message: "again" })).toEqual(armed);
     expect(body()).toBe(before);
     expect(fs.statSync(checkpointMarkerPath(SLUG, dir)).mtimeMs).toBe(
       markerBefore,
@@ -194,7 +203,7 @@ describe("ensurePauseCheckpoint", () => {
       fs.rmSync(checkpointDir(SLUG, dir), { recursive: true, force: true });
       seed(phase, { kind });
       const r = save({ kind });
-      expect(r, phase).toEqual({ safe: true, resumes: false });
+      expect(r, phase).toEqual({ safe: true, resumes: false, kept: "both" });
       expect(hasMarker(), phase).toBe(false);
       expect(probeCheckpointBody(SLUG, dir), phase).toBe(true);
       expect(pauseCheckpointLine(r)).toBe(
@@ -205,7 +214,7 @@ describe("ensurePauseCheckpoint", () => {
 
   it("saves triaged-no-change with no marker", () => {
     seed("triaged-no-change", { worktree: undefined });
-    expect(save()).toEqual({ safe: true, resumes: false });
+    expect(save()).toEqual({ safe: true, resumes: false, kept: "both" });
     expect(hasMarker()).toBe(false);
     expect(probeCheckpointBody(SLUG, dir)).toBe(true);
   });
@@ -222,30 +231,34 @@ describe("ensurePauseCheckpoint", () => {
     expect(Date.now() - fs.statSync(consumed).mtimeMs).toBeGreaterThan(
       4 * HOUR,
     );
-    expect(save()).toEqual({ safe: true, resumes: false });
+    expect(save()).toEqual({ safe: true, resumes: false, kept: "both" });
     expect(hasMarker()).toBe(false);
     expect(save({ turnStartedAt: laterTurn() })).toEqual({
       safe: true,
       resumes: true,
+      kept: "both",
     });
     expect(hasMarker()).toBe(true);
   });
 
   it("resumes at needs-human only when the worktree and kind are trustworthy", () => {
     seed("needs-human", { worktree: undefined });
-    expect(save()).toEqual({ safe: true, resumes: false });
+    expect(save()).toMatchObject({ safe: true, resumes: false });
 
     seed("needs-human", { worktree: path.join(wt, "gone") });
-    expect(save()).toEqual({ safe: true, resumes: false });
+    expect(save()).toMatchObject({ safe: true, resumes: false });
 
     seed("needs-human", { launcher: "tmux" });
-    expect(save({ kind: null })).toEqual({ safe: true, resumes: false });
+    expect(save({ kind: null })).toMatchObject({ safe: true, resumes: false });
 
     seed("needs-human", { launcher: "tmux" });
-    expect(save({ kind: "feature" })).toEqual({ safe: true, resumes: true });
+    expect(save({ kind: "feature" })).toMatchObject({
+      safe: true,
+      resumes: true,
+    });
 
     seed("needs-human", { launcher: "plain" });
-    expect(save({ kind: null })).toEqual({ safe: true, resumes: true });
+    expect(save({ kind: null })).toMatchObject({ safe: true, resumes: true });
   });
 
   it("never writes a site label: no record is created, a usable one stays, a stale one goes", () => {
@@ -283,12 +296,17 @@ describe("ensurePauseCheckpoint", () => {
     expect(r.safe).toBe(false);
     const line = pauseCheckpointLine(r);
     expect(line).toMatch(
-      /^flow: ✗ do not \/clear yet — this stop could not be saved \(.{1,120}\)\. Say "checkpoint this" to retry\.$/,
+      /^flow: ✗ do not \/clear yet — this stop could not be saved \(flow could not write its notes\); clearing now could lose this question\. Say "checkpoint this" to retry\.$/,
     );
+    expect(line).not.toContain(dir);
+    expect(r.safe === false && r.detail).toContain("EEXIST");
   });
 
   it("reports a missing state and a missing reply", () => {
-    expect(save()).toEqual({ safe: false, reason: "state-missing" });
+    expect(save()).toEqual({
+      safe: false,
+      reason: "this run's record is missing",
+    });
     seed("plan-pending-review");
     expect(
       ensurePauseCheckpoint(
@@ -300,7 +318,7 @@ describe("ensurePauseCheckpoint", () => {
         },
         dir,
       ),
-    ).toEqual({ safe: false, reason: "no reply text to save" });
+    ).toEqual({ safe: false, reason: "there was no reply to save" });
   });
 
   it("uses the gate's text as the open question and the reply as the latest", () => {
@@ -334,7 +352,7 @@ describe("ensurePauseCheckpoint", () => {
       },
       dir,
     );
-    expect(r).toEqual({ safe: true, resumes: true });
+    expect(r).toEqual({ safe: true, resumes: true, kept: "note" });
     expect(body()).toBe("supervisor words\n");
     expect(hasMarker()).toBe(true);
   });
@@ -368,6 +386,7 @@ describe("ensurePauseCheckpoint", () => {
     expect(save({ kind: "epic-run", message: "Wave 2 done" })).toEqual({
       safe: true,
       resumes: true,
+      kept: "reply",
     });
     expect(body()).not.toContain("Open question");
     expect(body()).toContain("Wave 2 done");
@@ -401,6 +420,7 @@ describe("ensurePauseCheckpoint", () => {
     expect(save({ message: "Cleared to build" })).toEqual({
       safe: true,
       resumes: true,
+      kept: "note",
     });
     expect(body()).toBe(approvedNote);
 
@@ -409,6 +429,151 @@ describe("ensurePauseCheckpoint", () => {
     expect(body()).not.toContain("Open question at checkpoint-pending-clear");
     const r = decide(featureInputs(state, { prNone: true }));
     expect(r.resumeAt).toBe("step-5");
+  });
+});
+
+describe("ensurePauseCheckpoint decisions", () => {
+  it("saves the new reply as the question when a gate record is already consumed or the reply has no block", () => {
+    seed("gated");
+    save({
+      message: "**TLDR:** New question?\n\n**Next action:** reply yes",
+      priorPause: {
+        phase: "gated",
+        at: OLD,
+        source: "gate",
+        tldr: "gate text",
+      },
+    });
+    expect(body()).toContain("New question?");
+    expect(body()).not.toContain("gate text");
+  });
+
+  it("keeps a consumed gate summary as the question when the follow-up carries a pause block", () => {
+    seed("gated");
+    save({
+      message: "**TLDR:** Follow-up answer\n\n**Next action:** reply go",
+      priorPause: {
+        phase: "gated",
+        at: OLD,
+        source: "gate",
+        consumed: true,
+        tldr: "gate text",
+      },
+    });
+    expect(body()).toContain("**TLDR:** gate text");
+    expect(body()).toContain("Follow-up answer");
+  });
+
+  it("saves the prior pause's question when the reply is blank and no note exists", () => {
+    seed("plan-pending-review");
+    const r = ensurePauseCheckpoint(
+      {
+        slug: SLUG,
+        kind: "feature",
+        message: undefined,
+        turnStartedAt: turnStart(),
+        priorPause: {
+          phase: "plan-pending-review",
+          at: OLD,
+          tldr: "Approve the plan?",
+        },
+      },
+      dir,
+    );
+    expect(r).toEqual({ safe: true, resumes: true, kept: "both" });
+    expect(body()).toContain("Approve the plan?");
+  });
+
+  it("reads the kind like the SessionStart hook when the pane kind is unread", () => {
+    seed("epic-approved", { kind: "epic-run" });
+    const r = save({ kind: null, message: "Wave done" });
+    expect(r).toEqual({ safe: true, resumes: false, kept: "both" });
+    expect(hasMarker()).toBe(false);
+    expect(body()).toContain("Open question at epic-approved");
+  });
+
+  it("does not let a consume from before gated began suppress the gated marker", () => {
+    const future = new Date(Date.now() + 30_000).toISOString();
+    seed("gated", { phaseLog: [{ phase: "gated", at: future }] });
+    writeNote("feedback round\n", 5 * HOUR);
+    writeMarker();
+    consumeCheckpoint(SLUG, dir);
+    expect(save()).toEqual({ safe: true, resumes: true, kept: "both" });
+    expect(hasMarker()).toBe(true);
+  });
+
+  it("logs a stale note under the phase it was written at", () => {
+    seed("plan-pending-review", {
+      checkpoint: {
+        site: "plan-approval",
+        phase: "planning",
+        armedAt: OLD,
+      },
+      phaseLog: [
+        { phase: "planning", at: OLD },
+        { phase: "plan-pending-review", at: "2026-01-02T00:00:00.000Z" },
+      ],
+    });
+    writeNote("old supervisor words\n", 2 * HOUR);
+    expect(save({ turnStartedAt: laterTurn() }).safe).toBe(true);
+    const notes = readHistoryEvents(SLUG, dir).filter((e) => e.type === "note");
+    expect(notes[0]).toMatchObject({ phase: "planning", site: "unarmed" });
+  });
+
+  it("is unrecorded-but-automatic: a later probe may overwrite it, a supervisor note is preserved", () => {
+    seed("plan-pending-review");
+    save({ message: "Which method?" });
+    const state = readState(SLUG, dir)!;
+    expect(probeFreshness(state, "plan-review", dir)).toEqual({
+      verdict: "write",
+      reason: "auto-pause-unrecorded",
+    });
+    fs.appendFileSync(checkpointBodyPath(SLUG, dir), "supervisor words\n");
+    expect(probeFreshness(state, "plan-review", dir).verdict).toBe(
+      // the appended line sits inside the last automatic item's indentation rules
+      "preserve",
+    );
+  });
+});
+
+describe("pauseCheckpointLine", () => {
+  it("says only what was kept", () => {
+    const line = (kept: "both" | "reply" | "note", resumes = true) =>
+      pauseCheckpointLine({ safe: true, resumes, kept });
+    expect(line("both")).toBe(
+      "flow: ✓ safe to /clear — this question and flow's latest reply are saved.",
+    );
+    expect(line("reply")).toBe(
+      "flow: ✓ safe to /clear — flow's latest reply is saved, and this window picks up from here.",
+    );
+    expect(line("note")).toBe(
+      "flow: ✓ safe to /clear — your place is saved, and this window picks up from here.",
+    );
+    for (const kept of ["both", "reply", "note"] as const) {
+      expect(line(kept, false)).toBe(
+        "flow: ✓ safe to /clear — the notes carry over, and nothing restarts by itself.",
+      );
+    }
+  });
+
+  it("maps a failure to plain words and keeps the raw error out of the line", () => {
+    const err = (code: string) =>
+      Object.assign(new Error(`${code}: open '/x/y/.tmp'`), { code });
+    const reasons = ["ENOSPC", "EACCES", "EPERM", "EIO"].map((c) => {
+      const r = pauseSaveFailure(err(c));
+      return r.safe ? "" : r.reason;
+    });
+    expect(reasons).toEqual([
+      "the disk is full",
+      "flow has no permission to write its notes",
+      "flow has no permission to write its notes",
+      "flow could not write its notes",
+    ]);
+    const line = pauseCheckpointLine(pauseSaveFailure(err("ENOSPC")));
+    expect(line).toBe(
+      'flow: ✗ do not /clear yet — this stop could not be saved (the disk is full); clearing now could lose this question. Say "checkpoint this" to retry.',
+    );
+    expect(line).not.toContain("/x/y");
   });
 });
 
@@ -426,7 +591,7 @@ describe("composePauseNote", () => {
     expect(next).toContain("Open question at approval-pending-clarification");
   });
 
-  it("does not repeat a reply already in the note word for word", () => {
+  it("is idempotent when the same reply is saved again", () => {
     const once = composePauseNote(null, "gated", "Q?", {
       question: "Gate text",
     });
@@ -434,6 +599,39 @@ describe("composePauseNote", () => {
       question: "Gate text",
     });
     expect(twice).toBe(once);
+  });
+
+  it("skips a latest reply whose whole text is already an item, but not one that is merely a substring", () => {
+    const same = composePauseNote(null, "gated", "tick each step", {
+      question: "tick each step",
+    });
+    expect(same).not.toContain("flow's latest reply");
+    const own = composePauseNote(
+      "tick each step\n",
+      "gated",
+      "tick each step",
+      {
+        question: "PR gated",
+      },
+    );
+    expect(own).not.toContain("flow's latest reply");
+    const part = composePauseNote(null, "gated", "tick each step", {
+      question: "PR gated\ntick each step",
+    });
+    expect(part).toContain("flow's latest reply");
+  });
+
+  it("re-saves a kept question that was cut without cutting it twice, but cuts a fresh one that begins with the cut mark", () => {
+    const long = `${"x".repeat(5200)} END`;
+    const first = composePauseNote(null, "gated", "short");
+    const cutFirst = composePauseNote(null, "gated", "r", { question: long });
+    expect(cutFirst.match(/\[start cut\]/g)).toHaveLength(1);
+    const again = composePauseNote(cutFirst, "gated", "r2");
+    expect(again.match(/\[start cut\]/g)).toHaveLength(1);
+    const fresh = composePauseNote(first, "plan", "r", {
+      question: "[start cut]\nuser text",
+    });
+    expect(fresh).toContain("[start cut]\n  user text");
   });
 });
 
@@ -458,6 +656,44 @@ function featureInputs(
     ciState: { kind: "all-terminal" },
     headCommit: { subject: "chore: x", body: "" },
   } as Inputs;
+}
+
+function epicInputs(state: PipelineState): EpicInputs {
+  return {
+    slug: SLUG,
+    state,
+    worktree: { kind: "present", path: wt },
+    pr: {
+      kind: "found",
+      state: "OPEN",
+      number: 7,
+      url: "u",
+    } as EpicInputs["pr"],
+    checkpointExists: isCheckpointUsable(state, dir),
+  };
+}
+
+/** Runs the real SessionStart hook for a `/clear` against the saved files. */
+async function clearWindow(kind: PipelineKind): Promise<string[]> {
+  const dispatched: string[] = [];
+  const deps: HookDeps = {
+    readStdin: async () => "",
+    flowSlugEnv: SLUG,
+    tmuxPaneEnv: "%0",
+    emitContext: () => {},
+    loadState: (slug) => readState(slug, dir),
+    markerExists: () => hasMarker(),
+    readCheckpointBody: () =>
+      fs.existsSync(checkpointBodyPath(SLUG, dir)) ? body() : null,
+    retireCheckpoint: () => {},
+    renderHistory: async () => null,
+    resolveKind: () => kind,
+    dispatchResume: (_slug, _kind, mode) => {
+      dispatched.push(mode);
+    },
+  };
+  await runSessionStart(deps);
+  return dispatched;
 }
 
 describe("save, clear, resume round trip for every owner pause", () => {
@@ -522,7 +758,7 @@ describe("save, clear, resume round trip for every owner pause", () => {
 
   it.each(Object.keys(FEATURE))(
     "%s: saved, usable, and resumed as expected",
-    (phase) => {
+    async (phase) => {
       const row = FEATURE[phase];
       const reply = `**TLDR:** pause at ${phase}\n\n**Next action:** reply go`;
       seed(phase, {
@@ -543,15 +779,20 @@ describe("save, clear, resume round trip for every owner pause", () => {
       const state = readState(SLUG, dir)!;
       expect(isCheckpointUsable(state, dir), phase).toBe(true);
 
+      // `r.resumes` words the line and arms the marker; the real hook must
+      // start a turn after /clear exactly when it says so.
+      const resumes =
+        !FINISHED_PHASE_SET.has(phase) && phase !== "triaged-no-change";
+      const kept = phase === "checkpoint-pending-clear" ? "reply" : "both";
+      expect(r, phase).toEqual({ safe: true, resumes, kept });
+      expect(hasMarker(), phase).toBe(resumes);
+      expect(await clearWindow(row.kind), phase).toEqual(
+        resumes ? ["resume"] : [],
+      );
+
       const resumeAt =
         row.kind === "epic-design"
-          ? decideEpic({
-              slug: SLUG,
-              state,
-              worktree: { kind: "present", path: wt },
-              pr: { kind: "found", state: "OPEN", number: 7, url: "u" },
-              checkpointExists: true,
-            } as never).epicResumeAt
+          ? decideEpic(epicInputs(state)).epicResumeAt
           : decide(featureInputs(state, row)).resumeAt;
       expect(resumeAt, phase).toBe(row.expected);
 

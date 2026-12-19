@@ -174,9 +174,8 @@ Stay in-process for skills; shell out for scripts; never delegate.
 > for the yield-and-resume contract); and (6) step 4's opt-in
 > auto-checkpoint when an approval asks for a fresh context (state writes
 > `phase: checkpoint-pending-clear`), where the supervisor flushes
-> conversational state to the state-dir checkpoint, nudges "safe to
-> `/clear`", and yields (a plain approval continues into step 5; see step
-> 4 for the
+> conversational state to the state-dir checkpoint and yields (the Stop
+> hook prints the "safe to `/clear`" line; see step 4 for the
 > auto-checkpoint sub-step); (7) the intent interview (adaptive)'s
 > two chat pauses — step 1 (state writes `phase:
 > triage-pending-interview`) and step 3's post-discovery question gate

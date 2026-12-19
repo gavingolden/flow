@@ -523,10 +523,13 @@ here, which names the live (now empty) location, and never run the bare
 retirement is deferred until the confirming reply, so `$CHECKPOINT_PATH` is
 the live note.
 
-**Show-and-wait.** When the active instructions hold an item starting `Open
-question at <phase> (saved automatically` whose `<phase>` is the state's
-current phase, show the saved question and wait for the reply before acting on
-the resume decision; it is a record of what was asked, never an approval.
+**Saved questions.** An item starting `Open question at <phase> (saved
+automatically` under the active instructions is background: the resume
+decision keeps its own render (the `checkpoint` row re-renders the design
+checkpoint, the `awaiting-human` row its own pause), so you may answer from the
+saved question but never treat it as an approval or an answer. The decision
+(`flow-epic-resume-decide`) retires the note itself before this point, except
+at `awaiting-human`, where retirement waits for the confirming reply.
 
 Re-attach the worktree first (`flow-new-worktree` is idempotent), then
 branch on `.epicResumeAt`:

@@ -39,8 +39,11 @@ import {
   type PauseSave,
 } from "./lib/pause-checkpoint";
 import { readLastPause, recordLastPause } from "./lib/pause-capture";
-import { checkpointBodyPath, checkpointDir } from "./lib/checkpoint-freshness";
-import { checkpointMarkerPath } from "./flow-checkpoint";
+import {
+  checkpointBodyPath,
+  checkpointDir,
+  checkpointMarkerPath,
+} from "./flow-checkpoint";
 import type { RepoState } from "./lib/epic-metadata-commit";
 import type { GuardCapability } from "./lib/base-branch-guard";
 import {
@@ -1714,10 +1717,12 @@ describe("owner-pause checkpoint line", () => {
     });
     const calls: SaveInput[] = [];
     const outs: string[] = [];
+    const errs: string[] = [];
     deps.writeOut = (s) => void outs.push(s);
+    deps.writeErr = (s) => void errs.push(s);
     deps.savePauseCheckpoint = (input) => {
       calls.push(input);
-      const r = opts.result ?? { safe: true, resumes: true };
+      const r = opts.result ?? { safe: true, resumes: true, kept: "both" };
       return typeof r === "function" ? r() : r;
     };
     deps.resolveKind = () => opts.kind ?? null;
@@ -1728,6 +1733,7 @@ describe("owner-pause checkpoint line", () => {
       code,
       calls,
       outs,
+      errs,
       lines: outs.flatMap((o) =>
         (JSON.parse(o).systemMessage as string).split("\n"),
       ),
@@ -1864,13 +1870,28 @@ describe("owner-pause checkpoint line", () => {
     expect(busy.outs).toEqual([]);
   });
 
+  it("still saves and prints the line at a feature pause while background work runs", async () => {
+    const r = await runPause(fakeState("plan-pending-review"), {
+      kind: "feature",
+      stdin: {
+        last_assistant_message: "Approve?",
+        background_tasks: [{ id: "a", status: "running" }],
+      },
+    });
+    expect(r.calls).toHaveLength(1);
+    expect(r.lines).toEqual([SAFE_LINE]);
+  });
+
   it("prints the failure form, keeps exit 0, when the save fails or throws", async () => {
     const failed = await runPause(fakeState("gated"), {
-      result: { safe: false, reason: "state-missing" },
+      result: { safe: false, reason: "this run's record is missing" },
     });
     expect(failed.code).toBe(0);
     expect(failed.lines[failed.lines.length - 1]).toBe(
-      pauseCheckpointLine({ safe: false, reason: "state-missing" }),
+      pauseCheckpointLine({
+        safe: false,
+        reason: "this run's record is missing",
+      }),
     );
     const thrown = await runPause(fakeState("gated"), {
       result: () => {
@@ -1879,8 +1900,10 @@ describe("owner-pause checkpoint line", () => {
     });
     expect(thrown.code).toBe(0);
     expect(thrown.lines[thrown.lines.length - 1]).toBe(
-      'flow: ✗ do not /clear yet — this stop could not be saved (disk full). Say "checkpoint this" to retry.',
+      'flow: ✗ do not /clear yet — this stop could not be saved (flow could not write its notes); clearing now could lose this question. Say "checkpoint this" to retry.',
     );
+    expect(thrown.errs.join("")).toContain("disk full");
+    expect(thrown.lines.join("\n")).not.toContain("disk");
   });
 
   it("still saves when dirty epic metadata returns early", async () => {
@@ -1975,6 +1998,9 @@ describe("owner-pause checkpoint line", () => {
         checkpoint: undefined,
       });
       arm("armed before the block\n");
+      // Pin the marker after the recorded stop instead of racing it by a millisecond.
+      const after = new Date(Date.now() + 60_000);
+      fs.utimesSync(checkpointMarkerPath(slug, tmp), after, after);
       const armedAt = nowIso();
       seedPhase("implementing", {
         phaseLog: [

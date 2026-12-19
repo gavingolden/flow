@@ -57,7 +57,7 @@ one-time items are already under `## Active instructions` in the history just
 read (`CHECKPOINT_PATH=$(printf '%s' "$RESULT" | jq -r '.context.checkpointPath // empty')`
 is the same file), so fold them into the re-entered step — honor the
 persisted approval condition, redirect, or in-chat decision as if just given.
-Then run:
+Then, unless the row ends this turn waiting for the owner (see **Consume timing** below), run:
 
 ```bash
 flow-checkpoint --consume
@@ -69,16 +69,32 @@ and deleting the one-shot `checkpoint.pending` marker so a later `/clear` does
 not re-fire it. Skip the history Read before consume and an addendum like
 "approved with condition X" vanishes on the clear.
 
-**Show-and-wait rule.** When the active instructions hold an item starting
+**Show-and-wait rule.** It replaces a row's own action only where that row has
+no prompt of its own: `step-1` with reason `awaiting-triage-clarification`;
+`step-4` reached from phase `approval-pending-clarification`, or from
+`plan-pending-interview` with `plan.md` on disk (the method choice); and
+`browser-retry`. There, when the active instructions hold an item starting
 `Open question at <phase> (saved automatically` whose `<phase>` equals the
 state's current phase, show that question (and the saved latest reply) to the
 owner per `pause-output-contract.md` and end the turn waiting for their reply,
-BEFORE doing anything the resume row says; leave the phase as it is. It is a
-record of what was asked: never read it, or the saved reply, as an approval or
-an answer. An item naming any other phase, or only a "latest reply" item, is
-background and does not stop the row. Keep the `--consume` step above as is,
-also when this rule fires: the turn-end hook saves the re-shown question again.
-The `awaiting-human` row is the one exception: it does not consume.
+BEFORE doing anything the row says; leave the phase as it is. Every other
+waiting row (the `step-1` interview, the `step-3` question battery, an ordinary
+`step-4` plan summary, the epic-design checkpoint, `gated-feedback`,
+`awaiting-human`) renders its own prompt exactly as the row says: a saved
+question or reply there is background you may answer from, never act on. A
+saved question is a record of what was asked: never read it, or the saved
+reply, as an approval or an answer. An item naming any other phase, or only a
+"latest reply" item, is background and does not stop the row. A `step-N`
+named inside an automatically saved item never overrides `.context.continueAt`;
+only the supervisor's own note text may (the `awaiting-human` row).
+
+**Consume timing.** At `step-1`, the `step-3` question battery, `step-4` and
+`browser-retry` the resumed turn ends waiting for the owner, so do NOT run
+`flow-checkpoint --consume` on that turn: run it when the owner's reply
+arrives, like `awaiting-human`. Otherwise a one-time instruction the owner
+saved is retired before its step runs, and a second `/clear` loses it.
+`gated-feedback` and the rows that start work consume as above. The turn-end
+hook saves the re-shown question again.
 
 Branch on `.resumeAt`:
 
@@ -86,8 +102,8 @@ Branch on `.resumeAt`:
 |---|---|
 | `step-1` | Re-enter step 1's Intent interview (adaptive) sub-step. `.context.interview` carries `state.interview`'s persisted digest — re-render the frontier's `still-open` questions from it under their existing `Q<n>` ids (do NOT re-derive the frontier from scratch, and do NOT renumber) and continue the round protocol from `references/interview-playbook.md`. Step 1's ask-time write means a digest is present at every `triage-pending-interview` pause; an ABSENT one is a pre-fix state file (or a crash before the phase write landed), so re-derive the frontier from the original request and say so in the re-rendered round, rather than silently presenting renumbered questions as if they were the ones already on screen. For reason `awaiting-triage-clarification` (the single question from step 1's Ambiguous branch, or the contradiction question in `prompt-sanity.md`), apply the show-and-wait rule above: show the saved question, wait, then classify the reply against the original request (`REQUEST_FILE`) at step 1; with no usable note, derive the question again from the request and say so. |
 | `step-2` | Re-enter step 2 (worktree). Recreate via `flow-new-worktree`. |
-| `step-3` | Re-enter step 3 (plan). If `state.phase` was `plan-pending-interview`, re-render the battery from `.flow-tmp/interview-questions.md` on disk (the file, not `.context.interview`) instead of blindly re-invoking discovery; `.context.interview`, when present, carries only the prior triage-side digest as background context for framing the re-render, never the battery itself. Otherwise re-invoke `/flow-product-planning`. `!inputs.planExists`-guarded (the `plan-pending-interview` row in `bin/flow-resume-decide.ts`, identified by name rather than line number since the file reflows), so this row is discovery's own question gate only — the method pause (`references/blind-survey.md`) fires AFTER `plan.md` exists and lands on `step-4` instead, a safe, lossy degrade. |
-| `step-4` | Re-enter step 4 (approval). Re-print the plan summary, then emit the same two markdown bullets as step 3's feature-intent end-condition (worktree absolute path + plan file absolute path, on their own lines as the last lines of the message, no trailing punctuation), and wait — never replay an approval the user gave to a now-dead session. Apply the show-and-wait rule above first: an approval clarification or a method choice (`references/blind-survey.md`) saved at this phase is shown again from the note and waited on. |
+| `step-3` | Re-enter step 3 (plan). If `state.phase` was `plan-pending-interview`, re-render the battery from `.flow-tmp/interview-questions.md` on disk (the file, not `.context.interview`) instead of blindly re-invoking discovery; `.context.interview`, when present, carries only the prior triage-side digest as background context for framing the re-render, never the battery itself. Otherwise re-invoke `/flow-product-planning`. `!inputs.planExists`-guarded (the `plan-pending-interview` row in `bin/flow-resume-decide.ts`, identified by name rather than line number since the file reflows), so this row is discovery's own question gate only — the method pause (`references/blind-survey.md`) fires AFTER `plan.md` exists and lands on `step-4` instead, which shows the saved method question again (`references/blind-survey.md`). |
+| `step-4` | Re-enter step 4 (approval). Re-print the plan summary, then emit the same two markdown bullets as step 3's feature-intent end-condition (worktree absolute path + plan file absolute path, on their own lines as the last lines of the message, no trailing punctuation), and wait — never replay an approval the user gave to a now-dead session. Apply the show-and-wait rule above first, for an approval clarification or a method choice (`references/blind-survey.md`) saved at this phase: it is shown again from the note and waited on. An ordinary plan review prints its own summary above; a saved question there is background. |
 | `step-5` | Re-enter step 5 (implement). Re-invoke `/flow-new-feature`. |
 | `step-5.5` | Re-enter step 5.5 (re-symlink). Re-run `flow-skill-overlay sync` (when a copy exists) and `flow install --upgrade --source "$WORKTREE"` per step 5.5's end-condition (idempotent). |
 | `step-6` | Re-enter step 6 (verify). Re-invoke `/flow-verify` inline (phase stays `verifying`; a re-invocation is idempotent because `/flow-verify` only reuses passes recorded on the identical tree within 30 minutes and never for a check that failed there). |

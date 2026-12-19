@@ -709,7 +709,7 @@ describe("run: bulk, done, launch, verdict, seed-merge, render", () => {
     const v = JSON.parse(lines.join(""));
     expect(v.verdict).toBe("needs-you");
     expect(v.openItems).toHaveLength(1);
-    expect(v.window).toBe("WINDOW: ✗ not ready — 1 item undecided");
+    expect(v.window).toBe("WINDOW: ✗ not ready to close — 1 item undecided");
   });
 
   it("mutating verbs print a one-line confirmation", () => {

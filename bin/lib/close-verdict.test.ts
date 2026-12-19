@@ -137,7 +137,7 @@ describe("windowLine / verdictWord", () => {
     expect(safe).toBe("WINDOW: ✓ safe to close — nothing recorded as open");
     expect(verdictWord(safe)).toBe("safe");
     const no = windowLine(closeVerdict(st("merged", [item(1), item(2)])));
-    expect(no).toBe("WINDOW: ✗ not ready — 2 items undecided");
+    expect(no).toBe("WINDOW: ✗ not ready to close — 2 items undecided");
     expect(verdictWord(no)).toBe("not-ready");
     expect(verdictWord("nothing here")).toBeNull();
   });

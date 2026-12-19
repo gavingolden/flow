@@ -77,6 +77,7 @@ import {
   pauseCheckpointLine,
   pauseSaveFailure,
   type PauseSave,
+  type PauseSaveInput,
 } from "./lib/pause-checkpoint";
 import { defaultPublishBadges } from "./lib/untracked-verbs";
 import { recordTurnEndItems } from "./lib/untracked-merge-seed";
@@ -206,13 +207,7 @@ export type Deps = {
    * Saves a checkpoint at an owner pause this turn did not save (production:
    * `ensurePauseCheckpoint`). Absent: no line is printed and nothing is saved.
    */
-  savePauseCheckpoint?: (input: {
-    slug: string;
-    kind: PipelineKind | null;
-    message: string | undefined;
-    turnStartedAt: string;
-    priorPause: PauseSlots | null;
-  }) => PauseSave;
+  savePauseCheckpoint?: (input: PauseSaveInput) => PauseSave;
   /** The window's kind as read from its pane (production: `resolveKindAmbient`). */
   resolveKind?: () => PipelineKind | null;
   /** The saved pause record before this stop rewrites it (production: `readLastPause`). */
@@ -560,6 +555,9 @@ function ownerPauseLine(
     });
   } catch (err) {
     result = pauseSaveFailure(err);
+  }
+  if (!result.safe && result.detail) {
+    deps.writeErr(`flow-stop-guard: pause save failed: ${result.detail}\n`);
   }
   // The next turn starts at this stop; without moving it, the marker this
   // save just wrote would look armed during that turn and a follow-up answer

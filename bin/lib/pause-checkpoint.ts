@@ -2,160 +2,64 @@
  * Saves a checkpoint at an owner pause that this turn did not checkpoint
  * itself, and words the one line the Stop hook prints under the reply.
  *
- * The note is the supervisor's own text first, then two automatic items, each
- * a `- [one-time]` item whose lines are indented so no saved line can parse as
- * a tagged item: the open question at the current phase and flow's latest
- * reply. Both say they approve nothing. No arm site label is ever written
- * (an older flow rejects a state file with an unknown label), so a usable
- * `state.checkpoint` is left as it is and a stale one is removed.
+ * The note text (the supervisor's own text first, then two automatic
+ * one-time items) is composed in `./pause-note`. No arm site label is ever
+ * written (an older flow rejects a state file with an unknown label), so a
+ * usable `state.checkpoint` is left as it is and a stale one is removed.
  */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
-  checkpointMarkerPath,
+  checkpointBodyPath,
   checkpointConsumedPath,
-} from "../flow-checkpoint";
-import { isCheckpointUsable, checkpointBodyPath } from "./checkpoint-freshness";
+  checkpointMarkerPath,
+  isCheckpointUsable,
+} from "./checkpoint-freshness";
 import { logLiveNoteIfUnlogged } from "./checkpoint-history";
 import { flowStateDir } from "./paths";
 import { parsePauseSlots, type PauseSlots } from "./pause-capture";
+import { composePauseNote, renderSlots } from "./pause-note";
 import {
   autoResumesAfterClear,
   FINISHED_PHASE_SET,
+  kindFromPhase,
   nowIso,
+  phaseEnteredAt,
   readState,
-  resolveStateKind,
   writeState,
   type PipelineKind,
   type PipelineState,
 } from "./state";
 
+/** What the save really kept: the question and the reply, only the reply, or only the supervisor's own note. */
+export type PauseKept = "both" | "reply" | "note";
+
 export type PauseSave =
-  | { safe: true; resumes: boolean }
-  | { safe: false; reason: string };
+  | { safe: true; resumes: boolean; kept: PauseKept }
+  | { safe: false; reason: string; detail?: string };
 
-const CUT_MARK = "[start cut]\n";
-const QUESTION_CAP = 5000;
-const LATEST_CAP = 3000;
-
-const QUESTION_HEADER =
-  /^- \[one-time\] Open question at (\S+) \(saved automatically; a record of what was asked, it approves nothing\):$/;
-const LATEST_HEADER =
-  /^- \[one-time\] flow's latest reply at (\S+) \(saved automatically; it approves nothing\):$/;
-
-const SLOT_LABELS: Array<[keyof PauseSlots, string]> = [
-  ["tldr", "TLDR"],
-  ["unsolved", "Unsolved"],
-  ["needsAttention", "Needs attention"],
-  ["manualAction", "Manual action"],
-  ["untracked", "Untracked"],
-  ["nextAction", "Next action"],
-];
-
-function renderSlots(p: PauseSlots): string {
-  return SLOT_LABELS.filter(([k]) => typeof p[k] === "string" && p[k] !== "")
-    .map(([k, label]) => `**${label}:** ${p[k] as string}`)
-    .join("\n");
-}
-
-// A cut keeps the END of the text: questions and next actions come last.
-function cap(text: string, max: number): string {
-  const t = text.trim();
-  if (t.startsWith(CUT_MARK)) return t;
-  return t.length <= max ? t : `${CUT_MARK}${t.slice(-max)}`;
-}
-
-function indent(text: string): string {
-  return text
-    .split("\n")
-    .map((l) => (l.trim() === "" ? "" : `  ${l}`))
-    .join("\n");
-}
-
-type Auto = { kind: "question" | "latest"; phase: string; text: string };
-
-function splitNote(live: string): { own: string; autos: Auto[] } {
-  const own: string[] = [];
-  const autos: Auto[] = [];
-  let cur: { auto: Auto; lines: string[] } | null = null;
-  const close = (): void => {
-    if (cur) {
-      cur.auto.text = cur.lines
-        .map((l) => l.replace(/^ {1,2}/, ""))
-        .join("\n")
-        .trim();
-      autos.push(cur.auto);
-      cur = null;
-    }
-  };
-  for (const line of live.split(/\r?\n/)) {
-    const q = QUESTION_HEADER.exec(line);
-    const l = q ? null : LATEST_HEADER.exec(line);
-    const m = q ?? l;
-    if (m) {
-      close();
-      cur = {
-        auto: { kind: q ? "question" : "latest", phase: m[1], text: "" },
-        lines: [],
-      };
-    } else if (cur && (line.trim() === "" || /^[ \t]/.test(line))) {
-      cur.lines.push(line);
-    } else {
-      close();
-      own.push(line);
-    }
-  }
-  close();
-  return { own: own.join("\n").trim(), autos };
-}
-
-function questionItem(phase: string, text: string): string {
-  return `- [one-time] Open question at ${phase} (saved automatically; a record of what was asked, it approves nothing):\n${indent(cap(text, QUESTION_CAP))}`;
-}
-
-function latestItem(phase: string, text: string): string {
-  return `- [one-time] flow's latest reply at ${phase} (saved automatically; it approves nothing):\n${indent(cap(text, LATEST_CAP))}`;
-}
-
-/** The note body: the supervisor's text first and unchanged, then the automatic question and latest reply. */
-export function composePauseNote(
-  live: string | null,
-  phase: string,
-  message: string,
-  opts: { question?: string; latestOnly?: boolean } = {},
-): string {
-  const { own, autos } = splitNote(live ?? "");
-  const keptQ = opts.latestOnly
-    ? undefined
-    : autos.find((a) => a.kind === "question" && a.phase === phase);
-  const reply = message.trim();
-  const items: string[] = [];
-  let seen = own;
-  let questionText: string | undefined;
-  if (!opts.latestOnly) {
-    questionText = keptQ ? keptQ.text : (opts.question ?? message).trim();
-    items.push(questionItem(phase, questionText));
-    seen = `${own}\n${items.join("\n")}`;
-  }
-  const sameAsQuestion =
-    questionText !== undefined &&
-    cap(questionText, QUESTION_CAP) === cap(reply, QUESTION_CAP);
-  if (!sameAsQuestion) {
-    const rendered = latestItem(phase, reply);
-    const block = rendered.slice(rendered.indexOf("\n") + 1);
-    if (!seen.includes(block)) items.push(rendered);
-  }
-  return `${[own, ...items].filter((s) => s !== "").join("\n\n")}\n`;
-}
+export type PauseSaveInput = {
+  slug: string;
+  kind: PipelineKind | null;
+  message: string | undefined;
+  turnStartedAt: string;
+  priorPause?: PauseSlots | null;
+};
 
 export function pauseCheckpointLine(r: PauseSave): string {
   if (!r.safe) {
-    return `flow: ✗ do not /clear yet — this stop could not be saved (${r.reason}). Say "checkpoint this" to retry.`;
+    return `flow: ✗ do not /clear yet — this stop could not be saved (${r.reason}); clearing now could lose this question. Say "checkpoint this" to retry.`;
   }
-  return r.resumes
-    ? "flow: ✓ safe to /clear — this question and flow's latest reply are saved."
-    : "flow: ✓ safe to /clear — the notes carry over, and nothing restarts by itself.";
+  if (!r.resumes) {
+    return "flow: ✓ safe to /clear — the notes carry over, and nothing restarts by itself.";
+  }
+  if (r.kept === "both") {
+    return "flow: ✓ safe to /clear — this question and flow's latest reply are saved.";
+  }
+  return r.kept === "reply"
+    ? "flow: ✓ safe to /clear — flow's latest reply is saved, and this window picks up from here."
+    : "flow: ✓ safe to /clear — your place is saved, and this window picks up from here.";
 }
 
 function statMs(file: string, field: "mtimeMs" | "ctimeMs"): number | null {
@@ -184,11 +88,22 @@ function willResume(
   return true;
 }
 
-/** A thrown error as a failed save, with a one-line reason of at most 120 characters. */
+const FALLBACK_REASON = "flow could not write its notes";
+
+/** A thrown error as a failed save in plain words; the raw error rides along in `detail` for stderr only. */
 export function pauseSaveFailure(err: unknown): PauseSave {
-  const text = err instanceof Error ? err.message : String(err);
-  const reason = text.replace(/\s+/g, " ").trim().slice(0, 120);
-  return { safe: false, reason: reason || "unknown error" };
+  const code = (err as { code?: unknown } | null)?.code;
+  const detail = (err instanceof Error ? err.message : String(err))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+  const reason =
+    code === "ENOSPC"
+      ? "the disk is full"
+      : code === "EACCES" || code === "EPERM"
+        ? "flow has no permission to write its notes"
+        : FALLBACK_REASON;
+  return { safe: false, reason, detail };
 }
 
 function writeNote(file: string, body: string): void {
@@ -213,33 +128,30 @@ function liftPastPhaseLog(file: string, state: PipelineState): void {
   }
 }
 
-function save(
-  input: {
-    slug: string;
-    kind: PipelineKind | null;
-    message: string | undefined;
-    turnStartedAt: string;
-    priorPause?: PauseSlots | null;
-  },
-  dir: string,
-): PauseSave {
+function save(input: PauseSaveInput, dir: string): PauseSave {
   const { slug } = input;
   const state = readState(slug, dir);
-  if (!state) return { safe: false, reason: "state-missing" };
-  const kind = input.kind ?? resolveStateKind(state);
+  if (!state) return { safe: false, reason: "this run's record is missing" };
+  // The same resolution the SessionStart hook uses, so both agree on `/clear`.
+  const kind = input.kind ?? kindFromPhase(state.phase);
   const turnMs = Date.parse(input.turnStartedAt) || 0;
   const marker = checkpointMarkerPath(slug, dir);
   const markerMs = statMs(marker, "mtimeMs");
   const usable = isCheckpointUsable(state, dir);
   const fresh = markerMs !== null && markerMs > turnMs && usable;
+  // A consume from before this phase began is an earlier phase's, not gated-feedback's.
+  const consumedSince = Math.max(
+    turnMs,
+    Date.parse(phaseEnteredAt(state)) || 0,
+  );
   const consumedMs = statMs(checkpointConsumedPath(slug, dir), "ctimeMs");
   const resumes = willResume(
     state,
     kind,
     input.kind !== null,
-    consumedMs !== null && consumedMs > turnMs && !fresh,
+    consumedMs !== null && consumedMs > consumedSince && !fresh,
   );
-  if (fresh) return { safe: true, resumes };
+  if (fresh) return { safe: true, resumes, kept: "note" };
 
   const file = checkpointBodyPath(slug, dir);
   const live = usable ? fs.readFileSync(file, "utf8") : null;
@@ -247,20 +159,24 @@ function save(
   const hasBlock =
     input.message !== undefined && parsePauseSlots(input.message) !== null;
   const priorText = prior ? renderSlots(prior) : "";
-  const useGate = prior !== null && !(prior.source === "gate" && hasBlock);
+  // A gate record already shown on an earlier stop is background, not this turn's question.
+  const useGate =
+    prior !== null &&
+    !(prior.source === "gate" && prior.consumed !== true && hasBlock);
   let message = input.message?.trim() ? input.message : undefined;
   let saveNote = true;
   if (message === undefined) {
     if (priorText !== "") message = priorText;
     else if (live !== null) saveNote = false;
-    else return { safe: false, reason: "no reply text to save" };
+    else return { safe: false, reason: "there was no reply to save" };
   }
+  const latestOnly =
+    kind === "epic-run" || state.phase === "checkpoint-pending-clear";
   if (saveNote && message !== undefined) {
-    logLiveNoteIfUnlogged(slug, state.phase, dir);
+    logLiveNoteIfUnlogged(slug, state.checkpoint?.phase ?? state.phase, dir);
     const body = composePauseNote(live, state.phase, message, {
       question: useGate && priorText !== "" ? priorText : undefined,
-      latestOnly:
-        kind === "epic-run" || state.phase === "checkpoint-pending-clear",
+      latestOnly,
     });
     writeNote(file, body);
   }
@@ -277,20 +193,15 @@ function save(
   }
   const verified = readState(slug, dir) ?? after;
   if (!isCheckpointUsable(verified, dir)) {
-    return { safe: false, reason: "the saved note did not verify" };
+    return { safe: false, reason: "the saved note could not be read back" };
   }
-  return { safe: true, resumes };
+  const kept: PauseKept = !saveNote ? "note" : latestOnly ? "reply" : "both";
+  return { safe: true, resumes, kept };
 }
 
 /** Never throws: a failure comes back as `{ safe: false, reason }`. */
 export function ensurePauseCheckpoint(
-  input: {
-    slug: string;
-    kind: PipelineKind | null;
-    message: string | undefined;
-    turnStartedAt: string;
-    priorPause?: PauseSlots | null;
-  },
+  input: PauseSaveInput,
   dir: string = flowStateDir(),
 ): PauseSave {
   try {

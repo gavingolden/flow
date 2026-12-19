@@ -157,7 +157,8 @@ export function closeVerdict(
 export function windowLine(v: CloseVerdict): string {
   if (v.kind === "safe-to-close")
     return `WINDOW: ✓ safe to close — ${v.reason}`;
-  if (v.kind === "needs-you") return `WINDOW: ✗ not ready — ${v.reason}`;
+  if (v.kind === "needs-you")
+    return `WINDOW: ✗ not ready to close — ${v.reason}`;
   return "";
 }
 

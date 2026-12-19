@@ -59,7 +59,7 @@ markdown instead of a helper block.
 stalled windows the helper tells the reader whether anything is left
 undecided and whether `flow done` is safe: `flow-gate-summary` renders a
 `WINDOW:` row (`✓ safe to close — nothing recorded as open` /
-`✗ not ready — <reason>`) directly above `NEXT ACTION:`, and the turn-end
+`✗ not ready to close — <reason>`) directly above `NEXT ACTION:`, and the turn-end
 hook prints one `flow:` line carrying the same verdict under any other
 turn at those windows, chat replies included. The model never authors a
 `WINDOW:` line and never writes "safe to close" itself, because only the

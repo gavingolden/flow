@@ -81,7 +81,9 @@ import {
   CHECKPOINT_SITES,
   type CheckpointSite,
   checkpointBodyPath,
+  checkpointConsumedPath,
   checkpointDir,
+  checkpointMarkerPath,
   hasPhaseAdvancedSince,
   probeFreshness,
 } from "./lib/checkpoint-freshness";
@@ -98,7 +100,9 @@ import {
 export {
   CHECKPOINT_SITES,
   checkpointBodyPath,
+  checkpointConsumedPath,
   checkpointDir,
+  checkpointMarkerPath,
   hasPhaseAdvancedSince,
   probeFreshness,
 };
@@ -135,22 +139,6 @@ export type Deps = {
   /** `--journal` body source; defaults to reading all of stdin. */
   readStdin?: () => string;
 };
-
-/** Absolute path of the one-shot marker the SessionStart:clear hook gates on. */
-export function checkpointMarkerPath(
-  slug: string,
-  dir = flowStateDir(),
-): string {
-  return path.join(checkpointDir(slug, dir), "checkpoint.pending");
-}
-
-/** Absolute path of the retired-body archive `--consume` writes to. */
-export function checkpointConsumedPath(
-  slug: string,
-  dir = flowStateDir(),
-): string {
-  return path.join(checkpointDir(slug, dir), "checkpoint.consumed.md");
-}
 
 /**
  * Pure formatter for the single stderr status line every arm branch prints.

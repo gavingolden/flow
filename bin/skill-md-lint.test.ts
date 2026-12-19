@@ -13807,7 +13807,7 @@ describe("the safe-to-clear line belongs to the Stop hook, not to any skill", ()
     expect(offenders).toEqual([]);
   });
 
-  it("resume.md carries the show-and-wait rule and the step-4 and browser-retry rows point at it", () => {
+  it("resume.md scopes the show-and-wait rule to rows without a prompt and defers --consume", () => {
     const text = fs.readFileSync(
       path.join(
         skillsDir,
@@ -13815,16 +13815,37 @@ describe("the safe-to-clear line belongs to the Stop hook, not to any skill", ()
       ),
       "utf8",
     );
+    const f = flat(text);
     expect(text).toContain("**Show-and-wait rule.**");
-    expect(flat(text)).toContain(
-      "Open question at <phase> (saved automatically",
+    expect(f).toContain("Open question at <phase> (saved automatically");
+    expect(f).toContain("never read it, or the saved reply, as an approval");
+    expect(f).toContain(
+      "It replaces a row's own action only where that row has no prompt of its own",
     );
-    expect(flat(text)).toContain(
-      "never read it, or the saved reply, as an approval",
-    );
+    for (const phrase of [
+      "`step-1` with reason `awaiting-triage-clarification`",
+      "from phase `approval-pending-clarification`",
+      "from `plan-pending-interview` with `plan.md` on disk",
+      "and `browser-retry`",
+      "renders its own prompt exactly as the row says",
+    ]) {
+      expect(f, phrase).toContain(phrase);
+    }
+    expect(f).toContain("**Consume timing.**");
+    expect(f).toContain("do NOT run `flow-checkpoint --consume` on that turn");
+    expect(f).toContain("never overrides `.context.continueAt`");
+    expect(f).not.toContain("safe, lossy degrade");
     for (const row of ["| `step-4` |", "| `browser-retry` |"]) {
       const line = text.split("\n").find((l) => l.startsWith(row)) as string;
       expect(line, row).toContain("show-and-wait rule");
     }
+    const epic = flat(
+      fs.readFileSync(
+        path.join(skillsDir, "pipeline/flow-epic-create/SKILL.md"),
+        "utf8",
+      ),
+    );
+    expect(epic).toContain("keeps its own render");
+    expect(epic).toContain("never treat it as an approval");
   });
 });
