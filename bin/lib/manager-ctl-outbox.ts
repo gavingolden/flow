@@ -21,6 +21,10 @@ import { readState } from "./state";
 
 export const SENT_NO_REPLY_SEC = 900;
 
+/** A send with no reply for more than the limit; an unreadable time counts as quiet. The outbox and the status table share it. */
+export const sentQuiet = (nowMs: number, sentAt: string): boolean =>
+  !(nowMs - Date.parse(sentAt) <= SENT_NO_REPLY_SEC * 1000);
+
 /** A stale prepared message older than this is forgotten rather than listed on every call. */
 const DROPPED_LISTED_MS = 86_400_000;
 
@@ -99,7 +103,7 @@ export function outbox(home: string, deps: OutboxDeps): OutboxResult {
     const sentAt = sent.get(meta.id)?.sentAt;
     if (sentAt !== undefined) {
       const quiet =
-        now - Date.parse(sentAt) > SENT_NO_REPLY_SEC * 1000 &&
+        sentQuiet(now, sentAt) &&
         meta.pauseKey !== undefined &&
         pipelineRepliedAfter(home, meta.slug, meta.pauseKey, sentAt) ===
           undefined;

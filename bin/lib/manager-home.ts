@@ -37,6 +37,15 @@ export function writeTextAtomic(file: string, text: string): void {
   fs.renameSync(tmp, file);
 }
 
+/** The file's text, or "" when it cannot be read (not written yet). */
+export function readTextOrEmpty(file: string): string {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
 export function writeJsonAtomic(file: string, value: unknown): void {
   writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 }

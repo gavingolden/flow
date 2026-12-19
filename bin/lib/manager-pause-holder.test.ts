@@ -33,6 +33,7 @@ const plan = (over: Partial<PipelineState> = {}): PipelineState => ({
 const ctx = (over: Partial<HolderContext> = {}): HolderContext => ({
   mode: "drive",
   ownerHeld: new Set(),
+  atExchangeLimit: new Set(),
   commitmentsFull: false,
   budgetReached: false,
   nowMs: NOW,
@@ -55,6 +56,7 @@ const ev = (
 const who = (e: PauseEvidence | undefined, c = ctx(), s = plan()) =>
   pauseHolder(s, e, c);
 const OWNER_PHASE = { who: "owner", why: "phase" };
+const STALLED = { who: "owner", why: "stalled" };
 
 describe("pauseHolder: the judgment is live", () => {
   it("should name the manager for a queued judgment", () => {
@@ -68,7 +70,7 @@ describe("pauseHolder: the judgment is live", () => {
     const queued = (ms: number) =>
       ev([dec({ state: "queued", createdAt: ago(ms) })]);
     expect(who(queued(QUEUED_LIMIT_MS - 1)).who).toBe("manager");
-    expect(who(queued(QUEUED_LIMIT_MS))).toEqual(OWNER_PHASE);
+    expect(who(queued(QUEUED_LIMIT_MS))).toEqual(STALLED);
   });
 
   it("should measure the queued limit from the oldest queued judgment", () => {
@@ -76,7 +78,7 @@ describe("pauseHolder: the judgment is live", () => {
       dec({ id: "d0", state: "queued", createdAt: ago(QUEUED_LIMIT_MS + 1) }),
       dec({ id: "d1", state: "queued", createdAt: ago(MIN) }),
     ]);
-    expect(who(e)).toEqual(OWNER_PHASE);
+    expect(who(e)).toEqual(STALLED);
   });
 
   it("should name the manager for a running judgment inside the stale cutoff", () => {
@@ -86,9 +88,7 @@ describe("pauseHolder: the judgment is live", () => {
 
   it("should hand a running judgment past the stale cutoff to the owner", () => {
     const startedAt = ago(staleAfterMs({}) + 1);
-    expect(who(ev([dec({ state: "running", startedAt })]))).toEqual(
-      OWNER_PHASE,
-    );
+    expect(who(ev([dec({ state: "running", startedAt })]))).toEqual(STALLED);
   });
 
   it("should allow a live-pid judgment the longer cutoff", () => {
@@ -102,7 +102,7 @@ describe("pauseHolder: the judgment is live", () => {
     const landed = (m: number) =>
       ev([dec({ state: "landed", landedAt: ago(m) })]);
     expect(who(landed(PICKUP_MS - 1)).who).toBe("manager");
-    expect(who(landed(PICKUP_MS))).toEqual(OWNER_PHASE);
+    expect(who(landed(PICKUP_MS))).toEqual(STALLED);
   });
 
   it("should ignore a running record that is not in the evidence (an older stamp)", () => {
@@ -170,9 +170,7 @@ describe("pauseHolder: answers", () => {
       who: "manager",
       why: "answer-ready",
     });
-    expect(who(ev([answer({ finishedAt: ago(PICKUP_MS) })]))).toEqual(
-      OWNER_PHASE,
-    );
+    expect(who(ev([answer({ finishedAt: ago(PICKUP_MS) })]))).toEqual(STALLED);
   });
 
   it("should never count a note send as an answer sent", () => {
@@ -184,13 +182,14 @@ describe("pauseHolder: answers", () => {
     expect(who(ev([note]))).toEqual(OWNER_PHASE);
   });
 
-  it("should name the pipeline for a send 14m59s ago and the owner at 15m", () => {
+  it("should name the pipeline for a send up to 15m ago and the owner past it, as the outbox does", () => {
     const sent = (ms: number) => ev([answer({ sentAt: ago(ms) })]);
     expect(who(sent(PICKUP_MS - 1000))).toEqual({
       who: "pipeline",
       sentAt: ago(PICKUP_MS - 1000),
     });
-    expect(who(sent(PICKUP_MS))).toEqual({
+    expect(who(sent(PICKUP_MS)).who).toBe("pipeline");
+    expect(who(sent(PICKUP_MS + 1))).toEqual({
       who: "owner",
       why: "not-picked-up",
     });
@@ -228,6 +227,41 @@ describe("pauseHolder: answers", () => {
       who: "owner",
       why: "refused",
     });
+  });
+});
+
+describe("pauseHolder: the exchange limit", () => {
+  const limited = ctx({ atExchangeLimit: new Set(["p"]) });
+
+  it("should still show the last allowed exchange's answer as the manager's, then the pipeline's", () => {
+    const ready = ev([
+      dec({
+        action: "approve",
+        messageKind: "approve",
+        hasMessage: true,
+        finishedAt: ago(MIN),
+      }),
+    ]);
+    expect(who(ready, limited)).toEqual({
+      who: "manager",
+      why: "answer-ready",
+    });
+    const sentAt = ago(MIN);
+    const sent = ev([
+      dec({
+        action: "approve",
+        messageKind: "approve",
+        hasMessage: true,
+        finishedAt: ago(2 * MIN),
+        sentAt,
+      }),
+    ]);
+    expect(who(sent, limited)).toEqual({ who: "pipeline", sentAt });
+  });
+
+  it("should give a queued judgment at the limit to the owner", () => {
+    const e = ev([dec({ state: "queued", createdAt: ago(MIN) })]);
+    expect(who(e, limited)).toEqual(OWNER_PHASE);
   });
 });
 
@@ -280,6 +314,9 @@ describe("holderCell", () => {
     );
     expect(cell({ who: "owner", why: "commitment-limit" })).toBe(
       "manager's commitment limit reached — answer in window p",
+    );
+    expect(cell({ who: "owner", why: "stalled" })).toBe(
+      "manager's judgment stalled — answer in window p",
     );
     expect(cell({ who: "owner", why: "budget" })).toBe(
       "manager's daily budget reached — answer in window p",
@@ -405,11 +442,15 @@ describe("readPauseEvidence", () => {
       id: "d-land",
       state: "landed",
       createdAt: ago(25 * MIN),
+      startedAt: ago(24 * MIN),
     });
-    fs.writeFileSync(
-      path.join(decisionDir(home, "d-land"), DECISION_FILES.judge),
-      "{}",
+    const judgeFile = path.join(
+      decisionDir(home, "d-land"),
+      DECISION_FILES.judge,
     );
+    fs.writeFileSync(judgeFile, "{}");
+    const landedAt = new Date(NOW - 21 * MIN);
+    fs.utimesSync(judgeFile, landedAt, landedAt);
     appendManagerLog(
       {
         ts: ago(20 * MIN),
@@ -445,7 +486,7 @@ describe("readPauseEvidence", () => {
 
     expect(byId["d-fin"]?.finishedAt).toBe(ago(20 * MIN));
     expect(byId["d-fin"]?.sentAt).toBeUndefined();
-    expect(byId["d-land"]?.landedAt).toBeDefined();
+    expect(byId["d-land"]?.landedAt).toBe(ago(21 * MIN));
     expect(byId["d-land"]?.finishedAt).toBeUndefined();
   });
 

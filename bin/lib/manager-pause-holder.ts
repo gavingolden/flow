@@ -8,7 +8,7 @@
 
 import { pauseKeyForPhase, type DecisionMeta } from "./decision-store";
 import { staleAfterMs } from "./exec-review-queue";
-import { SENT_NO_REPLY_SEC } from "./manager-ctl-outbox";
+import { SENT_NO_REPLY_SEC, sentQuiet } from "./manager-ctl-outbox";
 import type { ManagerMode } from "./manager-record";
 import { REASON_BY_PHASE } from "./owner-needed-phases";
 import type { PipelineState } from "./state";
@@ -22,6 +22,7 @@ export type PauseHolder =
         | "phase"
         | "refused"
         | "not-picked-up"
+        | "stalled"
         | "commitment-limit"
         | "budget";
     }
@@ -48,8 +49,10 @@ export type PauseEvidence = {
 
 export type HolderContext = {
   mode: ManagerMode | null | undefined;
-  /** Exchange-limit, held and parked slugs. */
+  /** Held and parked slugs. */
   ownerHeld: ReadonlySet<string>;
+  /** Slugs whose exchange limit is reached: no new judgment starts, but one in flight still lands. */
+  atExchangeLimit: ReadonlySet<string>;
   commitmentsFull: boolean;
   budgetReached: boolean;
   nowMs: number;
@@ -61,6 +64,7 @@ export const QUEUED_LIMIT_MS = staleAfterMs({ pid: undefined });
 
 const ANSWERS = new Set(["approve", "redirect", "answer", "ask"]);
 const OWNER_PHASE: PauseHolder = { who: "owner", why: "phase" };
+const STALLED: PauseHolder = { who: "owner", why: "stalled" };
 const deciding: PauseHolder = { who: "manager", why: "deciding" };
 
 const within = (nowMs: number, since: string | undefined, limitMs: number) =>
@@ -90,11 +94,12 @@ export function pauseHolder(
   }
   const oldestQueued = ds.find((d) => d.state === "queued");
   if (oldestQueued !== undefined) {
+    if (ctx.atExchangeLimit.has(s.slug)) return OWNER_PHASE;
     if (ctx.commitmentsFull) return { who: "owner", why: "commitment-limit" };
     if (ctx.budgetReached) return { who: "owner", why: "budget" };
     return within(ctx.nowMs, oldestQueued.createdAt, QUEUED_LIMIT_MS)
       ? deciding
-      : OWNER_PHASE;
+      : STALLED;
   }
   let expired = false;
   for (const d of ds) {
@@ -112,7 +117,7 @@ export function pauseHolder(
       expired = true;
     }
   }
-  if (expired) return OWNER_PHASE;
+  if (expired) return STALLED;
   if (newest?.state === "refused") return { who: "owner", why: "refused" };
   const answer = ds
     .filter((d) => ANSWERS.has(d.action ?? "") && d.messageKind !== "note")
@@ -122,12 +127,12 @@ export function pauseHolder(
       const since = answer.finishedAt ?? answer.landedAt ?? answer.createdAt;
       return within(ctx.nowMs, since, PICKUP_MS)
         ? { who: "manager", why: "answer-ready" }
-        : OWNER_PHASE;
+        : STALLED;
     }
     if (answer.pipelineRepliedAt !== undefined) return OWNER_PHASE;
-    return within(ctx.nowMs, answer.sentAt, PICKUP_MS)
-      ? { who: "pipeline", sentAt: answer.sentAt }
-      : { who: "owner", why: "not-picked-up" };
+    return sentQuiet(ctx.nowMs, answer.sentAt)
+      ? { who: "owner", why: "not-picked-up" }
+      : { who: "pipeline", sentAt: answer.sentAt };
   }
   return OWNER_PHASE;
 }
@@ -149,6 +154,8 @@ export function holderCell(s: PipelineState, h: PauseHolder): string {
       return `manager's answer not picked up — ${window}`;
     case "commitment-limit":
       return `manager's commitment limit reached — ${window}`;
+    case "stalled":
+      return `manager's judgment stalled — ${window}`;
     case "budget":
       return `manager's daily budget reached — ${window}`;
     case "phase":

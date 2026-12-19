@@ -6,9 +6,8 @@
  * is never left filtered once the manager is gone.
  */
 
-import * as fs from "node:fs";
 import { OWNER_NEEDED_PHASES } from "./owner-needed-phases";
-import { managerFile, writeTextAtomic } from "./manager-home";
+import { managerFile, readTextOrEmpty, writeTextAtomic } from "./manager-home";
 import { MEDIAN_RUN_COST_USD, money, reservedSpendUsd } from "./manager-limits";
 import {
   holderCell,
@@ -99,7 +98,8 @@ export function holdersFor(
   const l = extra.limits;
   const ctx: HolderContext = {
     mode: extra.mode,
-    ownerHeld: new Set([...l.atExchangeLimit, ...(extra.ownerHeld ?? [])]),
+    ownerHeld: new Set(extra.ownerHeld),
+    atExchangeLimit: new Set(l.atExchangeLimit),
     commitmentsFull: l.commitments >= l.commitmentCap,
     budgetReached: l.spentUsd + reservedSpendUsd(1) > l.budgetUsd,
     nowMs: now.getTime(),
@@ -219,6 +219,7 @@ export function writeManagerStatus(
   now: Date,
   extra: WriteExtra,
   home: string,
+  stateDir?: string,
 ): { path: string; changed: boolean } {
   const scope = readScope(home);
   const record = readManagerRecord(home);
@@ -227,20 +228,16 @@ export function writeManagerStatus(
       ? { inScope: (s: PipelineState) => stateInScope(s, scope) }
       : {};
   const shown = states.filter((s) => view.inScope?.(s) ?? true);
+  const facts = statusFacts(shown, home, now, undefined, stateDir);
   const text = renderManagerStatus(
     states,
     now,
-    { ...extra, mode: record?.mode ?? null, ...statusFacts(shown, home, now) },
+    { ...extra, mode: record?.mode ?? null, ...facts },
     view,
   );
   const file = managerFile("status.md", home);
   const stamp = (t: string) => t.replace(/^Generated \S+/m, "Generated");
-  let before = "";
-  try {
-    before = fs.readFileSync(file, "utf8");
-  } catch {
-    // first write
-  }
+  const before = readTextOrEmpty(file);
   const changed = stamp(before) !== stamp(text);
   if (changed) writeTextAtomic(file, text);
   return { path: file, changed };

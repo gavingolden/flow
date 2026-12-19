@@ -275,7 +275,13 @@ export function pruneManagerHome(
   }
 
   const openProposals = readProposals(home).length;
-  const { path: statusPath } = writeManagerStatus(all, now, {}, home);
+  const { path: statusPath } = writeManagerStatus(
+    all,
+    now,
+    {},
+    home,
+    deps.stateDir,
+  );
   const rulingsDropped = dropOldRulings(now, home);
   const ownerWordsDropped = dropOldOwnerWords(now, home);
   return {
