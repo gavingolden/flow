@@ -103,8 +103,9 @@ origin HEAD`, never forced. Contract:
     `product`, brief-gated) plus one intent-guess agent, in one fan-out
     message re-fanned at most once on a widen (with delegation on, each wave is
     at most two Task messages: the `task`-routed lenses up front, then the
-    helper's `fallback` lenses). A safeguards-stopped lens gets at most one
-    safeguards re-spawn inside this same exemption.
+    helper's `fallback` lenses). A lens lost to a safeguards stop or an
+    unexplained missing result gets at most one safeguards re-spawn inside this
+    same exemption.
   - **Task-tool exemption: `/flow-pipeline` → `/flow-product-planning`
     Independent Discovery Subagent.** Step 3's one discovery agent + one
     blind `flow-product-critic`.
@@ -126,8 +127,8 @@ origin HEAD`, never forced. Contract:
     at most one safeguards re-spawn inside this same exemption.
   - **Task-tool exemption: `/flow-pipeline` → `/flow-pr-review` Independent
     Consolidator-Validator Subagent.** Step 3.5's one consolidator
-    agent, default Sonnet. A safeguards stop gets at most one safeguards
-    re-spawn inside this same exemption.
+    agent, default Sonnet. A safeguards stop or an unexplained missing result
+    gets at most one safeguards re-spawn inside this same exemption.
   - **Task-tool exemption: `/flow-pipeline` → `/flow-verify` Independent
     UI-Driver Subagent.** The browser-drive agent (`flow-ui-driver`), on a
     `ran:true`/`bootstrap` `flow-ui-validate` verdict only, writing

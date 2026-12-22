@@ -95,7 +95,8 @@ shared predicate every referencing site uses, not a bare `test -s`.
 
 - A **safeguards stop** (Anthropic safeguards ended the agent early) is not
   a partial result: it is handled by one fresh re-spawn, never a `SendMessage`
-  continuation. See [safeguards-stop-retry.md](safeguards-stop-retry.md).
+  continuation. Run that check before any continuation, whether or not the Task
+  is marked failed. See [safeguards-stop-retry.md](safeguards-stop-retry.md).
 
 ## Skills-check continuation (`/flow-coder`)
 

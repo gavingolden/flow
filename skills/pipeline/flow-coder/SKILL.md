@@ -293,28 +293,36 @@ config.models.implement > inherited` (see
    `../flow-pipeline/references/polling-protocol.md` "What this wait means
    for the harness-native wake").
 
-   **Safeguards-stop retry.** Before any partial-result continuation: when
-   the Task failed and `flow-safeguards parse` (run on the failure text
-   saved to `.flow-tmp/safeguards-stop-coder.txt`) reports `stopped:true`,
-   follow the coder shape of
-   `../flow-pipeline/references/safeguards-stop-retry.md` and skip the
-   continuation below. Move the partial artifact aside to
+   **Safeguards-stop retry.** Before any partial-result continuation, whether
+   or not the Task is marked failed: when the artifact is missing, invalid or
+   `status: partial` and `flow-safeguards parse` (run on the Task's text saved
+   to `.flow-tmp/safeguards-stop-coder.txt`) reports `stopped:true`, follow the
+   coder shape of `../flow-pipeline/references/safeguards-stop-retry.md` and
+   skip the continuation below. An unknown cause is never retried here: the
+   edits may be half-applied. From `$WORKTREE`, run `flow-safeguards agent-lost
+   --site coder --shape stripped --text-file .flow-tmp/safeguards-stop-coder.txt
+   --log .flow-tmp/safeguards-retries.jsonl >
+   .flow-tmp/agent-lost-coder.json`. Move the partial artifact aside to
    `coder-result.first.json`, then run `flow-safeguards retry-set
    --edit-set $WORKTREE/.flow-tmp/coder-edit-set.json --partial-result
    $WORKTREE/.flow-tmp/coder-result.first.json --out
    $WORKTREE/.flow-tmp/coder-edit-set.retry.json` and spawn one fresh Task
    with the spawn template, minus the Planned guidance block, rendered over the
-   retry edit set (no `skill_docs`, applied entries removed). If the retry is stopped again
-   (`flow-safeguards parse` reports `stopped:true`), do not merge: move any
-   `coder-result.json` it left to `coder-result.retry-partial.json`, write
-   `stopped-again` to `$WORKTREE/.flow-tmp/coder-safeguards-outcome`, and
-   record `stopped-again`; the callers read that file, not the artifact, and
-   escalate `coder-safeguards-stop`. Otherwise run `flow-safeguards retry-set
-   --merge --first ... --second ... --out ...`, write `recovered` to the same
-   file and record `recovered`. Record with `flow-safeguards record
-   --log $WORKTREE/.flow-tmp/safeguards-retries.jsonl --json '<RetryRecord>'`
-   and the `droppedGuidance`. This is at most one safeguards
-   re-spawn, a fresh spawn and never a `SendMessage` continuation.
+   retry edit set (no `skill_docs`, applied entries removed). If the retry is
+   stopped again (no complete artifact and `parse` reports `stopped:true`) or
+   leaves no artifact at all (missing or invalid), do not merge: move any
+   `coder-result.json` it left to `coder-result.retry-partial.json` and run the
+   same `agent-lost` command again on its text. When it was stopped again, also
+   write `stopped-again` to `$WORKTREE/.flow-tmp/coder-safeguards-outcome`; the
+   callers read that file, not the artifact, and escalate
+   `coder-safeguards-stop`. Otherwise a missing artifact is an ordinary miss.
+   When the retry left an artifact, run `flow-safeguards retry-set --merge
+   --first ... --second ... --out ...`, write `recovered` to the same file and
+   run `flow-safeguards agent-recovered --site coder --log
+   .flow-tmp/safeguards-retries.jsonl` with one `--dropped-guidance <path>` per
+   `droppedGuidance` entry `retry-set` printed (pass the same flags to a second
+   `agent-lost`). Never write these records by hand. This is at most one
+   safeguards re-spawn, a fresh spawn and never a `SendMessage` continuation.
 
    **Partial-result continuation.** If the Task result is marked partial
    with an agent id, or the artifact is missing, invalid, `status:

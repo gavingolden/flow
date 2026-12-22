@@ -164,6 +164,27 @@ describe("loadCandidates", () => {
     ]);
   });
 
+  it.each([
+    ["other", "Usage limit reached", "other"],
+    ["unknown", null, "unknown"],
+    ["something-else", null, "unknown"],
+  ])("should read a %s skip reason as %s / %s", (reason, detail, expected) => {
+    seedMandatory();
+    rmSync(`${dir}/agent-output-security.json`);
+    writeFileSync(
+      `${dir}/lens-skip-security.json`,
+      JSON.stringify({ lens: "security", reason, detail, request_ids: [] }),
+    );
+    expect(loaded().lensSkipped).toEqual([
+      {
+        lens: "security",
+        reason: expected,
+        ...(detail === null ? {} : { detail }),
+        request_ids: [],
+      },
+    ]);
+  });
+
   it("should fail with consolidator-missing-artifact when a mandatory lens is absent", () => {
     seedMandatory();
     rmSync(`${dir}/agent-output-security.json`);

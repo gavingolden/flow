@@ -5,7 +5,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { parseAgentFailure } from "./agent-failure";
+import {
+  decideLost,
+  recoveredRecord,
+  type AgentRun,
+  type LostDecision,
+} from "./agent-lost";
 import { collapsePadding } from "./guidance-padding";
+import { parseRetryLog, type RetryRecord } from "./safeguards-stop";
 
 export type CompactEntry = {
   path: string;
@@ -132,6 +140,71 @@ function readTextOrNull(file: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function appendRecord(log: string, record: RetryRecord): void {
+  assertInside(log);
+  fs.mkdirSync(path.dirname(path.resolve(log)), { recursive: true });
+  fs.appendFileSync(log, JSON.stringify(record) + "\n");
+}
+
+type RunFlags = Pick<
+  AgentRun,
+  "site" | "shape" | "droppedGuidance" | "paddedFiles"
+> & { log: string };
+
+// The run's boundary comes from the files beside the log.
+function readRun({ log, ...flags }: RunFlags): AgentRun {
+  const beside = (name: string) => path.join(path.dirname(log), name);
+  const scope = readJsonOrNull(beside("review-scope.json")) as {
+    started_at?: unknown;
+  } | null;
+  const startedAt = scope?.started_at;
+  return {
+    ...flags,
+    records: parseRetryLog(readTextOrNull(log) ?? ""),
+    startedAt:
+      typeof startedAt === "string" && !Number.isNaN(Date.parse(startedAt))
+        ? startedAt
+        : null,
+    coderRetryPending: fs.existsSync(beside("coder-edit-set.retry.json")),
+    now: new Date().toISOString(),
+  };
+}
+
+export function runAgentLost(
+  opts: RunFlags & {
+    textFile: string;
+    noRetry: boolean;
+    retryNotRun: boolean;
+    headSha?: string;
+  },
+): LostDecision["output"] {
+  const { textFile, noRetry, retryNotRun, headSha, ...flags } = opts;
+  const { record, skip, output } = decideLost({
+    ...readRun(flags),
+    failure: parseAgentFailure(readTextOrNull(textFile) ?? ""),
+    noRetry,
+    retryNotRun,
+    headSha,
+  });
+  appendRecord(flags.log, record);
+  if (skip) {
+    const file = path.join(
+      path.dirname(flags.log),
+      `lens-skip-${skip.lens}.json`,
+    );
+    assertInside(file);
+    fs.writeFileSync(file, JSON.stringify(skip, null, 2) + "\n");
+  }
+  return output;
+}
+
+export function runAgentRecovered(opts: RunFlags): { ok: boolean } {
+  const record = recoveredRecord(readRun(opts));
+  if (record === null) return { ok: false };
+  appendRecord(opts.log, record);
+  return { ok: true };
 }
 
 export function readJsonOrNull(file: string): unknown {

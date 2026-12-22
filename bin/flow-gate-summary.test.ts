@@ -643,6 +643,17 @@ describe("render — needs-human (per-reason mapping)", () => {
     expect(finalLine(out)).toBe("NEEDS HUMAN: consolidator-safeguards-stop");
   });
 
+  it("says what done re-runs after consolidator-missing-artifact", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "consolidator-missing-artifact",
+    });
+    expect(out).toContain(
+      "with all reviewer results saved only combining re-runs, else the whole review",
+    );
+    expect(out).toContain("flow feature resume <slug>");
+  });
+
   it("files an unmapped reason under unclassified with its text as the detail", () => {
     const out = render({ status: "needs-human", reason: "made-up-tag" });
     expect(out).toContain(

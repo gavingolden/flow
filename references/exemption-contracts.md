@@ -64,9 +64,9 @@ cross-model (Gemini) lens output when `review.gemini` is enabled. All
 seven lens/intent-guess agents run inside the supervisor's own in-process Skill load
 (`/flow-pr-review` has no `context: fork` directive).
 
-If Anthropic safeguards stop a lens agent, the wrapper may make
-at most one safeguards re-spawn per stopped agent — a fresh spawn inside this same
-exemption, not a ninth site; the alternative retry route is the existing
+For a lens agent lost to a safeguards stop or an unexplained missing result, the
+wrapper may make at most one safeguards re-spawn per stopped agent — a fresh
+spawn inside this same exemption, not a ninth site; the alternative retry route is the existing
 delegated-lens Bash fan-out. See
 `skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md`.
 
@@ -249,7 +249,8 @@ Artifact: `<worktree>/.flow-tmp/consolidator-result.json` (typed fields
 `anti_patterns_found`, `summary`); the wrapper reads it once at Step 4
 and reuses the parsed object across Steps 4–7. Also documented in
 `skills/pipeline/flow-consolidator-instructions/SKILL.md`.
-A safeguards stop gets at most one safeguards re-spawn inside this same
+A safeguards stop or an unexplained missing result gets
+at most one safeguards re-spawn inside this same
 exemption — a fresh spawn over slim candidates, separate from the widen
 re-spawn, never a ninth site. See
 `skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md`.

@@ -429,10 +429,9 @@ export const NEXT_ACTION_BY_REASON: Record<string, string> = {
   1. Attach (flow attach <slug>).
   2. Inspect git log on the feature branch for the fixes that landed, and the PR body's Local Follow-ups section.
   3. Re-invoke /flow-pr-review <PR>`,
-  "consolidator-missing-artifact": `Check the review's consolidation output, then re-run the review.
-  1. Attach (flow attach <slug>).
-  2. Inspect <worktree>/.flow-tmp/consolidator-result.json and the per-agent outputs beside it.
-  3. Re-invoke /flow-pr-review <PR>`,
+  "consolidator-missing-artifact": `Reply done: with all reviewer results saved only combining re-runs, else the whole review.
+  1. If the reason shown is a usage limit, sign-in or outdated flow helper, fix that first.
+  2. ${CONTINUE_OR_RESUME_STEP}`,
   "consolidator-schema-failure": `Check which review output is malformed, then re-run the review.
   1. Attach (flow attach <slug>).
   2. Inspect each per-agent output in <worktree>/.flow-tmp/ and the consolidator's candidate file for the malformed one.
@@ -570,7 +569,7 @@ export const RECIPE_COMMANDS: Record<string, readonly string[]> = {
   "smoketest-needs-creds": ["flow feature resume <slug>"],
   "state-file-missing-on-start": ['flow feature create "<description>"'],
   "agent-stalled": ["flow attach <slug>", "git log"],
-  "consolidator-missing-artifact": ["flow attach <slug>"],
+  "consolidator-missing-artifact": ["flow feature resume <slug>"],
   "consolidator-schema-failure": ["flow attach <slug>"],
   "gh-unavailable": [
     "flow attach <slug>",
@@ -716,7 +715,7 @@ export const WHY_BY_REASON: Record<string, string> = {
   "agent-stalled":
     "A helper agent stopped making progress and did not recover after one resume attempt.",
   "consolidator-missing-artifact":
-    "The review's consolidation step ended without writing its result.",
+    "A review agent ended without writing its result.",
   "consolidator-schema-failure":
     "The review's consolidation step found malformed output, so the review cannot continue.",
   "gh-unavailable":

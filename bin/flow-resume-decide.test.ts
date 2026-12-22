@@ -1386,6 +1386,39 @@ describe("gatherInputs — checkpointExists reflects freshness, not bare presenc
     expect(probe("partial")).toBe(false);
   });
 
+  it("probeCombiningOnlyRerun takes consolidator-missing-artifact only when every required reviewer is accounted for", () => {
+    initWorktree();
+    const tmp = path.join(worktreeRoot, ".flow-tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const gh: GhRunner = () => ({
+      stdout: JSON.stringify({ headRefOid: "abc" }),
+      stderr: "",
+      exitCode: 0,
+    });
+    const probe = () =>
+      probeCombiningOnlyRerun(
+        worktreeRoot,
+        "consolidator-missing-artifact",
+        7,
+        gh,
+      );
+    fs.writeFileSync(
+      path.join(tmp, "review-scope.json"),
+      JSON.stringify({ head_sha: "abc" }),
+    );
+    for (const lens of [
+      "bug-detection",
+      "security",
+      "pattern-consistency",
+      "performance",
+      "supply-chain",
+    ])
+      fs.writeFileSync(path.join(tmp, `agent-output-${lens}.json`), "{}");
+    expect(probe()).toBe(false);
+    fs.writeFileSync(path.join(tmp, "lens-skip-test-coverage.json"), "{}");
+    expect(probe()).toBe(true);
+  });
+
   it("a freshly-armed manual checkpoint IS reported as existing", () => {
     initWorktree();
     seedState("fresh-slug", { phase: "implementing" });

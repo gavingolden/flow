@@ -564,6 +564,41 @@ describe.skipIf(!bunOnPath || !gitOnPath)("run() end-to-end", () => {
       expect(fs.existsSync(skip("supply-chain"))).toBe(true);
     });
 
+    it("an unticked skip decision survives a later round in which that reviewer does not run", async () => {
+      const dir = makeRepo();
+      const skip = path.join(dir, ".flow-tmp", "lens-skip-supply-chain.json");
+      fs.writeFileSync(
+        skip,
+        JSON.stringify({
+          lens: "supply-chain",
+          reason: "unknown",
+          request_ids: [],
+          head_sha: "abc1234def",
+        }),
+      );
+      const decide = (body: string) => {
+        fs.writeFileSync(path.join(dir, "body.md"), body);
+        return spawnSync(
+          "bun",
+          [
+            path.join(here, "flow-safeguards.ts"),
+            "decision-items",
+            "--body-file",
+            "body.md",
+            skip,
+          ],
+          { cwd: dir, encoding: "utf8" },
+        ).stdout;
+      };
+      const body = decide("## Test Steps\n\n- [ ] one\n");
+      expect(await runScope(dir, [])).toBe(0);
+      const later = decide(body);
+      expect(later).toBe(body);
+      expect(later).toContain(
+        "- [ ] DECISION: accept that the supply-chain reviewer was skipped",
+      );
+    });
+
     it("stale output: a --force-full widen deletes the delta pass's placeholder for a now-running lens", async () => {
       const dir = makeRepo();
       expect(await runScope(dir, [])).toBe(0);

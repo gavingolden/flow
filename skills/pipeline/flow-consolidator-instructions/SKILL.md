@@ -116,8 +116,8 @@ Add `--slim` when the spawn prompt carries `SAFEGUARDS RETRY:` (see
 `.flow-tmp/consolidator-safeguards-stopped` exists. The helper prints `{"ok":true,"count":n}` and
 writes the file; Read that file. A mandatory lens with a
 `$WORKTREE/.flow-tmp/lens-skip-<lens>.json` skip record (written by
-`/flow-pr-review` after Anthropic safeguards stopped the lens twice) is
-reported under `lens_skipped` and never counts as a clean pass; an invalid
+`flow-safeguards agent-lost` when the lens left no result and gets no further
+retry) is reported under `lens_skipped` and never counts as a clean pass; an invalid
 optional gemini or product artifact is skipped silently.
 
 Exit-code outcomes:
@@ -129,10 +129,12 @@ Exit-code outcomes:
   `<worktree>/.flow-tmp/pr-review-result.json` with `status: "escalated"` and
   that `escalation_tag` per the matching recipe in
   [references/escalation-recipes.md](../flow-pr-review/references/escalation-recipes.md),
-  then exit.
+  with the printed `reason` in its `summary` (for a missing reviewer, followed
+  by `Reply done to re-run the review.`), then exit.
 - **Exit 2** (a stale `flow-agent-finding-schema` install that predates
-  `--candidates`): write nothing and return one line naming
-  `flow install --upgrade`. This is not an escalation tag.
+  `--candidates`): write nothing and return exactly
+  `flow-agent-finding-schema is outdated: run flow install --upgrade`. This is
+  not an escalation tag.
 
 Escalation writes overwrite any prior `pr-review-result.json` with
 `status: "clean"` — escalation always wins over a prior clean status.
@@ -303,7 +305,7 @@ types and one-line descriptions. The helper writes all of them:
 | `lens_rejected_alternatives` | `Array<{considered_approach: string, why_rejected: string, lens: string}>` (optional)         | **Code-scoped**, PASS-THROUGH from the per-lens artifacts, tagged with the source `lens`. Written by the helper (the same collection as `--collect-lens-negatives`); never authored by the consolidator.                                                                                                                                                                                                     |
 | `lens_anti_patterns_found`   | `Array<{location: string, pattern: string, recommendation: string, lens: string}>` (optional) | **Code-scoped**, PASS-THROUGH from the per-lens artifacts, tagged with the source `lens`. Written by the helper; never authored by the consolidator.                                                                                                                                                                                                                                                         |
 | `lens_negatives_missing`     | `Array<string>` (optional)                                                                    | Names of lenses whose artifact omitted a negatives key, or whose entries were all unreadable (`"<lens> (N unreadable)"`). Written by the helper. Recorded, never escalated.                                                                                                                                                                                                                                  |
-| `lens_skipped`               | `Array<{lens, reason: "safeguards-stop", request_ids}>` (optional)                            | Mandatory lenses that have no `agent-output-<lens>.json` but a `lens-skip-<lens>.json` skip record. A skipped lens is never a clean pass. Absent is valid.                                                                                                                                                                                                                                                   |
+| `lens_skipped`               | `Array<{lens, reason, detail?, request_ids}>` (optional)                                      | Mandatory lenses that have no `agent-output-<lens>.json` but a `lens-skip-<lens>.json` skip record. `reason` is `safeguards-stop`, `other` (with `detail`) or `unknown`. A skipped lens is never a clean pass. Absent is valid.                                                                                                                                                                              |
 | `scope_verdict`              | `{widen: boolean, reason: string}` (optional)                                                 | Set by the helper per step (d2) on a delta scope; omitted on full scope or when the floor doesn't fire — never a `false` sentinel.                                                                                                                                                                                                                                                                           |
 
 The validator at `bin/lib/agent-finding-schema.ts` is the runtime
@@ -346,9 +348,9 @@ the artifact or the return message.
 
 ## 7. Safeguards retry
 
-When the spawn prompt carries `SAFEGUARDS RETRY: a previous run was stopped
-(request <id>); build candidates with --slim and quote no reviewer text`, a
-previous consolidator run was stopped by Anthropic safeguards. Run step (a)
+When the spawn prompt carries `SAFEGUARDS RETRY: a previous run ended without a result (request <id or unknown>); build candidates with --slim and quote no reviewer text`, a
+previous consolidator run left no result, possibly stopped by Anthropic
+safeguards. Run step (a)
 with `--slim` (each candidate keeps only `finding_id`, `agent_source`,
 `target`, `section`, `file`, `line`, `end_line`, `label`, `decoration`,
 `confidence` and a `subject` truncated to 80 characters), judge from the

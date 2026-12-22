@@ -21,7 +21,8 @@ export type Candidate = Record<string, unknown> & {
 
 export type LensSkip = {
   lens: string;
-  reason: "safeguards-stop";
+  reason: "safeguards-stop" | "other" | "unknown";
+  detail?: string | null;
   request_ids: string[];
 };
 
@@ -72,11 +73,21 @@ function hasContent(path: string): boolean {
 function readSkip(dir: string, lens: string): LensSkip | null {
   const r = readJson(`${dir}/lens-skip-${lens}.json`);
   if (!r.ok || typeof r.value !== "object" || r.value === null) return null;
-  const ids = (r.value as Record<string, unknown>).request_ids;
+  const skip = r.value as Record<string, unknown>;
+  const ids = skip.request_ids;
   const request_ids = Array.isArray(ids)
     ? ids.filter((i): i is string => typeof i === "string")
     : [];
-  return { lens, reason: "safeguards-stop", request_ids };
+  const reason =
+    skip.reason === "safeguards-stop" || skip.reason === "other"
+      ? skip.reason
+      : "unknown";
+  return {
+    lens,
+    reason,
+    ...(typeof skip.detail === "string" ? { detail: skip.detail } : {}),
+    request_ids,
+  };
 }
 
 function idBase(lens: string, f: Record<string, unknown>): string {
@@ -112,7 +123,7 @@ export function loadCandidates(dir: string): ({ ok: true } & Loaded) | LoadErr {
       return {
         ok: false,
         tag: "consolidator-missing-artifact",
-        reason: `agent-output-${lens}.json is missing and no lens-skip-${lens}.json exists`,
+        reason: `the ${lens} reviewer left no result: agent-output-${lens}.json is missing and no lens-skip-${lens}.json exists`,
       };
     }
     const parsed = readJson(path);
