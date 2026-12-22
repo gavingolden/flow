@@ -105,6 +105,9 @@ export const BARE_TARGET_ALLOWLIST: readonly string[] = [
   // (OFF-LIMITS per this PR's own edit-set) — `/flow-pipeline` step 5
   // reads it as a bare line, and it must never be linkified.
   "bin/flow-open-pr.ts",
+  // Prints an interview round's pick lines, pasted into chat unchanged, and
+  // separately takes `prUrl` as a flag/state field — never printed.
+  "bin/flow-state-update.ts",
   // Emits progress/status lines that separately mention `planFile` (a
   // local variable name for the plan-file path arg) — the actual
   // gate-summary click targets are linkified via bin/lib/link.ts; this
