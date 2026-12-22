@@ -37,6 +37,12 @@ check, and only to name the cause. Then, in this order:
    (the shape below) or `give-up` (pause when `tag` is not null, using
    `summary`; otherwise carry on).
 
+   Exit 2 or an empty output file means the command was refused, most often
+   because the installed helper predates `agent-lost`: retry nothing and pause
+   with `consolidator-missing-artifact`, with `SUMMARY` set to
+   `flow-safeguards is outdated: run flow install --upgrade, then reply done.`
+   (for the code-edit agent, use the caller's normal missing-result handling).
+
 `<site>` in a file name is `coder`, `consolidator` or `lens-<lens>`. The
 helper decides by cause: a usage or spend limit, a sign-in problem or an
 outdated flow helper cannot be fixed by a retry and give up at once; anything
@@ -46,8 +52,8 @@ code-edit agent is the exception: it is retried only after a recognised stop.
 ## The bound
 
 The wrapper makes **at most one safeguards re-spawn** per agent per invocation,
-and the same one re-spawn covers an unexplained missing result of a reviewer or
-the combining step. It is a fresh spawn, never a `SendMessage` continuation:
+and the same one re-spawn covers any other missing result of a reviewer or the
+combining step that a retry can fix. It is a fresh spawn, never a `SendMessage` continuation:
 the stopped context still holds the flagged content, and the harness's own
 same-context retry already failed. The wrapper never does the agent's work
 itself. Never re-send identical input — repeated flags count toward
@@ -85,7 +91,7 @@ the worktree:
 
 ```bash
 flow-safeguards agent-lost --site lens:<lens> \
-  --text-file .flow-tmp/safeguards-stop-<lens>.txt \
+  --text-file .flow-tmp/safeguards-stop-lens-<lens>.txt \
   --log .flow-tmp/safeguards-retries.jsonl \
   --head-sha "$(git -C "$WORKTREE" rev-parse HEAD)" \
   --shape <collapsed|delegated|none> > .flow-tmp/agent-lost-lens-<lens>.json
@@ -110,13 +116,17 @@ the route's `copies`. On `action: retry`, take the route:
   A lens it returns in `fallback` never gets a Task spawn, because that Task
   would re-send the input that was just flagged: with `skipClass`
   `environment` it never ran, so run `agent-lost` again with
-  `--retry-not-run`; with `ran-unusable` run it again without the flag, as a
-  second loss.
+  `--retry-not-run`; with `ran-unusable` first overwrite
+  `.flow-tmp/safeguards-stop-lens-<lens>.txt` with that entry's
+  `fallback[].reason` (the saved text is still the first attempt's), then run it
+  again without the flag, as a second loss.
 - `skip` — nothing differs and no other model family is available; `--no-retry`
   already gave up. Never a same-input re-send.
 
 A retried reviewer that now has a result is closed with `agent-recovered
---site lens:<lens>`; one that does not gets a second `agent-lost`.
+--site lens:<lens>`; one that does not gets a second `agent-lost`. Before any
+second `agent-lost`, save the retry's own text (empty when none) over the first
+attempt's.
 
 On `give-up`, `agent-lost` writes `.flow-tmp/lens-skip-<lens>.json` itself,
 with the real cause and the commit; mandatory lenses additionally get a
@@ -201,6 +211,7 @@ One record, here a second loss:
   "retryCause": "safeguards-stop",
   "retried": true,
   "detail": null,
+  "closes": "2026-12-22T09:58:00.000Z",
   "at": "2026-12-22T10:00:00.000Z"
 }
 ```
@@ -209,7 +220,8 @@ A double safety stop is a record whose `cause` and `retryCause` are both
 `safeguards-stop`. The one record still written by hand is a proactive
 collapse (`flow-safeguards record --log <log> --json '<record>'`), with
 `"outcome":"proactive-collapse"`, `"shape":"collapsed"`, `"cause":null`,
-`"retryCause":null`, `"retried":false`, `"detail":null` and the fields above.
+`"retryCause":null`, `"retried":false`, `"detail":null`, `"closes":null` and
+the fields above.
 `/flow-pr-review` Step 11 appends `flow-safeguards note --log ...` to the PR
 body (replacing any prior callout, so it is idempotent).
 

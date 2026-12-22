@@ -185,11 +185,14 @@ describe("retry planning", () => {
 describe("upsertDecisionItems", () => {
   const body =
     "## Summary\n\nx\n\n## Test Steps\n\n- [ ] one\n\n## Other\n\ny\n";
-  const stopped = (requestIds: string[], stops?: number) => ({
+  const stopped = (requestIds: string[], count = requestIds.length) => ({
     lens: "security",
     reason: "safeguards-stop" as const,
     requestIds,
-    stops,
+    attempts: Array.from({ length: count || 1 }, () => ({
+      cause: "safeguards-stop" as const,
+      detail: null,
+    })),
   });
   const skip = [stopped(["req_1", "req_2"])];
 
@@ -215,7 +218,7 @@ describe("upsertDecisionItems", () => {
     expect(none).not.toContain("review lens");
   });
 
-  it("an explicit stops count wins over the request-id count", () => {
+  it("the attempts win over the request-id count", () => {
     const two = upsertDecisionItems(body, [stopped([], 2)]);
     expect(two).toContain("after two safeguards stops");
     const one = upsertDecisionItems(body, [stopped(["a", "b"], 1)]);
@@ -257,7 +260,15 @@ describe("upsertDecisionItems", () => {
       "skipped after it ended without a result (API Error: 529 overloaded)",
     );
     expect(
-      upsertDecisionItems(body, [{ ...commitSkip("abc1234"), stops: 2 }]),
+      upsertDecisionItems(body, [
+        {
+          ...commitSkip("abc1234"),
+          attempts: [
+            { cause: "unknown" as const, detail: null },
+            { cause: "unknown" as const, detail: null },
+          ],
+        },
+      ]),
     ).toContain(
       "skipped after it ended twice without a result (cause unknown)",
     );
@@ -317,6 +328,7 @@ describe("renderSafeguardsNote", () => {
     retryCause: null,
     retried: true,
     detail: null,
+    closes: null,
     at: "2026-11-10T00:00:00Z",
   };
 
@@ -433,6 +445,7 @@ describe("renderSafeguardsNote", () => {
         outcome: "lost",
         cause: "other",
         retryCause: "safeguards-stop",
+        closes: rec.at,
       },
     ]);
     expect(note.match(/code-edit agent/g)).toHaveLength(1);
@@ -448,7 +461,7 @@ describe("renderSafeguardsNote", () => {
       retried: false,
     };
     const later = { ...retrying, at: "2026-11-11T00:00:00Z" };
-    const done = { ...rec, at: "2026-11-11T00:01:00Z" };
+    const done = { ...rec, closes: later.at, at: "2026-11-11T00:01:00Z" };
     expect(latestBySite([retrying, later, done])).toEqual([retrying, done]);
   });
 });
@@ -467,6 +480,7 @@ describe("retry records", () => {
     retryCause: null,
     retried: false,
     detail: null,
+    closes: null,
     at: "2026-11-10T00:00:00Z",
   };
 
@@ -758,6 +772,60 @@ describe("CLI", () => {
       expect(records(cwd).map((r) => r.outcome)).toEqual(["retrying", "lost"]);
     });
 
+    it("closes the code-edit retry only while its edit set is on disk", () => {
+      const cwd = worktree();
+      lost(cwd, "coder", ["--shape", "stripped"]);
+      expect(recovered(cwd, "coder")).toEqual({ ok: false });
+      fs.writeFileSync(
+        path.join(cwd, ".flow-tmp/coder-edit-set.retry.json"),
+        "[]",
+      );
+      const r = cli(
+        [
+          "agent-recovered",
+          "--site",
+          "coder",
+          "--log",
+          LOG,
+          "--dropped-guidance",
+          "/docs/x.md",
+        ],
+        cwd,
+      );
+      expect(JSON.parse(r.stdout)).toEqual({ ok: true });
+      expect(records(cwd).at(-1)).toMatchObject({
+        outcome: "recovered",
+        shape: "stripped",
+        droppedGuidance: ["/docs/x.md"],
+      });
+    });
+
+    it("records a retry that never ran as not retried", () => {
+      const cwd = worktree();
+      const head = ["--head-sha", "abc1234def"];
+      lost(cwd, "lens:security", head);
+      const both = lost(cwd, "lens:security", [
+        ...head,
+        "--no-retry",
+        "--retry-not-run",
+      ]);
+      expect(both.status).toBe(2);
+      lost(cwd, "lens:security", [...head, "--retry-not-run"]);
+      expect(records(cwd).at(-1)).toMatchObject({
+        outcome: "not-retried",
+        retried: false,
+      });
+    });
+
+    it("warns when the failure text file cannot be read", () => {
+      const cwd = worktree();
+      expect(lost(cwd, "consolidator").stderr).toBe("");
+      fs.rmSync(path.join(cwd, ".flow-tmp/text.txt"));
+      const r = lost(cwd, "consolidator");
+      expect(r.status).toBe(0);
+      expect(r.stderr).toContain(".flow-tmp/text.txt cannot be read");
+    });
+
     it("records recovered only over an open retry", () => {
       const cwd = worktree();
       expect(recovered(cwd, "consolidator")).toEqual({ ok: false });
@@ -803,7 +871,7 @@ describe("CLI", () => {
       ).toMatchObject({
         reason: "other",
         detail: "API Error: 529 overloaded",
-        stops: 1,
+        attempts: [{ cause: "other", detail: "API Error: 529 overloaded" }],
         head_sha: "abc1234def",
       });
     });
@@ -864,6 +932,7 @@ describe("CLI", () => {
         retryCause: null,
         retried: false,
         detail: null,
+        closes: null,
         at: "2026-12-22T00:00:00Z",
       };
       const record = (over: object) =>

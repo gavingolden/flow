@@ -26,6 +26,12 @@ describe("parseAgentFailure safety stops", () => {
     });
   });
 
+  it("should prefer the second wording over a cause quoted above it", () => {
+    expect(
+      parseAgentFailure(`The test expects "Usage limit reached". ${SECOND}`),
+    ).toMatchObject(STOP);
+  });
+
   it.each([
     "Safeguards stopped this agent, and automatic model switching is off.",
     "Opus's safeguards flagged this session.",
@@ -106,6 +112,12 @@ describe("parseAgentFailure other causes", () => {
     if (r.cause !== "other") throw new Error("expected other");
     expect(r.detail).not.toMatch(/[<>\n]/);
     expect(r.detail.length).toBeLessThanOrEqual(200);
+  });
+
+  it("should drop what a double-quoted shell argument would expand", () => {
+    const r = parseAgentFailure('Usage limit reached `a` $(b) "c" \\d');
+    if (r.cause !== "other") throw new Error("expected other");
+    expect(r.detail).not.toMatch(/[`$"\\]/);
   });
 
   it("should keep the matched words when the sentence is very long", () => {

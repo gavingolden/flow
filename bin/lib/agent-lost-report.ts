@@ -9,21 +9,35 @@ import {
   type RetryRecord,
 } from "./safeguards-stop";
 
+export type Attempt = { cause: Cause; detail: string | null };
+
 export type SkipRecord = {
   lens: string;
   reason: Cause;
   detail: string | null;
   request_ids: string[];
   model: string | null;
-  stops: number;
+  attempts: Attempt[];
   head_sha: string;
 };
 
 const requestIds = (r: RetryRecord): string[] =>
   [r.firstRequestId, r.retryRequestId].filter((s): s is string => s !== null);
 
-export function skipRecord(record: RetryRecord, headSha: string): SkipRecord {
-  const causes = [record.cause, record.retryCause];
+export function skipRecord(
+  record: RetryRecord,
+  firstDetail: string | null,
+  headSha: string,
+): SkipRecord {
+  const attempt = (cause: Cause | null, detail: string | null): Attempt => ({
+    cause: cause ?? "unknown",
+    detail: cause === "other" ? detail : null,
+  });
+  const attempts = [attempt(record.cause, firstDetail)];
+  if (record.outcome === "lost") {
+    attempts.push(attempt(record.retryCause, record.detail));
+  }
+  const causes = attempts.map((a) => a.cause);
   const reason = causes.includes("safeguards-stop")
     ? "safeguards-stop"
     : causes.includes("other")
@@ -35,7 +49,7 @@ export function skipRecord(record: RetryRecord, headSha: string): SkipRecord {
     detail: reason === "other" ? record.detail : null,
     request_ids: requestIds(record),
     model: record.model,
-    stops: record.outcome === "lost" ? 2 : 1,
+    attempts,
     head_sha: headSha,
   };
 }
@@ -45,6 +59,7 @@ export function summarize(
   firstDetail: string | null,
   whyNot: string | null,
   tag: string | null,
+  unfixable: boolean,
 ): string {
   const twice = record.outcome === "lost";
   const first = causeText(record.cause, firstDetail);
@@ -65,10 +80,11 @@ export function summarize(
   const ids = requestIds(record);
   if (ids.length > 0) parts.push(`Request ${ids.join(", ")}.`);
   if (tag !== null) {
+    const reply = unfixable ? "Fix that first, then reply done" : "Reply done";
     parts.push(
       record.site === "consolidator"
-        ? "Finished reviewer results are saved. Reply done to re-run only the combining step."
-        : "Reply done to re-run the review.",
+        ? `Finished reviewer results are saved. ${reply} to re-run only the combining step.`
+        : `${reply} to re-run the review.`,
     );
   }
   return parts.join(" ");

@@ -13624,6 +13624,16 @@ describe("consolidator safeguards-stop recovery contracts", () => {
     expect(text.match(/\(`--why`\) from [^.]*\.summary`/g)).toHaveLength(2);
   });
 
+  it("the reviewer's failure text is read from the file name it is saved under", () => {
+    const text = read(
+      "skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md",
+    );
+    expect(text).toContain(
+      "--text-file .flow-tmp/safeguards-stop-lens-<lens>.txt",
+    );
+    expect(text).not.toContain("safeguards-stop-<lens>.txt");
+  });
+
   it("the retry line is identical in the contract and the combining agent's instructions", () => {
     const line = (rel: string) =>
       /`(SAFEGUARDS RETRY: a previous[^`]*)`/.exec(flat(rel))?.[1];

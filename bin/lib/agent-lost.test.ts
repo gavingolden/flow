@@ -11,6 +11,7 @@ import {
   validateRetryRecord,
   type RetryRecord,
 } from "./safeguards-stop";
+import { upsertDecisionItems } from "./safeguards-retry";
 
 const STOP = "A safety classifier stopped my run";
 const STOP_ID =
@@ -189,7 +190,10 @@ describe("decideLost", () => {
       cause: "safeguards-stop",
     });
     expect(d.output.cause).toBe("safeguards-stop");
-    expect(d.skip).toMatchObject({ reason: "safeguards-stop", stops: 1 });
+    expect(d.skip).toMatchObject({
+      reason: "safeguards-stop",
+      attempts: [{ cause: "safeguards-stop", detail: null }],
+    });
   });
 
   it("should pause with no skip record on a dropped connection then a limit", () => {
@@ -198,7 +202,7 @@ describe("decideLost", () => {
       { site: "lens:security", text: LIMIT },
     );
     expect(d.output.tag).toBe("consolidator-missing-artifact");
-    expect(d.output.summary).toContain("Reply done to re-run the review.");
+    expect(d.output.summary).toContain("then reply done to re-run the review.");
     expect(d.skip).toBeNull();
   });
 
@@ -220,7 +224,7 @@ describe("decideLost", () => {
       detail: DROPPED,
       request_ids: [],
       model: null,
-      stops: 1,
+      attempts: [{ cause: "other", detail: DROPPED }],
       head_sha: "abc1234def",
     });
     expect(sequence({ site: "lens:security" })[0].skip).toBeNull();
@@ -228,6 +232,60 @@ describe("decideLost", () => {
       { site: "lens:security" },
       { site: "lens:security" },
     );
-    expect(unknown.skip).toMatchObject({ reason: "unknown", stops: 2 });
+    expect(unknown.skip).toMatchObject({ reason: "unknown" });
+    expect(unknown.skip?.attempts).toHaveLength(2);
+  });
+
+  it.each([
+    [STOP, UNKNOWN, "first: a safety stop; retry: cause unknown"],
+    [UNKNOWN, STOP, "first: cause unknown; retry: a safety stop"],
+    [DROPPED, UNKNOWN, `first: ${DROPPED}; retry: cause unknown`],
+  ])("should word a mixed loss (%s, then %s) with both causes", (a, b, why) => {
+    const [, d] = sequence(
+      { site: "lens:security", text: a },
+      { site: "lens:security", text: b },
+    );
+    const skip = d.skip!;
+    const body = upsertDecisionItems("", [
+      { ...skip, requestIds: skip.request_ids },
+    ]);
+    expect(body).toContain(
+      `skipped after it ended twice without a result (${why})`,
+    );
+    expect(body).not.toContain("two safeguards stops");
+  });
+
+  it("should give a new round its own retry after one used in an earlier round", () => {
+    const [first, second] = sequence({ text: STOP }, { text: STOP });
+    const d = decideLost(
+      input({
+        records: [first.record, second.record],
+        startedAt: "2026-12-22T11:00:00Z",
+        now: "2026-12-22T11:05:00Z",
+      }),
+    );
+    expect(d.output.action).toBe("retry");
+  });
+
+  it("should keep an unfinished retry in the note after a later, unrelated loss", () => {
+    const [first] = sequence({ text: STOP });
+    const later = decideLost(
+      input({
+        records: [first.record],
+        text: LIMIT,
+        startedAt: "2026-12-22T11:00:00Z",
+        now: "2026-12-22T11:05:00Z",
+      }),
+    );
+    expect(renderSafeguardsNote([first.record, later.record])).toContain(
+      "its result was not recorded",
+    );
+  });
+
+  it("should tell the owner to fix a limit before replying", () => {
+    const [d] = sequence({ text: LIMIT });
+    expect(d.output.summary).toContain("Fix that first, then reply done");
+    const [, other] = sequence({}, {});
+    expect(other.output.summary).not.toContain("Fix that first");
   });
 });

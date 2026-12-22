@@ -64,6 +64,7 @@ import {
   isAntiPatternBase,
   normalizeNegativeEntry,
 } from "./negative-findings-schema";
+import { CAUSES, type Cause } from "./safeguards-stop";
 
 type FindingCommon = {
   label: string;
@@ -132,7 +133,7 @@ export type ConsolidatorResult = {
   // `.flow-tmp/lens-skip-<lens>.json`; never a clean pass.
   lens_skipped?: {
     lens: string;
-    reason: "safeguards-stop" | "other" | "unknown";
+    reason: Cause;
     detail?: string | null;
     request_ids: string[];
   }[];
@@ -663,9 +664,7 @@ export function validateConsolidatorResult(
       if (
         !isPlainObject(entry) ||
         !isNonEmptyString(entry.lens) ||
-        !["safeguards-stop", "other", "unknown"].includes(
-          entry.reason as string,
-        ) ||
+        !(CAUSES as readonly unknown[]).includes(entry.reason) ||
         !(
           entry.detail === undefined ||
           entry.detail === null ||

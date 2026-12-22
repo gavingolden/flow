@@ -4,7 +4,9 @@
  * DECISION items for lenses that stayed skipped.
  */
 import { flattenDetail } from "./agent-failure";
+import type { Attempt } from "./agent-lost-report";
 import type { LensSkip } from "./consolidator-candidates";
+import { causeText } from "./safeguards-stop";
 import { testStepsSectionBounds } from "./test-steps-section";
 
 export type EditEntry = {
@@ -86,7 +88,7 @@ type SkippedLens = {
   reason: LensSkip["reason"];
   detail?: string | null;
   requestIds: string[];
-  stops?: number;
+  attempts?: Attempt[];
   headSha?: string;
 };
 
@@ -99,25 +101,31 @@ function markerKey(s: SkippedLens): string {
   return `${s.lens}:commit-${sha}`;
 }
 
-function howItEnded(s: SkippedLens, count: number): string {
-  if (s.reason === "safeguards-stop") {
-    return count >= 2 ? "two safeguards stops" : "a safeguards stop";
-  }
-  const why =
-    s.reason === "other" && s.detail
-      ? flattenDetail(s.detail)
-      : "cause unknown";
-  return `it ended ${count >= 2 ? "twice " : ""}without a result (${why})`;
+function howItEnded(s: SkippedLens): string {
+  const [first = { cause: s.reason, detail: s.detail ?? null }, second] =
+    s.attempts ?? [];
+  const stops = [first, second].filter((a) => a?.cause === "safeguards-stop");
+  if (stops.length === 2) return "two safeguards stops";
+  if (!second && stops.length === 1) return "a safeguards stop";
+  const why = ({ cause, detail }: Attempt) =>
+    cause === "other" && detail
+      ? flattenDetail(detail)
+      : causeText(cause, null);
+  if (!second) return `it ended without a result (${why(first)})`;
+  const both =
+    why(first) === why(second)
+      ? why(first)
+      : `first: ${why(first)}; retry: ${why(second)}`;
+  return `it ended twice without a result (${both})`;
 }
 
 function decisionLine(s: SkippedLens): string {
   const ids = s.requestIds.filter(Boolean);
-  const count = s.stops ?? (ids.length >= 2 ? 2 : 1);
   const reqs =
     ids.length === 0
       ? ""
       : ` (request${ids.length > 1 ? "s" : ""} ${ids.join(", ")})`;
-  return `- [ ] DECISION: accept that the ${s.lens} reviewer was skipped after ${howItEnded(s, count)}${reqs} <!-- flow-safeguards-skip:${markerKey(s)} -->`;
+  return `- [ ] DECISION: accept that the ${s.lens} reviewer was skipped after ${howItEnded(s)}${reqs} <!-- flow-safeguards-skip:${markerKey(s)} -->`;
 }
 
 export function upsertDecisionItems(

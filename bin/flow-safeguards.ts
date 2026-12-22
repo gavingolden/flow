@@ -50,8 +50,8 @@ import {
   type EditEntry,
 } from "./lib/safeguards-retry";
 import { parseAgentFailure } from "./lib/agent-failure";
-import type { LensSkip } from "./lib/consolidator-candidates";
 import {
+  asCause,
   isSite,
   parseRetryLog,
   renderSafeguardsNote,
@@ -297,7 +297,7 @@ function run(cmd: string | undefined, argv: string[]): void {
           reason?: string;
           detail?: string | null;
           request_ids?: string[];
-          stops?: number;
+          attempts?: { cause?: unknown; detail?: unknown }[];
           head_sha?: string;
         } | null;
         if (
@@ -306,17 +306,18 @@ function run(cmd: string | undefined, argv: string[]): void {
           (OPTIONAL_LENSES as readonly string[]).includes(j.lens)
         )
           return [];
-        const reason: LensSkip["reason"] =
-          j.reason === "safeguards-stop" || j.reason === "other"
-            ? j.reason
-            : "unknown";
         return [
           {
             lens: j.lens,
-            reason,
+            reason: asCause(j.reason),
             detail: typeof j.detail === "string" ? j.detail : null,
             requestIds: j.request_ids ?? [],
-            stops: j.stops,
+            attempts: Array.isArray(j.attempts)
+              ? j.attempts.map((a) => ({
+                  cause: asCause(a?.cause),
+                  detail: typeof a?.detail === "string" ? a.detail : null,
+                }))
+              : undefined,
             headSha: typeof j.head_sha === "string" ? j.head_sha : undefined,
           },
         ];

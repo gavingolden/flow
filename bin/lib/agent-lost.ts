@@ -63,6 +63,7 @@ function close(
     ...open,
     droppedGuidance: union(open.droppedGuidance, run.droppedGuidance),
     paddedFiles: union(open.paddedFiles, run.paddedFiles),
+    closes: open.at,
     at: run.now,
     ...over,
   };
@@ -113,6 +114,7 @@ function firstRecord(
     retryCause: null,
     retried: false,
     detail: failure.cause === "other" ? failure.detail : null,
+    closes: null,
     at: input.now,
   };
 }
@@ -150,7 +152,7 @@ export function decideLost(input: LostInput): LostDecision {
         cause: failure.cause,
         retried: false,
         tag: null,
-        summary: summarize(record, firstDetail, null, null),
+        summary: summarize(record, firstDetail, null, null, false),
       },
     };
   }
@@ -175,14 +177,14 @@ export function decideLost(input: LostInput): LostDecision {
     record,
     skip:
       lens !== null && tag === null
-        ? skipRecord(record, input.headSha ?? "")
+        ? skipRecord(record, firstDetail, input.headSha ?? "")
         : null,
     output: {
       action: "give-up",
       cause,
       retried: record.retried,
       tag,
-      summary: summarize(record, firstDetail, whyNot, tag),
+      summary: summarize(record, firstDetail, whyNot, tag, unfixable),
     },
   };
 }

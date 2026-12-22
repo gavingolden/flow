@@ -13,6 +13,7 @@ import {
   normalizeParsedFindings,
   validateAgentFindings,
 } from "./agent-finding-schema";
+import { agentName, asCause, type Cause } from "./safeguards-stop";
 
 export type Candidate = Record<string, unknown> & {
   finding_id: string;
@@ -21,7 +22,7 @@ export type Candidate = Record<string, unknown> & {
 
 export type LensSkip = {
   lens: string;
-  reason: "safeguards-stop" | "other" | "unknown";
+  reason: Cause;
   detail?: string | null;
   request_ids: string[];
 };
@@ -78,13 +79,9 @@ function readSkip(dir: string, lens: string): LensSkip | null {
   const request_ids = Array.isArray(ids)
     ? ids.filter((i): i is string => typeof i === "string")
     : [];
-  const reason =
-    skip.reason === "safeguards-stop" || skip.reason === "other"
-      ? skip.reason
-      : "unknown";
   return {
     lens,
-    reason,
+    reason: asCause(skip.reason),
     ...(typeof skip.detail === "string" ? { detail: skip.detail } : {}),
     request_ids,
   };
@@ -123,7 +120,7 @@ export function loadCandidates(dir: string): ({ ok: true } & Loaded) | LoadErr {
       return {
         ok: false,
         tag: "consolidator-missing-artifact",
-        reason: `the ${lens} reviewer left no result: agent-output-${lens}.json is missing and no lens-skip-${lens}.json exists`,
+        reason: `${agentName(`lens:${lens}`)} left no result and no skip was recorded.`,
       };
     }
     const parsed = readJson(path);

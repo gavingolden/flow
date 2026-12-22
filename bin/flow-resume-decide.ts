@@ -844,7 +844,10 @@ export function probeCombiningOnlyRerun(
   )
     return false;
   const tmp = path.join(worktreePath, ".flow-tmp");
-  const has = (name: string) => fs.existsSync(path.join(tmp, name));
+  // An empty file is a missing one, as for the retry and the combining step.
+  const has = (name: string) =>
+    (fs.statSync(path.join(tmp, name), { throwIfNoEntry: false })?.size ?? 0) >
+    0;
   try {
     if (has("consolidator-result.json")) return false;
     if (!fs.readdirSync(tmp).some((f) => /^agent-output-.*\.json$/.test(f)))

@@ -20,6 +20,7 @@ const VENDOR_STOPS = [
   /safety measures that flagged this message/i,
   /appears to violate our usage policy/i,
   /output blocked by content filtering policy/i,
+  /your response above was stopped by a safety classifier/i,
 ];
 
 const OTHER_CAUSES: { retryable: boolean; pattern: RegExp }[] = [
@@ -61,13 +62,14 @@ function detailOf(text: string, match: RegExpExecArray): string {
 }
 
 /**
- * Failure text is untrusted and ends up on a PR checkbox line: one line, and
- * no angle brackets, so it cannot open or close an HTML comment marker.
+ * Failure text is untrusted and ends up on a PR checkbox line and in a
+ * double-quoted shell argument: one line, no angle brackets (they could open or
+ * close an HTML comment marker), nothing the shell expands.
  */
 export function flattenDetail(text: string): string {
   return text
     .replace(/\s+/g, " ")
-    .replace(/[<>]/g, "")
+    .replace(/[<>`$"\\]/g, "")
     .trim()
     .slice(0, DETAIL_MAX);
 }

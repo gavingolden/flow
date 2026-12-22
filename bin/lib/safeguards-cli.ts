@@ -181,9 +181,15 @@ export function runAgentLost(
   },
 ): LostDecision["output"] {
   const { textFile, noRetry, retryNotRun, headSha, ...flags } = opts;
+  const text = readTextOrNull(textFile);
+  if (text === null) {
+    process.stderr.write(
+      `--text-file ${textFile} cannot be read; the cause is recorded as unknown\n`,
+    );
+  }
   const { record, skip, output } = decideLost({
     ...readRun(flags),
-    failure: parseAgentFailure(readTextOrNull(textFile) ?? ""),
+    failure: parseAgentFailure(text ?? ""),
     noRetry,
     retryNotRun,
     headSha,

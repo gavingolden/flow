@@ -1415,6 +1415,8 @@ describe("gatherInputs — checkpointExists reflects freshness, not bare presenc
     ])
       fs.writeFileSync(path.join(tmp, `agent-output-${lens}.json`), "{}");
     expect(probe()).toBe(false);
+    fs.writeFileSync(path.join(tmp, "agent-output-test-coverage.json"), "");
+    expect(probe()).toBe(false);
     fs.writeFileSync(path.join(tmp, "lens-skip-test-coverage.json"), "{}");
     expect(probe()).toBe(true);
   });

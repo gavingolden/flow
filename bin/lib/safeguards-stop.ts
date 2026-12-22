@@ -24,6 +24,8 @@ export type RetryRecord = {
   retryCause: Cause | null;
   retried: boolean;
   detail: string | null;
+  // `at` of the `retrying` record this one closes.
+  closes: string | null;
   at: string;
 };
 
@@ -35,7 +37,12 @@ const OUTCOMES = [
   "not-retried",
   "proactive-collapse",
 ];
-const CAUSES = ["safeguards-stop", "other", "unknown"];
+export const CAUSES: readonly Cause[] = ["safeguards-stop", "other", "unknown"];
+
+const isCause = (v: unknown): v is Cause =>
+  (CAUSES as readonly unknown[]).includes(v);
+
+export const asCause = (v: unknown): Cause => (isCause(v) ? v : "unknown");
 
 export const isSite = (v: unknown): v is RetryRecord["site"] =>
   typeof v === "string" &&
@@ -47,8 +54,7 @@ const isStrArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === "string");
 const isStrOrNull = (v: unknown): boolean =>
   v === null || typeof v === "string";
-const isCauseOrNull = (v: unknown): boolean =>
-  v === null || (typeof v === "string" && CAUSES.includes(v));
+const isCauseOrNull = (v: unknown): boolean => v === null || isCause(v);
 
 export function validateRetryRecord(
   x: unknown,
@@ -61,7 +67,13 @@ export function validateRetryRecord(
   if (!isSite(r.site)) {
     return fail('site must be "coder", "consolidator" or "lens:<name>"');
   }
-  for (const k of ["firstRequestId", "retryRequestId", "model", "detail"]) {
+  for (const k of [
+    "firstRequestId",
+    "retryRequestId",
+    "model",
+    "detail",
+    "closes",
+  ]) {
     if (!isStrOrNull(r[k])) return fail(`${k} must be string|null`);
   }
   if (typeof r.shape !== "string" || !SHAPES.includes(r.shape)) {
@@ -102,21 +114,14 @@ export function parseRetryLog(jsonl: string): RetryRecord[] {
   return records;
 }
 
-// A second `retrying` record does not close the first: that one's result was
-// never recorded, and the note still has to say so.
+// Only the record that names a `retrying` one closes it: a retry whose result
+// was never recorded stays in the note.
 export function latestBySite(records: RetryRecord[]): RetryRecord[] {
-  const open = new Map<string, RetryRecord>();
-  const superseded = new Set<RetryRecord>();
-  for (const r of records) {
-    if (r.outcome === "retrying") {
-      open.set(r.site, r);
-    } else if (r.outcome !== "proactive-collapse") {
-      const earlier = open.get(r.site);
-      if (earlier) superseded.add(earlier);
-      open.delete(r.site);
-    }
-  }
-  return records.filter((r) => !superseded.has(r));
+  return records.filter(
+    (r) =>
+      r.outcome !== "retrying" ||
+      !records.some((c) => c.site === r.site && c.closes === r.at),
+  );
 }
 
 export function agentName(site: RetryRecord["site"]): string {
@@ -174,9 +179,9 @@ export function renderSafeguardsNote(records: RetryRecord[]): string {
   const lines = ["[!NOTE]", "**Agent stops and retries in this run**", ""];
   for (const r of latestBySite(unique)) {
     // The first attempt's detail lives on the `retrying` record it closed.
-    const started = unique
-      .slice(0, unique.indexOf(r))
-      .findLast((p) => p.site === r.site && p.outcome === "retrying");
+    const started = unique.find(
+      (p) => p.site === r.site && p.at === r.closes && p.outcome === "retrying",
+    );
     const closes = r.outcome === "recovered" || r.outcome === "lost";
     lines.push(bullet(r, closes ? (started?.detail ?? r.detail) : r.detail));
   }

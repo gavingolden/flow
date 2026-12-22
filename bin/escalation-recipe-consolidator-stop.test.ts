@@ -43,7 +43,7 @@ function worktree() {
   const result = path.join(wt, ".flow-tmp/pr-review-result.json");
 
   // One lost combining step, saved the way the review skill saves it.
-  const lose = (text: string, extra: string[] = []) => {
+  const lose = (text: string, extra: string[] = [], site = "consolidator") => {
     fs.writeFileSync(path.join(wt, ".flow-tmp/text.txt"), text);
     const r = spawnSync(
       "bun",
@@ -51,7 +51,7 @@ function worktree() {
         HELPER,
         "agent-lost",
         "--site",
-        "consolidator",
+        site,
         "--text-file",
         ".flow-tmp/text.txt",
         "--log",
@@ -62,7 +62,7 @@ function worktree() {
     );
     expect(r.status).toBe(0);
     fs.writeFileSync(
-      path.join(wt, ".flow-tmp/agent-lost-consolidator.json"),
+      path.join(wt, `.flow-tmp/agent-lost-${site.replace(":", "-")}.json`),
       r.stdout,
     );
   };
@@ -85,7 +85,7 @@ function worktree() {
     };
   };
 
-  return { result, lose, escalate };
+  return { dir: wt, result, lose, escalate };
 }
 
 describe("consolidator escalation recipe", () => {
@@ -138,6 +138,24 @@ describe("consolidator escalation recipe", () => {
     expect(out).toMatchObject({
       escalation_tag: "consolidator-missing-artifact",
       summary: "the security reviewer left no result",
+    });
+  });
+
+  it("pauses for a required reviewer through its own saved output", () => {
+    const wt = worktree();
+    wt.lose(LIMIT, ["--head-sha", "abc1234def"], "lens:security");
+    const out = wt.escalate({
+      AGENT_LOST: path.join(wt.dir, ".flow-tmp/agent-lost-lens-security.json"),
+    });
+    expect(out.escalation_tag).toBe("consolidator-missing-artifact");
+    expect(out.summary).toContain("The security reviewer");
+    expect(out.summary).toContain(LIMIT);
+  });
+
+  it("falls back to a default tag and sentence with no saved output", () => {
+    expect(worktree().escalate()).toMatchObject({
+      escalation_tag: "consolidator-missing-artifact",
+      summary: expect.stringContaining("left no result"),
     });
   });
 
