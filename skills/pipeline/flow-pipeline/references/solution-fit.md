@@ -44,12 +44,12 @@ grep AND names a concrete alternative.
     a) <the concrete alternative> — + <upside> − <downside>
     b) as requested — + <upside> − <downside>
     (freeform also accepted)
-  Recommended: a — <rationale> [confidence: high] [anchor: <path:line or zero-hit grep>]
+  Recommended: a — <rationale> [confidence: high] [anchor: <read path:line, or searched "<pattern>" in <where>: 0 hits>]
   Flips if: <the one piece of evidence that would change the pick>
   ```
 
-  Chat renders show the confidence as `(high)`; the anchor stays on
-  disk. This fires the interview even under the expert-specified carve-out
+  Chat renders the pick line in the interview playbook `## 3` form,
+  `(<level>, <basis>)`. This fires the interview even under the expert-specified carve-out
   (see interview-playbook.md `**Solution-fit override.**`). When
   `state.interviewMode` is `skip`, degrade to the `SOLUTION-FIT:` thread
   line below instead.

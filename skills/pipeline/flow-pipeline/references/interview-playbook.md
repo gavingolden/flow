@@ -190,17 +190,45 @@ Flips if: <the one piece of evidence that would change the pick>
 - **`SUBJECTIVE —` marks a taste call.** When the user's taste decides,
   the title reads `Q<n>. SUBJECTIVE — <Title>` and the `Recommended:`
   line still carries the lean, tagged
-  `[confidence: low] [anchor: taste — <why this lean>]` per the rubric,
+  `[confidence: low] [anchor: taste: <why this lean>]` per the rubric,
   so `proceed` has a default.
 - **A genuinely open fork with no defensible lean still carries the tag
   pair.** Write `Recommended: none — genuinely open [confidence: low]
-[anchor: inference — rises to <level> if <named evidence>]` rather than
+[anchor: guess: firmer if <named evidence>]` rather than
   omitting the mandatory `[confidence: …] [anchor: …]` tags — the "no
   lean" case is a value, not an exemption from the format.
 - The body's "what the answer decides and why it matters" line opens
-  with the lens tag `(system)` / `(user)` / `(both)`; chat renders show
-  only `(high)` / `(medium)` / `(low)` on the `Recommended:` line — the anchor
-  stays in the on-disk artifact.
+  with the lens tag `(system)` / `(user)` / `(both)`.
+- **The pick line shows its basis.** Every pick has exactly one basis,
+  saved in the `[anchor: …]` tag in one of the spellings below and shown
+  in chat as `(<level>, <basis>)` in the same words. The shared rubric
+  below still decides the level; its `adjacent:`, `weighing:`, `user:`
+  and `inference` forms are for plan questions. The basis is one path,
+  one search with its result, or one phrase of about eight words;
+  further reasons go in the rationale, and when several reads support a
+  pick, name the decisive one. When the basis is a file, a similar case
+  or a search with hits, the rationale states the fact found there in
+  plain words ("the default is already sonnet"), never only a conclusion
+  ("matches the convention"). Never cite a `.flow-tmp/` scratch file. A
+  claim that something in the repo exists, is missing or matches needs a
+  file or search basis. Write the basis only on the `Recommended:` line,
+  so the manager's blind view drops it. Saving a round prints each open
+  question's pick line in this form; paste those whole lines unchanged,
+  without the `Q<n>` label line. When no save printed them (questions
+  asked after planning, or a round shown again after a restart), copy
+  the saved line and move its two tags into the ending, changing no
+  words.
+
+  | The pick rests on                | Level  | Basis, saved and shown                 |
+  | -------------------------------- | ------ | -------------------------------------- |
+  | a file that was read             | high   | `read bin/x.ts:62`                     |
+  | a search                         | high   | `searched "retry" in bin/lib: 0 hits`  |
+  | the owner's words                | high   | `you said "keep it short"`             |
+  | a similar case, not the same one | medium | `similar case: bin/y.ts:10`            |
+  | a trade-off                      | medium | `trade-off: lower risk`                |
+  | taste                            | low    | `taste: short names`                   |
+  | a guess                          | low    | `guess: firmer if the webhook retries` |
+
 - **Every question renders under a category heading.** The frontier is
   grouped and rendered under whichever of these five named headings
   apply — a round need not use every heading, but every question that
@@ -231,9 +259,9 @@ Flips if: <the one piece of evidence that would change the pick>
 - **`**Stakes:** <system|user|both> — <what degrades, for whom, if the default is wrong>`** — the lens is the only closed enum. Judge through one of two lenses: does the answer change value for the **system** (a bug fix, stability, performance, reliability) or for the **user** (a bug fix, visual appeal / UX, content)? A question that moves NEITHER is never asked: resolve it with the recommended answer, write it as a checked `- [x]` entry with `**Stakes:** none — resolved without asking` at the END of `## Open Questions`, and never put it on the answer sheet.
 - **`high`** — a direct precedent the agent actually read and can cite: `[anchor: path[:line]]` (the same pattern, convention, or contract already in the repo), or a user statement `[anchor: user: "<quote>"]`. Checkable by opening the file.
 - **`medium`** — a DIFFERENT anchor form from `high`, so form is the discriminant: `[anchor: adjacent: path[:line]]` (a related precedent, not the same pattern), or `[anchor: weighing: <factor> — <one line>]` with the factor from the closed list `convention | footprint | risk | reversibility | effort | symmetry`. A bare `path[:line]` on `medium` is a miss. A `weighing:` anchor weighs options; it never stands in for a claim about what exists in the repo (what is already built, used, or covered) — such a claim needs a read and a path anchor.
-- **`low`** — `[anchor: inference — rises to <level> if <named evidence>]`: no in-repo anchor. When the decisive input is an unverifiable external fact, credentials/production access, or user taste, take the `**Needs user input:**` escape instead of tagging `low`. When the named evidence is a repo fact a bounded read (a `grep`, a targeted `Read`, a `--help`) can settle, do that read first and re-derive the label from what it shows — `low` is only for inputs no bounded read can settle. In an interview round, where every question needs a `Recommended:` default, a taste-decided question titles itself `SUBJECTIVE —` and tags its lean `[anchor: taste — <why this lean>]` with `[confidence: low]` instead of taking the escape; plan Open Questions keep the `**Needs user input:**` escape.
+- **`low`** — `[anchor: inference — rises to <level> if <named evidence>]`: no in-repo anchor. When the decisive input is an unverifiable external fact, credentials/production access, or user taste, take the `**Needs user input:**` escape instead of tagging `low`. When the named evidence is a repo fact a bounded read (a `grep`, a targeted `Read`, a `--help`) can settle, do that read first and re-derive the label from what it shows — `low` is only for inputs no bounded read can settle. In an interview round, where every question needs a `Recommended:` default, a taste-decided question titles itself `SUBJECTIVE —` and tags its lean `[anchor: taste: <why this lean>]` with `[confidence: low]` instead of taking the escape; plan Open Questions keep the `**Needs user input:**` escape.
 
-The label is derived from the anchor class, never asserted; a rationale whose only support is `likely`, `should be fine`, `standard practice`, `best practice`, or `probably` is a `low`. Chat renders show only `(high)` / `(medium)` / `(low)` — anchors stay in the on-disk artifact.
+The label is derived from the anchor class, never asserted; a rationale whose only support is `likely`, `should be fine`, `standard practice`, `best practice`, or `probably` is a `low`. Plan-approval and gate messages show only `(high)` / `(medium)` / `(low)` in chat and their anchors stay in the on-disk artifact; an interview round shows the basis on each pick line (interview playbook `## 3`).
 
 <!-- flow-confidence-rubric:end -->
 
@@ -252,7 +280,7 @@ a rationale rests on ("X already exists", "Y is unused", "Z mostly
 covers this") with a bounded read, derive the confidence from what it
 showed, change the recommendation (not just the tag) when the read
 contradicts the lean, and never tag a bounded-read-checkable claim
-`low`/`inference`. Precedent: a 2026-12-06 triage round recommended an
+`low`/`guess:`. Precedent: a 2026-12-06 triage round recommended an
 option because "a and d mostly exist already", tagged `low`/inference,
 without the two searches that would have settled it.
 
@@ -346,6 +374,9 @@ At the ask-time write, each `still-open` question is written in the full `## 3`
 shape (title, body, options, `Recommended:`, `Flips if:`, each of those lines on
 one unwrapped line), and the goal reading goes on its own line starting
 `Goal as I read it:`, so the manager can be shown the round without your picks.
+A save at `triage-pending-interview` or `plan-pending-interview` prints the
+finished pick lines to paste, and a `pick-lines:` note means add the basis and
+save again before showing the round.
 
 The digest also carries a trailing `Resolved without asking (no
 system/user stakes):` list — the Stakes-filter items from `## 4` that
@@ -382,7 +413,7 @@ Q<n>. <Title>
 <body>
   a) <option A> — + <upside> − <downside>
   b) <option B> — + <upside> − <downside>
-Recommended: <letter> — <rationale> (high|medium|low)
+Recommended: <letter> — <rationale> (high|medium|low, <basis>)
 Flips if: <evidence>
 
 (repeat per category / question)
@@ -419,14 +450,18 @@ Full before → after comparison: plan: <path to plan.md>#Method-selection
 Q<n>. Adopt the plan's chosen method?
   a) adopt the plan's chosen method (recommended) — + <upside> − <downside>
   b) keep my method — + <upside> − <downside>
-Recommended: a — both judges independently converged away from the
-proposed method (high)
+Recommended: a — <what the deciding evidence shows> (<level>, <basis>)
 Flips if: <evidence that would change the pick>
 
 **Next action:** Reply `answer: <n>a` to adopt the plan's method,
 `<n>b` to keep yours, or freeform; `proceed` accepts the
 recommendation; `cancel` stops the pipeline.
 ```
+
+The method pick's basis is the file or search in the plan's
+`## Method selection` that decided the method, never the plan or the survey
+file; when that section names neither, use another honest form such as
+`trade-off:`.
 
 The status heading, slot grammar, and escape-verb `**Next action:**` line
 are shared verbatim across all three pause sites; only the heading text,
@@ -452,9 +487,8 @@ required solutions menu.
 **Owner's label.** On a feature request, the title of every question
 this section adds (the goal question, the solutions menu, the
 one-solution confirmation) starts `OWNER PICKS —` in the digest
-(`## 7`) only, never in the chat pause (like an anchor tag, it stays
-on disk), and the pause that shows one carries no other question. A
-manager's helper returns one decision for a whole round and keys on
+(`## 7`) only, never in the chat pause, and the pause that shows one
+carries no other question. A manager's helper returns one decision for a whole round and keys on
 that label to pass the round to the owner. Anything else still open
 is asked in the round after the pick.
 
@@ -522,7 +556,9 @@ two to four solutions, simplest first:
   a large build can leave a simpler system, and a small one can
   add a paid call. The lists are estimates: the question's title
   line names their basis once (what was read, or a precedent),
-  because planning has not studied the code yet;
+  because planning has not studied the code yet. The title's basis
+  covers the part lists; the `Recommended:` line's basis covers only
+  that line's own claim;
 - the request as literally written is always on the menu, so
   what it adds sits beside what the simplest option adds;
 - at least one uses a different mechanism from the one the request

@@ -279,7 +279,8 @@ phase:
    Options: `a) adopt the plan's chosen method (recommended)`,
    `b) keep my method`, or freeform. The question body is the two
    quoted judge lines and the before → after table, copied from
-   `## Method selection`.
+   `## Method selection`. The question carries its `Recommended:` and
+   `Flips if:` lines in the playbook's `## 3` shape, basis included.
 2. **Persist the digest at ask time.** `flow-state-update --phase
 plan-pending-interview --interview-stdin` with the FULL
    interview-to-date (every prior question plus this new one, marked
@@ -290,7 +291,8 @@ different method` template from `interview-playbook.md` § 8 —
    labeled slots per `references/pause-output-contract.md`, ending on a
    `**Next action:**` line: `Reply answer: <n>a to adopt the plan's
 method, <n>b to keep yours, or freeform; proceed accepts the
-recommendation; cancel stops the pipeline.` End the turn here.
+recommendation; cancel stops the pipeline.` Paste the `Recommended:` line
+   exactly as the save in item 2 printed it. End the turn here.
 
 **Next turn.** Parse the reply per `interview-playbook.md` § 5 (`proceed`
 ⇒ adopt the recommendation; `cancel` ⇒ ordinary pipeline-cancel; a vague

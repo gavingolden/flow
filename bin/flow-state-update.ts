@@ -31,6 +31,8 @@
  *
  * `--interview-stdin` mirrors `--answer-stdin` byte-for-byte, persisting the
  * intent interview digest through `state.interview` instead of `state.answer`.
+ * A save at either pending-interview phase also prints each open question's
+ * chat pick line to stdout, and `pick-lines:` notes to stderr.
  *
  * - At least one update flag is required.
  * - The slug is optional when a pipeline is live: it auto-resolves from
@@ -50,6 +52,7 @@
 
 import * as fs from "node:fs";
 import { roundShape } from "./lib/exec-review-blind";
+import { renderPickLines } from "./lib/interview-pick-lines";
 import {
   PIPELINE_PHASES,
   PIPELINE_PHASE_SET,
@@ -495,6 +498,17 @@ export function runUpdate(
     } catch {
       // swallowed — a missed notice never fails the phase write.
     }
+  }
+
+  if (
+    parsed.interviewStdin &&
+    parsed.interview !== undefined &&
+    (parsed.phase === "triage-pending-interview" ||
+      parsed.phase === "plan-pending-interview")
+  ) {
+    const { text, notes } = renderPickLines(parsed.interview);
+    if (text) console.log(text);
+    for (const note of notes) console.error(note);
   }
   return 0;
 }

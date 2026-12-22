@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { pickBasis, stripAnchors } from "./pick-basis";
 
 export type RoundQuestion = {
   id: string;
@@ -39,12 +40,20 @@ const PICK_NONE = new RegExp(
   `${PREFIX}Recommended:(?:\\*\\*)?\\s*none\\b`,
   "i",
 );
-const INLINE_STRIP =
-  /\s*(?:\(recommended\)|\[(?:confidence|anchor):[^\]]*\])/gi;
+// Narrower than PICK_NONE: "none of these — x" is a real pick and needs a basis.
+const PICK_NONE_OPEN = new RegExp(
+  `${PREFIX}Recommended:(?:\\*\\*)?\\s*none(?=\\s*(?:[—–-]\\s*genuinely open\\b|\\[(?:confidence|anchor):|$))`,
+  "i",
+);
+const INLINE_STRIP = /\s*(?:\(recommended\)|\[confidence:[^\]]*\])/gi;
 const INLINE_SURVIVOR = /\(\s*recommended\s*\)|\[confidence:/i;
 
 function indentOf(line: string): number {
   return line.length - line.trimStart().length;
+}
+
+function stripInline(line: string): string {
+  return stripAnchors(line).replace(INLINE_STRIP, "");
 }
 
 function findBlocks(lines: string[]): Block[] {
@@ -78,21 +87,22 @@ function isDropped(lines: string[], from: number, to: number): boolean[] {
   const dropped = new Array<boolean>(lines.length).fill(false);
   for (let i = from; i < to; i++) {
     if (!STRIPPED_LINE.test(lines[i])) continue;
-    dropped[i] = true;
-    const base = indentOf(lines[i]);
-    for (let j = i + 1; j < to; j++) {
-      const next = lines[j];
-      if (
-        next.trim() === "" ||
-        OPTION_LINE.test(next) ||
-        MARKER_LINE.test(next)
-      )
-        break;
-      if (QUESTION_START.test(next) || indentOf(next) <= base) break;
-      dropped[j] = true;
-    }
+    dropped.fill(true, i, wrapEnd(lines, i, to));
   }
   return dropped;
+}
+
+/** End (exclusive) of the line at `i` plus its deeper-indented wrapped lines. */
+function wrapEnd(lines: string[], i: number, to: number): number {
+  const base = indentOf(lines[i]);
+  let j = i + 1;
+  for (; j < to; j++) {
+    const next = lines[j];
+    if (next.trim() === "" || OPTION_LINE.test(next) || MARKER_LINE.test(next))
+      break;
+    if (QUESTION_START.test(next) || indentOf(next) <= base) break;
+  }
+  return j;
 }
 
 function shapeError(lines: string[], blocks: Block[]): string | null {
@@ -109,11 +119,29 @@ function shapeError(lines: string[], blocks: Block[]): string | null {
   return null;
 }
 
+// Save-time only: in shapeError it would make older rounds unreadable to the manager.
+function basisError(lines: string[], blocks: Block[]): string | null {
+  for (const b of blocks.filter((x) => x.open)) {
+    const rec = lines
+      .slice(b.start + 1, b.end)
+      .find((l) => RECOMMENDED_LINE.test(l));
+    if (
+      rec === undefined ||
+      PICK_NONE_OPEN.test(rec) ||
+      pickBasis(rec) !== null
+    )
+      continue;
+    return `${b.id}'s Recommended: line names no basis; add [anchor: …] on that same line, a wrapped second line does not count (a file read, a search result, the owner's words, a trade-off, taste, or a guess labelled as one)`;
+  }
+  return null;
+}
+
 export function roundShape(
   digest: string,
 ): { ok: true } | { ok: false; reason: string } {
   const lines = digest.split("\n");
-  const err = shapeError(lines, findBlocks(lines));
+  const blocks = findBlocks(lines);
+  const err = shapeError(lines, blocks) ?? basisError(lines, blocks);
   return err ? { ok: false, reason: err } : { ok: true };
 }
 
@@ -126,16 +154,14 @@ function readQuestion(
   const rec = body.find((l) => RECOMMENDED_LINE.test(l)) ?? "";
   const letter = PICK_LETTER.exec(rec);
   const none = PICK_NONE.test(rec);
-  const freeform = rec
-    .replace(RECOMMENDED_LINE, "")
-    .replace(INLINE_STRIP, "")
+  const freeform = stripInline(rec.replace(RECOMMENDED_LINE, ""))
     .replace(/\s+[—–]\s+.*$/, "")
     .trim();
   const options: RoundQuestion["options"] = [];
   const kept: string[] = [];
   body.forEach((l, i) => {
     if (dropped[b.start + i]) return;
-    const text = l.replace(INLINE_STRIP, "");
+    const text = stripInline(l);
     kept.push(text);
     const opt = OPTION_LINE.exec(text);
     if (opt)
@@ -151,6 +177,30 @@ function readQuestion(
     options,
     text: kept.join("\n").trimEnd(),
   };
+}
+
+/** Each open question's pick line: `saved` joins wrapped lines, `first` is its first line; both null when it has none. */
+export function openPickLines(digest: string): Array<{
+  id: string;
+  saved: string | null;
+  first: string | null;
+  none: boolean;
+}> {
+  const lines = digest.split("\n");
+  return findBlocks(lines)
+    .filter((b) => b.open)
+    .map((b) => {
+      const at = lines.findIndex(
+        (l, i) => i > b.start && i < b.end && RECOMMENDED_LINE.test(l),
+      );
+      if (at === -1) return { id: b.id, saved: null, first: null, none: false };
+      const saved = lines
+        .slice(at, wrapEnd(lines, at, b.end))
+        .map((l) => l.trim())
+        .join(" ");
+      const none = PICK_NONE_OPEN.test(lines[at]);
+      return { id: b.id, saved, first: lines[at], none };
+    });
 }
 
 export function blindRound(digest: string): BlindRound {
@@ -175,7 +225,7 @@ export function blindRound(digest: string): BlindRound {
   const out: string[] = [];
   lines.forEach((l, i) => {
     if (dropped[i]) return;
-    out.push(inOpen[i] ? l.replace(INLINE_STRIP, "") : l);
+    out.push(inOpen[i] ? stripInline(l) : l);
   });
   for (const q of questions) {
     if (q.text.split("\n").some((l) => RECOMMENDED_LINE.test(l))) {

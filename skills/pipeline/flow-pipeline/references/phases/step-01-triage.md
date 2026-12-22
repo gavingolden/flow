@@ -145,8 +145,8 @@ When the trigger **fires**:
    Write every `still-open` question in full, in the playbook's `## 3` shape
    (title, body, options, `Recommended:`, `Flips if:`, each on one unwrapped
    line), and the goal reading on its own line starting `Goal as I read it:`.
-   The write is refused when an open question has nothing beyond its title or
-   no `Recommended:` line; fix the round and write it again in the same turn.
+   The write is refused when an open question has nothing beyond its title,
+   no `Recommended:` line, or a pick with no basis; fix the round and write it again in the same turn.
 
    Unlike step 3's question gate — whose battery survives the pause on
    disk at `.flow-tmp/interview-questions.md` — the step-1 battery
@@ -161,7 +161,7 @@ When the trigger **fires**:
    format` — every question numbered `Q<n>`, grouped under its category
    heading — inside the `references/pause-output-contract.md` slot
    shape (template: `references/interview-playbook.md` `## 8`; labeled
-   slots, no open prose). A feature request's solutions-menu pause takes its heading, summary line and reply line
+   slots, no open prose). Paste each `Recommended:` line exactly as the save in item 1 printed it. A feature request's solutions-menu pause takes its heading, summary line and reply line
    from the playbook's `## 9` **Pause shape** rule, not from the shared reply line.
    <!-- any new pause site below must reference pause-output-contract.md -->
    When `flow-manager-msg covered` prints `{"covered":true}`, the question

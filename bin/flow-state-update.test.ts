@@ -32,7 +32,7 @@ vi.mock("./lib/tmux", () => tmuxMock);
 let dir!: string;
 
 const OPEN_ROUND =
-  "Q1. Scope? still-open\n  a) whole repo\n  b) one file\n  Recommended: a — simplest";
+  "Q1. Scope? still-open\n  a) whole repo\n  b) one file\n  Recommended: a — simplest [confidence: low] [anchor: taste: short names]";
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "flow-state-update-"));
@@ -1212,7 +1212,7 @@ describe("round shape (spawned binary)", () => {
     ["a full round", OPEN_ROUND],
     [
       "a prose-only question",
-      "Q1. Name it? still-open\n  A short name.\n  Recommended: export-run",
+      "Q1. Name it? still-open\n  A short name.\n  Recommended: export-run [confidence: low] [anchor: taste: short names]",
     ],
     [
       "a genuinely open question",
@@ -1220,11 +1220,11 @@ describe("round shape (spawned binary)", () => {
     ],
     [
       "the goal question asked alone",
-      "Q1. OWNER PICKS — which goal? still-open\n  a) one\n  b) two\n  Recommended: a — closest",
+      "Q1. OWNER PICKS — which goal? still-open\n  a) one\n  b) two\n  Recommended: a — closest [confidence: medium] [anchor: trade-off: lower risk]",
     ],
     [
       "the one-pause solutions menu",
-      "Goal as I read it: ship it\nQ1. OWNER PICKS — which solution? still-open\n  a) small — adds: 1; removes: 0; build: small\n  b) b's bigger — adds: 2; removes: 1; build: large\n  Recommended: a — least",
+      "Goal as I read it: ship it\nQ1. OWNER PICKS — which solution? still-open\n  a) small — adds: 1; removes: 0; build: small\n  b) b's bigger — adds: 2; removes: 1; build: large\n  Recommended: a — least [confidence: medium] [anchor: trade-off: lower risk]",
     ],
   ])("should write %s", (_name, digest) => {
     const r = save("triage-pending-interview", digest);
@@ -1236,6 +1236,75 @@ describe("round shape (spawned binary)", () => {
     const r = save("triaging", "Q1: scope\nA: whole repo");
     expect(r.status).toBe(0);
     expect(saved().interview).toBe("Q1: scope\nA: whole repo");
+  });
+
+  it("should refuse a pick with no basis and leave the state file unchanged", () => {
+    const stateFile = path.join(stateDir, "shape.json");
+    const before = fs.readFileSync(stateFile, "utf8");
+    const r = save(
+      "triage-pending-interview",
+      "Q1. Scope? still-open\n  a) one\n  b) two\n  Recommended: a — simplest",
+    );
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(
+      "round-shape: Q1's Recommended: line names no basis",
+    );
+    expect(r.stdout).toBe("");
+    expect(fs.readFileSync(stateFile, "utf8")).toBe(before);
+  });
+
+  it.each(["triage-pending-interview", "plan-pending-interview"])(
+    "should print each open question's pick line at %s",
+    (phase) => {
+      const r = save(
+        phase,
+        `${OPEN_ROUND}\nQ2. Budget? still-open\n  Say a number.\n  Recommended: none — genuinely open\nQ3. Old? — ANSWERED: 1a\n  Recommended: a — x`,
+      );
+      expect(r.status).toBe(0);
+      expect(r.stdout).toBe(
+        "Q1\nRecommended: a — simplest (low, taste: short names)\nQ2\nRecommended: none — genuinely open\n",
+      );
+    },
+  );
+
+  it.each([
+    ["no basis", "  Recommended: a — x"],
+    ["no Recommended: line", "  Pick one."],
+  ])(
+    "should save a method question with %s and only note it",
+    (_name, last) => {
+      const digest = `Q1. Method? still-open\n  a) one\n  b) two\n${last}`;
+      const r = save("plan-pending-interview", digest);
+      expect(r.status).toBe(0);
+      expect(saved()).toMatchObject({
+        phase: "plan-pending-interview",
+        interview: digest,
+      });
+      expect(r.stdout).toBe("");
+      expect(r.stderr.match(/pick-lines:/g)).toHaveLength(1);
+    },
+  );
+
+  it.each(["triaging", "planning"])("should print nothing at %s", (phase) => {
+    const r = save(phase, OPEN_ROUND);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("");
+  });
+
+  it("should print nothing when the save carries no round", () => {
+    save("triage-pending-interview", OPEN_ROUND);
+    const r = spawnSync(
+      "bun",
+      [
+        "bin/flow-state-update.ts",
+        "shape",
+        "--phase",
+        "plan-pending-interview",
+      ],
+      { cwd: repoRoot, encoding: "utf8", env: { ...process.env, HOME: home } },
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("");
   });
 });
 
