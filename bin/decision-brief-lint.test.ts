@@ -123,6 +123,44 @@ describe("decision-brief: anchors", () => {
     }
   });
 
+  it("interview-playbook.md shows every interview pick's basis in chat", () => {
+    const templates =
+      playbookSection("## 8.").match(/^Recommended: .*$/gm) ?? [];
+    expect(templates.length).toBeGreaterThan(0);
+    for (const line of templates) {
+      expect(line).toMatch(/\((?:high\|medium\|low|<level>), [^()]+\)$/);
+    }
+    expect(playbookSection("## 8.")).not.toMatch(
+      /\((?:high|high\|medium\|low)\)/,
+    );
+
+    const rules = playbookSection("## 3.").replace(/\s+/g, " ");
+    for (const spelling of [
+      "`read ",
+      '`searched "',
+      '`you said "',
+      "`similar case: ",
+      "`trade-off: ",
+      "`taste: ",
+      "`guess: firmer if",
+    ]) {
+      expect(rules).toContain(spelling);
+    }
+    expect(rules).toContain(
+      "a file, a similar case or a search with hits, the rationale states the fact found",
+    );
+
+    const solutionFit = read(
+      "skills/pipeline/flow-pipeline/references/solution-fit.md",
+    );
+    for (const doc of [read(PLAYBOOK), solutionFit]) {
+      const flat = doc.replace(/\s+/g, " ").toLowerCase();
+      expect(flat).not.toContain("chat renders show only");
+      expect(flat).not.toContain("it stays on disk");
+      expect(flat).not.toContain("the anchor stays on disk");
+    }
+  });
+
   it("agent-conduct.md carries the ## Decision briefs heading its options pointer names", () => {
     expect(
       /^## Decision briefs$/m.test(read(AGENT_CONDUCT)),

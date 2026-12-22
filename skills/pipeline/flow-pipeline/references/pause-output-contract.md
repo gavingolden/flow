@@ -34,7 +34,8 @@ markdown instead of a helper block.
    - `**Unsolved:**` — open forks, unresolved questions, or known-red
      items left as-is, each with the recommended default inline when
      one exists; each item carries its `(high)`/`(medium)` tag inline,
-     anchors omitted.
+     anchors omitted; an interview round shows its basis instead, per the
+     interview playbook `## 3`.
    - `**Needs attention:**` — high-stakes decisions (see
      `## Definitions`) and items awaiting the user's judgment
      (subjective checks, gated Test Steps with their click target, open
@@ -119,7 +120,8 @@ are never asked (see the interview playbook's Stakes filter). A
 it deliberately carries neither a confidence tag nor necessarily a
 recommended default, so the two render distinctly. A genuine
 `[confidence: low]` recommendation renders as `Q<n> (low): <question> —
-default: <recommended>` with no anchor in chat. A `**Needs user
+default: <recommended>` with no anchor in chat (an interview round shows its
+basis instead, per the interview playbook `## 3`). A `**Needs user
 input:**` item, which carries no `**Recommended:**` line by contract,
 renders instead as `Q<n> (needs input): <question> — default: none` —
 never tagged `(low)` and never fabricating a recommended default.

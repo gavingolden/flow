@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { blindRound, roundFingerprint, roundShape } from "./exec-review-blind";
+import {
+  blindRound,
+  openPickLines,
+  roundFingerprint,
+  roundShape,
+} from "./exec-review-blind";
 
 const ROUND = [
   "Round 1 (answered):",
@@ -153,7 +158,13 @@ describe("accepts every shape the interview rules allow", () => {
 
 describe("roundShape and roundFingerprint", () => {
   it("should report the shape without stripping", () => {
-    expect(roundShape(ROUND)).toEqual({ ok: true });
+    const based = [
+      "Q1. Where does the check live? still-open",
+      "  a) in the helper",
+      "  b) in the skill",
+      "  Recommended: a — it owns it [confidence: high] [anchor: read bin/x.ts:62]",
+    ].join("\n");
+    expect(roundShape(based)).toEqual({ ok: true });
     expect(roundShape("Q1. Title only still-open")).toMatchObject({
       ok: false,
     });
@@ -188,5 +199,112 @@ describe("freeform pick rationale separator", () => {
     if (!a.ok || !b.ok) throw new Error("round unreadable");
     expect(a.questions[0].freeformPick).toBe("use my - own helper");
     expect(b.questions[0].freeformPick).toBe("pick a-b - style");
+  });
+});
+
+const asked = (...rec: string[]) =>
+  ["Q1. Name? still-open", "  a) one", "  b) two", ...rec].join("\n");
+const pick = (anchor: string) => `  Recommended: a — x [anchor: ${anchor}]`;
+
+describe("roundShape pick basis", () => {
+  it.each([
+    ["a missing anchor", "  Recommended: a — x [confidence: high]"],
+    ["an empty anchor", pick("")],
+    ["a <ref> placeholder", pick("<ref>")],
+    [
+      "a half-filled search template",
+      pick('searched "<pattern>" in bin: 0 hits'),
+    ],
+    ["none", pick("none")],
+    ["n/a", pick("N/A")],
+    ["an unfilled slot", pick("<why this lean>")],
+    [
+      "an unclosed anchor",
+      "  Recommended: a — x [anchor: read bin/x.ts [confidence: high]",
+    ],
+    [
+      "an anchor wrapped onto a second line",
+      "  Recommended: a — x\n    [anchor: read bin/x.ts:62]",
+    ],
+  ])("should refuse %s", (_name, rec) => {
+    const r = roundShape(asked(rec));
+    expect(r.ok ? "" : r.reason).toContain(
+      "Q1's Recommended: line names no basis",
+    );
+  });
+
+  it.each([
+    "src/<slug>/x.ts",
+    "src/[slug]/x.ts",
+    "src/[[lang]]/x.ts",
+    "read bin/x.ts:62",
+    'searched "retry" in bin/lib: 0 hits',
+    'you said "keep it short"',
+    "similar case: bin/y.ts:10",
+    "trade-off: lower risk",
+    "taste: short names",
+    "guess: firmer if the webhook retries",
+    'searched "Map<string, number>" in bin: 0 hits',
+  ])("should accept the basis %s", (basis) => {
+    expect(roundShape(asked(pick(basis)))).toEqual({ ok: true });
+  });
+
+  it("should not ask an answered question for a basis", () => {
+    const answered = "Q9. Old? — ANSWERED: 1a\n  Recommended: a — x";
+    expect(
+      roundShape(`${answered}\n${asked(pick("taste: short names"))}`),
+    ).toEqual({ ok: true });
+  });
+
+  it("should accept a none pick without a basis", () => {
+    expect(roundShape(asked("  Recommended: none — genuinely open"))).toEqual({
+      ok: true,
+    });
+  });
+});
+
+describe("blindRound and the basis", () => {
+  it("should leave no part of a bracketed search basis behind", () => {
+    const basis = 'searched "a]b[c" in bin: 0 hits';
+    const r = blindRound(
+      [
+        "Q1. How? still-open",
+        `  Reuse it [anchor: ${basis}]`,
+        `  Recommended: use the helper [anchor: ${basis}]`,
+      ].join("\n"),
+    );
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.questions[0].freeformPick).toBe("use the helper");
+    expect(r.text).not.toMatch(/searched|b\[c|0 hits/);
+  });
+
+  it("should still read a round with no basis", () => {
+    expect(blindRound(asked("  Recommended: a — x")).ok).toBe(true);
+  });
+});
+
+describe("openPickLines", () => {
+  const digest = asked(
+    "  Recommended: a — first part",
+    "    second part [anchor: taste: short names]",
+    "    Flips if: never.",
+  );
+
+  it("should join a wrapped pick and stop before Flips if", () => {
+    expect(openPickLines(digest)).toEqual([
+      {
+        id: "Q1",
+        saved:
+          "Recommended: a — first part second part [anchor: taste: short names]",
+        none: false,
+      },
+    ]);
+  });
+
+  it("should return only text the blind reader drops", () => {
+    const r = blindRound(digest);
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.text).not.toContain("first part");
+    expect(r.text).not.toContain("second part");
   });
 });

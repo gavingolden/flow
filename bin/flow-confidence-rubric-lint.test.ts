@@ -90,6 +90,11 @@ describe("flow-confidence-rubric: prose pins", () => {
     ).toBe(true);
   });
 
+  it("the canonical block limits the chat hide rule to plan-approval and gate messages", () => {
+    expect(canonicalBlock).toContain("Plan-approval and gate messages");
+    expect(canonicalBlock).toContain("shows the basis on each pick line");
+  });
+
   it("discovery-instructions.md's mechanical-floor bullet counts '[confidence: low]' items", () => {
     const doc = read(canonicalPath);
     const start = doc.indexOf("**Mechanical floor.**");

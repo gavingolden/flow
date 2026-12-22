@@ -126,9 +126,10 @@ principles, so edit all three together.
 expressed through its existing slots (`**TLDR:**`, `**Needs
 attention:**`, `**Next action:**`), never as new slots. Inside artifacts
 governed by the confidence rubric, the tag follows the anchor form, not
-the confidence label: a path, quote, or read anchor is checked;
-`weighing:` or `inference` is inferred; a `taste —` anchor, `SUBJECTIVE —`,
-or `**Needs user input:**` is taste. `Flips if:` / `**Flips if:**` carries "what would change
+the confidence label: a path, quote, or read anchor (`read`, `searched`,
+`you said`, `similar case:`) is checked; `weighing:`, `inference`,
+`trade-off:` or `guess:` is inferred; a `taste —` or `taste:` anchor,
+`SUBJECTIVE —`, or `**Needs user input:**` is taste. `Flips if:` / `**Flips if:**` carries "what would change
 my mind" in interview and plan questions.
 
 ### Check before you lean
