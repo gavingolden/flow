@@ -280,7 +280,7 @@ a rationale rests on ("X already exists", "Y is unused", "Z mostly
 covers this") with a bounded read, derive the confidence from what it
 showed, change the recommendation (not just the tag) when the read
 contradicts the lean, and never tag a bounded-read-checkable claim
-`low`/`inference`. Precedent: a 2026-12-06 triage round recommended an
+`low`/`guess:`. Precedent: a 2026-12-06 triage round recommended an
 option because "a and d mostly exist already", tagged `low`/inference,
 without the two searches that would have settled it.
 

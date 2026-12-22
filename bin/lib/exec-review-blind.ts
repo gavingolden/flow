@@ -40,6 +40,11 @@ const PICK_NONE = new RegExp(
   `${PREFIX}Recommended:(?:\\*\\*)?\\s*none\\b`,
   "i",
 );
+// Narrower than PICK_NONE: "none of these — x" is a real pick and needs a basis.
+const PICK_NONE_OPEN = new RegExp(
+  `${PREFIX}Recommended:(?:\\*\\*)?\\s*none(?=\\s*(?:[—–-]\\s*genuinely open\\b|\\[(?:confidence|anchor):|$))`,
+  "i",
+);
 const INLINE_STRIP = /\s*(?:\(recommended\)|\[confidence:[^\]]*\])/gi;
 const INLINE_SURVIVOR = /\(\s*recommended\s*\)|\[confidence:/i;
 
@@ -120,7 +125,11 @@ function basisError(lines: string[], blocks: Block[]): string | null {
     const rec = lines
       .slice(b.start + 1, b.end)
       .find((l) => RECOMMENDED_LINE.test(l));
-    if (rec === undefined || PICK_NONE.test(rec) || pickBasis(rec) !== null)
+    if (
+      rec === undefined ||
+      PICK_NONE_OPEN.test(rec) ||
+      pickBasis(rec) !== null
+    )
       continue;
     return `${b.id}'s Recommended: line names no basis; add [anchor: …] on that same line, a wrapped second line does not count (a file read, a search result, the owner's words, a trade-off, taste, or a guess labelled as one)`;
   }
@@ -186,7 +195,7 @@ export function openPickLines(
         .slice(at, wrapEnd(lines, at, b.end))
         .map((l) => l.trim())
         .join(" ");
-      return { id: b.id, saved, none: PICK_NONE.test(lines[at]) };
+      return { id: b.id, saved, none: PICK_NONE_OPEN.test(lines[at]) };
     });
 }
 

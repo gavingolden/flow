@@ -226,6 +226,7 @@ describe("roundShape pick basis", () => {
       "an anchor wrapped onto a second line",
       "  Recommended: a — x\n    [anchor: read bin/x.ts:62]",
     ],
+    ["a pick that only begins with none", "  Recommended: none of these — x"],
   ])("should refuse %s", (_name, rec) => {
     const r = roundShape(asked(rec));
     expect(r.ok ? "" : r.reason).toContain(
@@ -244,9 +245,19 @@ describe("roundShape pick basis", () => {
     "trade-off: lower risk",
     "taste: short names",
     "guess: firmer if the webhook retries",
+    'searched "[confidence: high]" in skills: 12 hits',
     'searched "Map<string, number>" in bin: 0 hits',
   ])("should accept the basis %s", (basis) => {
     expect(roundShape(asked(pick(basis)))).toEqual({ ok: true });
+  });
+
+  it("should refuse a later question with no basis when the first has one", () => {
+    const second =
+      "Q2. Where? still-open\n  a) one\n  b) two\n  Recommended: b — x";
+    const r = roundShape(`${asked(pick("taste: short names"))}\n${second}`);
+    expect(r.ok ? "" : r.reason).toContain(
+      "Q2's Recommended: line names no basis",
+    );
   });
 
   it("should not ask an answered question for a basis", () => {

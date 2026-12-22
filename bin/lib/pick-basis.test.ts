@@ -28,6 +28,11 @@ describe("findAnchor", () => {
       '[anchor: searched "[anchor:" in bin]',
       'searched "[anchor:" in bin',
     ],
+    [
+      "a quoted complete tag",
+      '[anchor: searched "[confidence: high]" in skills: 12 hits]',
+      'searched "[confidence: high]" in skills: 12 hits',
+    ],
     ["an unbalanced open bracket", "[anchor: a[b] c", "a[b"],
     ["an upper-case tag", "[Anchor:  taste: short ]", "taste: short"],
   ])("should read %s", (_name, line, text) => {

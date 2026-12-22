@@ -19,8 +19,10 @@ const PLACEHOLDERS = [
   "<basis>",
 ];
 
-function nextOpener(line: string, from: number): number {
-  const opener = /\[(?:confidence|anchor):/gi;
+function nextOpener(line: string, from: number, skipQuoted = false): number {
+  const opener = skipQuoted
+    ? /(?<!")\[(?:confidence|anchor):/gi
+    : /\[(?:confidence|anchor):/gi;
   opener.lastIndex = from;
   return opener.exec(line)?.index ?? line.length;
 }
@@ -28,7 +30,7 @@ function nextOpener(line: string, from: number): number {
 /** Index of the `]` closing the tag, or -1 when another tag or the line end comes first. */
 function closingBracket(line: string, from: number, quotes: boolean): number {
   let depth = 0;
-  const opener = nextOpener(line, from);
+  const opener = nextOpener(line, from, quotes);
   for (let i = from; i < opener; i++) {
     const c = line[i];
     if (quotes && c === '"') {

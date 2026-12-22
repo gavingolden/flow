@@ -24,7 +24,14 @@ export function renderPickLines(digest: string): {
   const lines: string[] = [];
   const notes: string[] = [];
   for (const { id, saved, none } of openPickLines(digest)) {
-    if (saved !== null && (none || pickBasis(saved) !== null)) {
+    if (saved === null) {
+      notes.push(
+        `pick-lines: ${id} has no Recommended: line; add one with its basis and save again`,
+      );
+    } else if (
+      pickBasis(saved) !== null ||
+      (none && !/\[anchor:/i.test(saved))
+    ) {
       lines.push(id, chatPickLine(saved));
     } else {
       notes.push(

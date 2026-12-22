@@ -93,15 +93,30 @@ describe("renderPickLines", () => {
     });
   });
 
+  const noBasis =
+    "pick-lines: Q3 has no basis on its Recommended: line; add one and save again";
+
   it.each([
-    ["no basis", "  Recommended: a — x"],
-    ["no pick line", "  Say more."],
-  ])("should note and skip a question with %s", (_name, body) => {
+    ["no basis", "  Recommended: a — x", noBasis],
+    [
+      "a none pick with an unfilled basis",
+      "  Recommended: none — genuinely open [anchor: guess: firmer if <named evidence>]",
+      noBasis,
+    ],
+    [
+      "a pick that only begins with none",
+      "  Recommended: none of these",
+      noBasis,
+    ],
+    [
+      "no pick line",
+      "  Say more.",
+      "pick-lines: Q3 has no Recommended: line; add one with its basis and save again",
+    ],
+  ])("should note and skip a question with %s", (_name, body, note) => {
     expect(renderPickLines(question("Q3", body))).toEqual({
       text: "",
-      notes: [
-        "pick-lines: Q3 has no basis on its Recommended: line; add one and save again",
-      ],
+      notes: [note],
     });
   });
 });

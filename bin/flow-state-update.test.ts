@@ -32,7 +32,7 @@ vi.mock("./lib/tmux", () => tmuxMock);
 let dir!: string;
 
 const OPEN_ROUND =
-  "Q1. Scope? still-open\n  a) whole repo\n  b) one file\n  Recommended: a — simplest [confidence: high] [anchor: taste: short names]";
+  "Q1. Scope? still-open\n  a) whole repo\n  b) one file\n  Recommended: a — simplest [confidence: low] [anchor: taste: short names]";
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "flow-state-update-"));
@@ -1262,7 +1262,7 @@ describe("round shape (spawned binary)", () => {
       );
       expect(r.status).toBe(0);
       expect(r.stdout).toBe(
-        "Q1\nRecommended: a — simplest (high, taste: short names)\nQ2\nRecommended: none — genuinely open\n",
+        "Q1\nRecommended: a — simplest (low, taste: short names)\nQ2\nRecommended: none — genuinely open\n",
       );
     },
   );

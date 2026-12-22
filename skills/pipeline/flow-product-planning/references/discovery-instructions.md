@@ -454,8 +454,8 @@ genuinely open [confidence: low] [anchor: guess: firmer if <named
 evidence>]` instead of forcing a coin-flip pick — even the
 no-lean case carries the mandatory tag pair, per the interview
 playbook's `## 3` question format. Each `Recommended:` line carries one of
-the playbook `## 3` basis forms, and a pick resting on a file says what was
-found there. Do **NOT** write
+the playbook `## 3` basis forms, and a pick resting on a file, a similar case
+or a search with hits says what was found there. Do **NOT** write
 `plan.md` or `pr-description-draft.md` on this path — the question gate
 is instead-of, not alongside. Return the `Questions:` summary variant
 (`## 9`) instead of the normal artifact-paths summary.
