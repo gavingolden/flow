@@ -159,7 +159,9 @@ three string literals `"clean"`, `"partial"`, or `"escalated"`:
       first-call `"escalated"` branch below — collapsing it into
       `review-partial` would drop the actionable tag, e.g.
       `task-tool-unavailable: pr-review-fix-applier`, in favour
-      of a generic missed-step list).
+      of a generic missed-step list). Author the pause's WHY (`--why`) from
+      that result's `.summary` (drop backticks, `$` and double quotes first, as
+      for the TLDR).
   The partial-retry budget is one, **independent of the 2-loop
   review-fix cap above** (that cap counts auto-fixed critical findings;
   this counter tracks structural missed-step retries).
@@ -167,7 +169,9 @@ three string literals `"clean"`, `"partial"`, or `"escalated"`:
   `NEEDS HUMAN: <escalation_tag>` and bail. No retry: the tag names a
   documented bail-out site (e.g. `task-tool-unavailable: pr-review-*`,
   `fix-applier-missing-artifact`) whose
-  resolution is user-action.
+  resolution is user-action. Author the pause's WHY (`--why`) from the
+  result's `.summary` (drop backticks, `$` and double quotes first, as for the
+  TLDR).
 
 On non-zero exit from `/flow-pr-review` itself (Bun-level / shell-level
 failure with no artifact written): retry once. If the retry also

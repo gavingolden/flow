@@ -637,10 +637,21 @@ describe("render — needs-human (per-reason mapping)", () => {
     expect(out).toContain(
       "Reply done to re-run only the review's combining step",
     );
-    expect(out).toContain("stopped the review's combining step");
+    expect(out).toContain("A safety stop ended the review's combining step");
     expect(out).not.toContain("twice");
     expect(out).toContain("flow feature resume <slug>");
     expect(finalLine(out)).toBe("NEEDS HUMAN: consolidator-safeguards-stop");
+  });
+
+  it("says what done re-runs after consolidator-missing-artifact", () => {
+    const out = render({
+      status: "needs-human",
+      reason: "consolidator-missing-artifact",
+    });
+    expect(out).toContain(
+      "with all reviewer results saved only combining re-runs, else the whole review",
+    );
+    expect(out).toContain("flow feature resume <slug>");
   });
 
   it("files an unmapped reason under unclassified with its text as the detail", () => {

@@ -132,6 +132,16 @@ describe("auditTranscripts", () => {
     });
   });
 
+  it("does not count a quoted second wording without the error flag", () => {
+    const quoted =
+      "Your response above was stopped by a safety classifier — this is not a tool or API error.";
+    const res = auditTranscripts(
+      [file("agent-w.jsonl", [line(toolResult(quoted))])],
+      {},
+    );
+    expect(res.windows[1]).toMatchObject({ runs: 1, stopped: 0 });
+  });
+
   it("never returns request ids or file contents", () => {
     const res = auditTranscripts([file("agent-s.jsonl", [stopLine()])], {});
     expect(JSON.stringify(res)).not.toContain("req_abc123");

@@ -1819,9 +1819,24 @@ describe("validateConsolidatorResult — optional lens pass-through keys", () =>
       ).toBe(true);
     });
 
+    it("accepts a named other cause with its detail, and an unknown one", () => {
+      expect(
+        withSkipped([
+          {
+            lens: "security",
+            reason: "other",
+            detail: "Usage limit reached",
+            request_ids: [],
+          },
+          { lens: "performance", reason: "unknown", request_ids: [] },
+        ]).ok,
+      ).toBe(true);
+    });
+
     it("rejects a wrong reason, non-string ids and a non-array", () => {
       const bad = [
-        [{ lens: "security", reason: "other", request_ids: [] }],
+        [{ lens: "security", reason: "stopped", request_ids: [] }],
+        [{ lens: "security", reason: "other", detail: 1, request_ids: [] }],
         [{ lens: "security", reason: "safeguards-stop", request_ids: [1] }],
         { lens: "security" },
       ];

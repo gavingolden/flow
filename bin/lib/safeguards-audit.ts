@@ -4,7 +4,7 @@
  * file contents and no request IDs leave this module.
  */
 import { PADDING_THRESHOLD } from "./guidance-padding";
-import { parseSafeguardsStop } from "./safeguards-stop";
+import { parseAgentFailure } from "./agent-failure";
 
 export const DEFAULT_SPLIT_AT = new Date("2026-11-04T00:00:00Z");
 
@@ -73,7 +73,7 @@ function classifyBlock(text: string, toolResult: boolean): Route {
 export function stopLineIndex(lines: string[]): number {
   return lines.findIndex((line) => {
     if (!line.includes('"isApiErrorMessage":true')) return false;
-    return parseSafeguardsStop(line).stopped;
+    return parseAgentFailure(line).stopped;
   });
 }
 

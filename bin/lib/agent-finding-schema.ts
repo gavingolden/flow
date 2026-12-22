@@ -64,6 +64,7 @@ import {
   isAntiPatternBase,
   normalizeNegativeEntry,
 } from "./negative-findings-schema";
+import { CAUSES, type Cause } from "./safeguards-stop";
 
 type FindingCommon = {
   label: string;
@@ -128,11 +129,12 @@ export type ConsolidatorResult = {
   lens_rejected_alternatives?: LensNegativeEntry<LensRejectedAlternative>[];
   lens_anti_patterns_found?: LensNegativeEntry<LensAntiPattern>[];
   lens_negatives_missing?: string[];
-  // Mandatory lenses a safeguards stop kept from running (the supervisor
-  // wrote `.flow-tmp/lens-skip-<lens>.json`); never a clean pass.
+  // Mandatory lenses that left no result and have a
+  // `.flow-tmp/lens-skip-<lens>.json`; never a clean pass.
   lens_skipped?: {
     lens: string;
-    reason: "safeguards-stop";
+    reason: Cause;
+    detail?: string | null;
     request_ids: string[];
   }[];
   // Optional consolidator authority to request a widen from delta scope to
@@ -662,11 +664,16 @@ export function validateConsolidatorResult(
       if (
         !isPlainObject(entry) ||
         !isNonEmptyString(entry.lens) ||
-        entry.reason !== "safeguards-stop" ||
+        !(CAUSES as readonly unknown[]).includes(entry.reason) ||
+        !(
+          entry.detail === undefined ||
+          entry.detail === null ||
+          typeof entry.detail === "string"
+        ) ||
         !isStringArray(entry.request_ids)
       ) {
         return err(
-          `'lens_skipped[${i}]' must be {lens: string, reason: "safeguards-stop", request_ids: string[]}`,
+          `'lens_skipped[${i}]' must be {lens: string, reason: "safeguards-stop"|"other"|"unknown", detail?: string|null, request_ids: string[]}`,
         );
       }
     }

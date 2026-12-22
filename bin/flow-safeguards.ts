@@ -6,7 +6,13 @@
  *   flow-safeguards compact (--out-dir <dir> | --in-place) [--force] [--no-marker] <paths...>
  *     (--no-marker: --in-place without prettier-ignore lines, for diffs)
  *   flow-safeguards parse --text-file <p>
- *   flow-safeguards record --log <p> --json '<RetryRecord>'
+ *   flow-safeguards agent-lost --site <coder|consolidator|lens:<l>> --text-file <p> --log <p>
+ *     [--no-retry | --retry-not-run] [--shape <s>] [--head-sha <sha>]
+ *     [--dropped-guidance <p>]... [--padded-file <p>]...
+ *     (--head-sha is required for a lens site)
+ *   flow-safeguards agent-recovered --site <s> --log <p>
+ *     [--dropped-guidance <p>]... [--padded-file <p>]...
+ *   flow-safeguards record --log <p> --json '<RetryRecord>'   (proactive-collapse only)
  *   flow-safeguards retry-set --edit-set <p> --partial-result <p> --out <p>
  *   flow-safeguards retry-set --merge --first <p> --second <p> --out <p>
  *   flow-safeguards lens-retry-plan --lens <l> --out-dir <dir> [--agy-available] <inputs...>
@@ -14,9 +20,10 @@
  *   flow-safeguards note --log <p>
  *   flow-safeguards decision-items --body-file <p> [--skips <files...>]
  *
- * Write targets (compact --in-place/--out-dir, record --log, retry-set --out,
- * map-paths files) must sit under the current working directory; map-paths
- * only rewrites agent-output-*.json.
+ * Write targets (compact --in-place/--out-dir, record/agent-lost/
+ * agent-recovered --log, retry-set --out, map-paths files) must sit under the
+ * current working directory; map-paths only rewrites agent-output-*.json.
+ * agent-lost writes lens-skip-<l>.json beside the log.
  *
  * Exit codes: 0 ok, 2 bad arguments or a write target outside the cwd tree.
  */
@@ -26,9 +33,12 @@ import { parseArgs } from "node:util";
 
 import { OPTIONAL_LENSES } from "./lib/review-lens-gates";
 import {
+  appendRecord,
   assertInside,
   compactFiles,
   readJsonOrNull,
+  runAgentLost,
+  runAgentRecovered,
 } from "./lib/safeguards-cli";
 import {
   buildRetryEditSet,
@@ -39,14 +49,18 @@ import {
   type CoderResultLike,
   type EditEntry,
 } from "./lib/safeguards-retry";
+import { parseAgentFailure } from "./lib/agent-failure";
 import {
+  asCause,
+  isSite,
   parseRetryLog,
-  parseSafeguardsStop,
   renderSafeguardsNote,
+  SHAPES,
   validateRetryRecord,
+  type RetryRecord,
 } from "./lib/safeguards-stop";
 
-const USAGE = `usage: flow-safeguards <compact|parse|record|retry-set|lens-retry-plan|map-paths|note|decision-items> [options]
+const USAGE = `usage: flow-safeguards <compact|parse|agent-lost|agent-recovered|record|retry-set|lens-retry-plan|map-paths|note|decision-items> [options]
   compact (--out-dir <dir> | --in-place) [--force] [--no-marker] <paths...>`;
 
 class UsageError extends Error {}
@@ -70,6 +84,13 @@ const OPTIONS = {
   copies: { type: "string" },
   "body-file": { type: "string" },
   skips: { type: "string", multiple: true },
+  site: { type: "string" },
+  "no-retry": { type: "boolean" },
+  "retry-not-run": { type: "boolean" },
+  shape: { type: "string" },
+  "head-sha": { type: "string" },
+  "dropped-guidance": { type: "string", multiple: true },
+  "padded-file": { type: "string", multiple: true },
 } as const;
 
 function need(v: string | undefined, flag: string): string {
@@ -96,6 +117,24 @@ function parse(argv: string[]) {
   return parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
 }
 
+function runFlags(v: ReturnType<typeof parse>["values"]) {
+  const site = need(v.site, "site");
+  if (!isSite(site)) {
+    throw new UsageError("--site must be coder, consolidator or lens:<name>");
+  }
+  const shape = v.shape ?? "none";
+  if (!SHAPES.includes(shape)) {
+    throw new UsageError(`--shape must be one of ${SHAPES.join(", ")}`);
+  }
+  return {
+    site,
+    log: need(v.log, "log"),
+    shape: shape as RetryRecord["shape"],
+    droppedGuidance: v["dropped-guidance"] ?? [],
+    paddedFiles: v["padded-file"] ?? [],
+  };
+}
+
 function run(cmd: string | undefined, argv: string[]): void {
   const { values: v, positionals: pos } = parse(argv);
   switch (cmd) {
@@ -116,7 +155,7 @@ function run(cmd: string | undefined, argv: string[]): void {
     }
     case "parse": {
       const text = readText(need(v["text-file"], "text-file"));
-      console.log(JSON.stringify(parseSafeguardsStop(text)));
+      console.log(JSON.stringify(parseAgentFailure(text)));
       return;
     }
     case "record": {
@@ -129,10 +168,43 @@ function run(cmd: string | undefined, argv: string[]): void {
       }
       const res = validateRetryRecord(raw);
       if (!res.ok) throw new UsageError(res.error);
-      assertInside(log);
-      fs.mkdirSync(path.dirname(path.resolve(log)), { recursive: true });
-      fs.appendFileSync(log, JSON.stringify(res.record) + "\n");
+      if (res.record.outcome !== "proactive-collapse") {
+        throw new UsageError(
+          "record only takes proactive-collapse; use agent-lost / agent-recovered",
+        );
+      }
+      appendRecord(log, res.record);
       console.log(JSON.stringify({ ok: true }));
+      return;
+    }
+    case "agent-lost": {
+      const flags = runFlags(v);
+      const noRetry = v["no-retry"] === true;
+      const retryNotRun = v["retry-not-run"] === true;
+      if (noRetry && retryNotRun) {
+        throw new UsageError("--no-retry and --retry-not-run are exclusive");
+      }
+      const headSha = flags.site.startsWith("lens:")
+        ? need(v["head-sha"], "head-sha")
+        : v["head-sha"];
+      if (headSha !== undefined && !/^[0-9a-f]{7,40}$/i.test(headSha)) {
+        throw new UsageError("--head-sha must be a commit id");
+      }
+      console.log(
+        JSON.stringify(
+          runAgentLost({
+            ...flags,
+            textFile: need(v["text-file"], "text-file"),
+            noRetry,
+            retryNotRun,
+            headSha,
+          }),
+        ),
+      );
+      return;
+    }
+    case "agent-recovered": {
+      console.log(JSON.stringify(runAgentRecovered(runFlags(v))));
       return;
     }
     case "retry-set": {
@@ -221,18 +293,42 @@ function run(cmd: string | undefined, argv: string[]): void {
       return;
     }
     case "decision-items": {
-      const body = readText(need(v["body-file"], "body-file"));
+      // Never default to empty: the output replaces the PR description.
+      const bodyFile = need(v["body-file"], "body-file");
+      if (!fs.existsSync(bodyFile)) {
+        throw new UsageError(`--body-file does not exist: ${bodyFile}`);
+      }
+      const body = readText(bodyFile);
       const skipped = [...(v.skips ?? []), ...pos].flatMap((f) => {
         const j = readJsonOrNull(f) as {
           lens?: string;
+          reason?: string;
+          detail?: string | null;
           request_ids?: string[];
-          stops?: number;
+          attempts?: { cause?: unknown; detail?: unknown }[];
+          head_sha?: string;
         } | null;
-        return j &&
-          typeof j.lens === "string" &&
-          !(OPTIONAL_LENSES as readonly string[]).includes(j.lens)
-          ? [{ lens: j.lens, requestIds: j.request_ids ?? [], stops: j.stops }]
-          : [];
+        if (
+          !j ||
+          typeof j.lens !== "string" ||
+          (OPTIONAL_LENSES as readonly string[]).includes(j.lens)
+        )
+          return [];
+        return [
+          {
+            lens: j.lens,
+            reason: asCause(j.reason),
+            detail: typeof j.detail === "string" ? j.detail : null,
+            requestIds: j.request_ids ?? [],
+            attempts: Array.isArray(j.attempts)
+              ? j.attempts.map((a) => ({
+                  cause: asCause(a?.cause),
+                  detail: typeof a?.detail === "string" ? a.detail : null,
+                }))
+              : undefined,
+            headSha: typeof j.head_sha === "string" ? j.head_sha : undefined,
+          },
+        ];
       });
       process.stdout.write(upsertDecisionItems(body, skipped));
       return;

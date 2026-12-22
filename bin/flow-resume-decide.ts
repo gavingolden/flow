@@ -57,6 +57,7 @@ import {
   TERMINAL_PHASES,
   pausedPhase,
 } from "./lib/state";
+import { CANONICAL_LENSES } from "./lib/agent-finding-schema";
 import { flowStateDir } from "./lib/paths";
 import { overlayPluginRoots } from "./lib/skill-overlay";
 import { resolveSlugAmbient } from "./lib/session-identity";
@@ -824,9 +825,11 @@ export function probePendingReviewEscalation(
 }
 
 /**
- * True when an unfinished review can resume at step 3.5: the consolidator-stop
+ * True when an unfinished review can resume at step 3.5: either consolidator
  * tag or a partial result, the review scope's `head_sha` equals the PR head,
  * lens `agent-output-*.json` files exist, and no `consolidator-result.json` yet.
+ * `consolidator-missing-artifact` can also mean a reviewer is gone, so it
+ * further needs every required reviewer's output or skip record.
  */
 export function probeCombiningOnlyRerun(
   worktreePath: string,
@@ -834,12 +837,27 @@ export function probeCombiningOnlyRerun(
   prNumber: number,
   gh: GhRunner,
 ): boolean {
-  if (pending !== "consolidator-safeguards-stop" && pending !== "partial")
+  if (
+    pending !== "consolidator-safeguards-stop" &&
+    pending !== "consolidator-missing-artifact" &&
+    pending !== "partial"
+  )
     return false;
   const tmp = path.join(worktreePath, ".flow-tmp");
+  // An empty file is a missing one, as for the retry and the combining step.
+  const has = (name: string) =>
+    (fs.statSync(path.join(tmp, name), { throwIfNoEntry: false })?.size ?? 0) >
+    0;
   try {
-    if (fs.existsSync(path.join(tmp, "consolidator-result.json"))) return false;
+    if (has("consolidator-result.json")) return false;
     if (!fs.readdirSync(tmp).some((f) => /^agent-output-.*\.json$/.test(f)))
+      return false;
+    if (
+      pending === "consolidator-missing-artifact" &&
+      !CANONICAL_LENSES.every(
+        (l) => has(`agent-output-${l}.json`) || has(`lens-skip-${l}.json`),
+      )
+    )
       return false;
     const scope = JSON.parse(
       fs.readFileSync(path.join(tmp, "review-scope.json"), "utf8"),

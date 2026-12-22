@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseAgentFailure } from "./lib/agent-failure";
 import picomatch from "picomatch";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -13609,6 +13610,70 @@ describe("consolidator safeguards-stop recovery contracts", () => {
     expect(text).toContain("consolidator-safeguards-stop");
     expect(text).toContain("--resume-from 3.5");
     expect(text).toContain('"partial"');
+  });
+
+  it("flow-pr-review Step 3.5 names the missing result as the retry trigger", () => {
+    const text = flat("skills/pipeline/flow-pr-review/SKILL.md");
+    expect(text).toContain("A missing or empty artifact is the retry trigger");
+    expect(text).toContain("flow-safeguards agent-lost");
+  });
+
+  it("the review phase authors the pause WHY from the result's summary", () => {
+    const text = flat(
+      "skills/pipeline/flow-pipeline/references/phases/step-08-review.md",
+    );
+    expect(text.match(/\(`--why`\) from [^.]*\.summary`/g)).toHaveLength(2);
+  });
+
+  it("the reviewer's failure text is read from the file name it is saved under", () => {
+    const text = read(
+      "skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md",
+    );
+    expect(text).toContain(
+      "--text-file .flow-tmp/safeguards-stop-lens-<lens>.txt",
+    );
+    expect(text).not.toContain("safeguards-stop-<lens>.txt");
+  });
+
+  it("the outdated-helper sentence the combining agent returns is not retried", () => {
+    const sentence = /`(flow-agent-finding-schema is outdated[^`]*)`/.exec(
+      flat("skills/pipeline/flow-consolidator-instructions/SKILL.md"),
+    )?.[1];
+    expect(parseAgentFailure(sentence ?? "")).toMatchObject({
+      cause: "other",
+      retryable: false,
+    });
+  });
+
+  it("the retry line is identical in the contract and the combining agent's instructions", () => {
+    const line = (rel: string) =>
+      /`(SAFEGUARDS RETRY: a previous[^`]*)`/.exec(flat(rel))?.[1];
+    const contract = line(
+      "skills/pipeline/flow-pipeline/references/safeguards-stop-retry.md",
+    );
+    expect(contract).toContain("ended without a result");
+    expect(
+      line("skills/pipeline/flow-consolidator-instructions/SKILL.md"),
+    ).toBe(contract);
+  });
+});
+
+describe("flow-coder safeguards-stop retry entry", () => {
+  const paragraph = () => {
+    const text = fs.readFileSync(
+      path.resolve(HERE, "..", "skills/pipeline/flow-coder/SKILL.md"),
+      "utf8",
+    );
+    const start = text.indexOf("**Safeguards-stop retry.**");
+    const end = text.indexOf("**Partial-result continuation.**", start);
+    return text.slice(start, end).replace(/\s+/g, " ");
+  };
+
+  it("enters on a missing result with a recognised stop, not a failed Task", () => {
+    expect(paragraph()).toContain("`stopped:true`");
+    expect(paragraph()).toContain("missing, invalid or `status: partial`");
+    expect(paragraph()).toContain("An unknown cause is never retried here");
+    expect(paragraph()).not.toContain("the Task failed and");
   });
 });
 

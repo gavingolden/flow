@@ -1,26 +1,10 @@
 /**
- * Parse a Claude Code "safeguards stopped this agent" failure, validate the
- * retry record the wrapper appends, and render the PR-body note.
+ * Validate the record of a lost agent and its retry, and render the PR-body
+ * note from those records.
  */
+import { flattenDetail, type AgentFailure } from "./agent-failure";
 
-export type SafeguardsStop =
-  | { stopped: true; model: string | null; requestId: string | null }
-  | { stopped: false };
-
-const ANCHORS = [
-  /safeguards flagged this message/i,
-  /Safeguards stopped this agent/i,
-  /automatic model switching is off/i,
-];
-
-export function parseSafeguardsStop(text: string): SafeguardsStop {
-  if (!ANCHORS.some((a) => a.test(text))) return { stopped: false };
-  return {
-    stopped: true,
-    model: /API Error: (.+?)'s safeguards flagged/.exec(text)?.[1] ?? null,
-    requestId: /Request ID: (req_[A-Za-z0-9]+)/.exec(text)?.[1] ?? null,
-  };
-}
+export type Cause = AgentFailure["cause"];
 
 export type RetryRecord = {
   site: "coder" | "consolidator" | `lens:${string}`;
@@ -30,62 +14,86 @@ export type RetryRecord = {
   shape: "stripped" | "collapsed" | "delegated" | "none";
   paddedFiles: string[];
   droppedGuidance: string[];
-  outcome: "recovered" | "stopped-again" | "skipped" | "proactive-collapse";
+  outcome:
+    | "retrying"
+    | "recovered"
+    | "lost"
+    | "not-retried"
+    | "proactive-collapse";
+  cause: Cause | null;
+  retryCause: Cause | null;
+  retried: boolean;
+  detail: string | null;
+  // `at` of the `retrying` record this one closes.
+  closes: string | null;
   at: string;
 };
 
-const SHAPES = ["stripped", "collapsed", "delegated", "none"];
+export const SHAPES = ["stripped", "collapsed", "delegated", "none"];
 const OUTCOMES = [
+  "retrying",
   "recovered",
-  "stopped-again",
-  "skipped",
+  "lost",
+  "not-retried",
   "proactive-collapse",
 ];
+export const CAUSES: readonly Cause[] = ["safeguards-stop", "other", "unknown"];
+
+const isCause = (v: unknown): v is Cause =>
+  (CAUSES as readonly unknown[]).includes(v);
+
+export const asCause = (v: unknown): Cause => (isCause(v) ? v : "unknown");
+
+export const isSite = (v: unknown): v is RetryRecord["site"] =>
+  typeof v === "string" &&
+  (v === "coder" || v === "consolidator" || /^lens:[a-z-]+$/.test(v));
 
 const isStrArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === "string");
 const isStrOrNull = (v: unknown): boolean =>
   v === null || typeof v === "string";
+const isCauseOrNull = (v: unknown): boolean => v === null || isCause(v);
 
 export function validateRetryRecord(
   x: unknown,
 ): { ok: true; record: RetryRecord } | { ok: false; error: string } {
+  const fail = (error: string) => ({ ok: false as const, error });
   if (typeof x !== "object" || x === null || Array.isArray(x)) {
-    return { ok: false, error: "record must be an object" };
+    return fail("record must be an object");
   }
   const r = x as Record<string, unknown>;
-  const site = r.site;
-  if (
-    typeof site !== "string" ||
-    !(
-      site === "coder" ||
-      site === "consolidator" ||
-      (site.startsWith("lens:") && site.length > 5)
-    )
-  ) {
-    return {
-      ok: false,
-      error: 'site must be "coder", "consolidator" or "lens:<name>"',
-    };
+  if (!isSite(r.site)) {
+    return fail('site must be "coder", "consolidator" or "lens:<name>"');
   }
-  for (const k of ["firstRequestId", "retryRequestId", "model"]) {
-    if (!isStrOrNull(r[k]))
-      return { ok: false, error: `${k} must be string|null` };
+  for (const k of [
+    "firstRequestId",
+    "retryRequestId",
+    "model",
+    "detail",
+    "closes",
+  ]) {
+    if (!isStrOrNull(r[k])) return fail(`${k} must be string|null`);
   }
   if (typeof r.shape !== "string" || !SHAPES.includes(r.shape)) {
-    return { ok: false, error: `shape must be one of ${SHAPES.join(", ")}` };
+    return fail(`shape must be one of ${SHAPES.join(", ")}`);
   }
   if (typeof r.outcome !== "string" || !OUTCOMES.includes(r.outcome)) {
-    return {
-      ok: false,
-      error: `outcome must be one of ${OUTCOMES.join(", ")}`,
-    };
+    return fail(`outcome must be one of ${OUTCOMES.join(", ")}`);
   }
+  for (const k of ["cause", "retryCause"]) {
+    if (!isCauseOrNull(r[k])) {
+      return fail(`${k} must be null or one of ${CAUSES.join(", ")}`);
+    }
+  }
+  if ((r.cause === null) !== (r.outcome === "proactive-collapse")) {
+    return fail("cause is null for proactive-collapse and for nothing else");
+  }
+  if (typeof r.retried !== "boolean") return fail("retried must be boolean");
   for (const k of ["paddedFiles", "droppedGuidance"]) {
-    if (!isStrArray(r[k])) return { ok: false, error: `${k} must be string[]` };
+    if (!isStrArray(r[k])) return fail(`${k} must be string[]`);
   }
   if (typeof r.at !== "string" || r.at === "") {
-    return { ok: false, error: "at must be a non-empty string" };
+    return fail("at must be a non-empty string");
   }
   return { ok: true, record: r as unknown as RetryRecord };
 }
@@ -104,24 +112,49 @@ export function parseRetryLog(jsonl: string): RetryRecord[] {
   return records;
 }
 
-const OUTCOME_TEXT: Record<RetryRecord["outcome"], string> = {
-  recovered: "recovered on one automatic retry",
-  "stopped-again": "stopped again — escalated",
-  skipped: "skipped — see the DECISION item",
-  "proactive-collapse": "padded input collapsed before the run",
-};
+// Only the record that names a `retrying` one closes it: a retry whose result
+// was never recorded stays in the note.
+export function withoutClosedRetries(records: RetryRecord[]): RetryRecord[] {
+  return records.filter(
+    (r) =>
+      r.outcome !== "retrying" ||
+      !records.some((c) => c.site === r.site && c.closes === r.at),
+  );
+}
 
-function agentName(site: RetryRecord["site"]): string {
+export function agentName(site: RetryRecord["site"]): string {
   if (site === "coder") return "The code-edit agent";
   if (site === "consolidator") return "The review's combining step";
   return `The ${site.slice("lens:".length)} reviewer`;
 }
 
-function bullet(r: RetryRecord): string {
+export function causeText(cause: Cause | null, detail: string | null): string {
+  if (cause === "safeguards-stop") return "a safety stop";
+  if (cause === "other" && detail) return `"${flattenDetail(detail)}"`;
+  return "cause unknown";
+}
+
+function outcomeText(r: RetryRecord, firstDetail: string | null): string {
+  const first = causeText(r.cause, firstDetail);
+  switch (r.outcome) {
+    case "retrying":
+      return `one automatic retry was started; its result was not recorded (first attempt: ${first})`;
+    case "recovered":
+      return `one automatic retry ran and it recovered (first attempt: ${first})`;
+    case "lost":
+      return `one automatic retry ran and it ended without a result again (first attempt: ${first}; retry: ${causeText(r.retryCause, r.detail)})`;
+    case "not-retried":
+      return `no automatic retry ran; it ended without a result (${first})`;
+    case "proactive-collapse":
+      return "padded input collapsed before the run";
+  }
+}
+
+function bullet(r: RetryRecord, firstDetail: string | null): string {
   const ids = [r.firstRequestId, r.retryRequestId].filter(
     (s): s is string => s !== null,
   );
-  let line = `- ${agentName(r.site)}: ${OUTCOME_TEXT[r.outcome]}`;
+  let line = `- ${agentName(r.site)}: ${outcomeText(r, firstDetail)}`;
   if (ids.length > 0) line += ` (request ${ids.join(", ")})`;
   if (r.droppedGuidance.length > 0) {
     line += `; dropped guidance: ${r.droppedGuidance.join(", ")}`;
@@ -141,8 +174,15 @@ export function renderSafeguardsNote(records: RetryRecord[]): string {
     return true;
   });
   if (unique.length === 0) return "";
-  const lines = ["[!NOTE]", "**Safeguards stops in this run**", ""];
-  lines.push(...unique.map(bullet));
+  const lines = ["[!NOTE]", "**Agent stops and retries in this run**", ""];
+  for (const r of withoutClosedRetries(unique)) {
+    // The first attempt's detail lives on the `retrying` record it closed.
+    const started = unique.find(
+      (p) => p.site === r.site && p.at === r.closes && p.outcome === "retrying",
+    );
+    const closes = r.outcome === "recovered" || r.outcome === "lost";
+    lines.push(bullet(r, closes ? (started?.detail ?? r.detail) : r.detail));
+  }
   if (unique.some((r) => r.outcome === "proactive-collapse")) {
     lines.push(
       "",

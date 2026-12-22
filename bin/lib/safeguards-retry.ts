@@ -3,6 +3,10 @@
  * coder retry edit-set, lens retry routing, copy-path mapping and idempotent
  * DECISION items for lenses that stayed skipped.
  */
+import { flattenDetail } from "./agent-failure";
+import type { Attempt } from "./agent-lost-report";
+import type { LensSkip } from "./consolidator-candidates";
+import { causeText } from "./safeguards-stop";
 import { testStepsSectionBounds } from "./test-steps-section";
 
 export type EditEntry = {
@@ -79,21 +83,49 @@ export function mapCopyPaths(
 
 const SKIP_MARKER = /<!-- flow-safeguards-skip:(.+?) -->/;
 
-type SkippedLens = { lens: string; requestIds: string[]; stops?: number };
+type SkippedLens = {
+  lens: string;
+  reason: LensSkip["reason"];
+  detail?: string | null;
+  requestIds: string[];
+  attempts?: Attempt[];
+  headSha?: string;
+};
 
-// The marker carries the request IDs, so a tick accepts one specific stop: a
-// later round's new stop of the same lens gets a fresh unchecked item.
-const markerKey = (s: SkippedLens) => `${s.lens}:${s.requestIds.join(",")}`;
+// The marker names one specific skip, so a tick never covers a later one: the
+// request IDs, or without any the commit saved in the skip record.
+function markerKey(s: SkippedLens): string {
+  const ids = s.requestIds.filter(Boolean);
+  if (ids.length > 0) return `${s.lens}:${ids.join(",")}`;
+  const sha = /^[0-9a-f]{7}/i.exec(s.headSha ?? "")?.[0] ?? "unknown";
+  return `${s.lens}:commit-${sha}`;
+}
+
+function howItEnded(s: SkippedLens): string {
+  const [first = { cause: s.reason, detail: s.detail ?? null }, second] =
+    s.attempts ?? [];
+  const stops = [first, second].filter((a) => a?.cause === "safeguards-stop");
+  if (stops.length === 2) return "two safety stops";
+  if (!second && stops.length === 1) return "a safety stop";
+  const why = ({ cause, detail }: Attempt) =>
+    cause === "other" && detail
+      ? flattenDetail(detail)
+      : causeText(cause, null);
+  if (!second) return `it ended without a result (${why(first)})`;
+  const both =
+    why(first) === why(second)
+      ? why(first)
+      : `first: ${why(first)}; retry: ${why(second)}`;
+  return `it ended twice without a result (${both})`;
+}
 
 function decisionLine(s: SkippedLens): string {
   const ids = s.requestIds.filter(Boolean);
-  const count = s.stops ?? (ids.length >= 2 ? 2 : 1);
-  const stops = count >= 2 ? "two safeguards stops" : "a safeguards stop";
   const reqs =
     ids.length === 0
       ? ""
       : ` (request${ids.length > 1 ? "s" : ""} ${ids.join(", ")})`;
-  return `- [ ] DECISION: accept that the ${s.lens} reviewer was skipped after ${stops}${reqs} <!-- flow-safeguards-skip:${markerKey(s)} -->`;
+  return `- [ ] DECISION: accept that the ${s.lens} reviewer was skipped after ${howItEnded(s)}${reqs} <!-- flow-safeguards-skip:${markerKey(s)} -->`;
 }
 
 export function upsertDecisionItems(

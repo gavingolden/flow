@@ -333,7 +333,7 @@ existing run, not to fabricate one. `--resume-from 8c` also takes
 `.browserItems`): it skips the command-item run and 8c.ii, still runs
 `flow-ui-validate` then `flow-ui-preflight`, drives only the listed items, then
 jumps to Step 12, recomputing the audit M/N from the live body.
-`--resume-from 3.5` on an artifact whose `escalation_tag` is `consolidator-safeguards-stop` first rewrites it to `status: "partial"`,
+`--resume-from 3.5` on an artifact whose `escalation_tag` is `consolidator-safeguards-stop` or `consolidator-missing-artifact` first rewrites it to `status: "partial"`,
 `escalation_tag: null`, `completed_steps: ["1", "1.5", "2", "3"]` (the named exception in `result-artifact-write-protocol.md`),
 then runs Step 3.5 in slim mode when `.flow-tmp/consolidator-safeguards-stopped` exists.
 
@@ -700,12 +700,12 @@ Wait for all spawned agents to complete before proceeding — the ungated
 lenses plus the diff-only intent-guess agent (§ Diff-only intent-guess
 agent below, unless skipped on delta re-entry), same fan-out message.
 
-**Safeguards-stop retry** (after the fan-out). A lens whose Task failed with a safeguards stop
-(failure text saved to `.flow-tmp/safeguards-stop-<lens>.txt`, `flow-safeguards parse` reports
-`stopped:true`) follows the lens shape of
+**Safeguards-stop retry** (once the fan-out, the delegated calls and any fallback wave are back).
+Each Task reviewer with no `agent-output-<lens>.json`, whatever its reply says, follows the lens
+shape of
 [safeguards-stop-retry.md](../flow-pipeline/references/safeguards-stop-retry.md): `lens-retry-plan`
-picks `respawn`, `delegated` or `skip`. This is at most one safeguards re-spawn per lens per
-invocation; a forced-route `fallback` is a skip record, never a Task.
+picks `respawn`, `delegated` or `skip`, then `flow-safeguards agent-lost` decides. This is at most one safeguards re-spawn per lens per
+invocation; a forced-route `fallback` is never a Task.
 
 ### Cross-model (Gemini) lens (optional, config-gated)
 
@@ -838,10 +838,10 @@ may write `scope_verdict` to `$ARTIFACT_PATH` (see
 
 After the subagent returns:
 
-1. **Existence check**: `test -s "$ARTIFACT_PATH"`. On a missing or empty artifact, a safeguards stop (failure text
-   to `.flow-tmp/safeguards-stop-consolidator.txt`, `flow-safeguards parse` gives `stopped:true`) follows the Consolidator
-   shape in [safeguards-stop-retry.md](../flow-pipeline/references/safeguards-stop-retry.md): at most one safeguards
-   re-spawn inside this exemption; a marker already present at Step 3.5 start makes the first spawn slim (step 5 there). Any other missing artifact escalates `NEEDS HUMAN: consolidator-missing-artifact`
+1. **Existence check**: `test -s "$ARTIFACT_PATH"`. A missing or empty artifact is the retry trigger, whatever the reply says
+   (a `pr-review-result.json` already marked `escalated` is kept, nothing is retried): follow the Consolidator
+   shape in [safeguards-stop-retry.md](../flow-pipeline/references/safeguards-stop-retry.md): `flow-safeguards agent-lost` decides, at most one safeguards
+   re-spawn inside this exemption; a marker already present at Step 3.5 start makes the first spawn slim. Only `action: give-up` writes the escalation,
    per its recipe in [references/escalation-recipes.md](references/escalation-recipes.md).
 2. **Schema validation**: `flow-agent-finding-schema --validate "$ARTIFACT_PATH"`.
    On exit 1, escalate `NEEDS HUMAN: consolidator-schema-failure` per the
@@ -1548,7 +1548,7 @@ A `.flow-tmp/bundle-check.json` residue candidate with adjacency `blocked` adds 
 `- [ ] DECISION: the review's "<blocked finding's subject>" test was weakened (<rejected alternative's considered_approach> was dropped) because <pattern> is still unfixed (<why_not_fixed>) — fix it in this PR or accept the weaker test`
 Test Step (the blocked finding's subject comes from `consolidator-result.json`; never the raw `finding_id`); other residue does not gate.
 
-Safeguards sync: append `flow-safeguards note --log "$WORKTREE/.flow-tmp/safeguards-retries.jsonl"` output to the body, replacing any prior safeguards callout (idempotent), and run `flow-safeguards decision-items --body-file .flow-tmp/body.md --skips .flow-tmp/lens-skip-*.json` (mandatory lenses only) to upsert one `DECISION` Test Step per skipped lens.
+Safeguards sync: append `flow-safeguards note --log "$WORKTREE/.flow-tmp/safeguards-retries.jsonl"` output to the body, replacing any prior `Agent stops and retries in this run` or `Safeguards stops in this run` callout (idempotent), and run `flow-safeguards decision-items --body-file .flow-tmp/body.md --skips .flow-tmp/lens-skip-*.json` (mandatory lenses only) to upsert one `DECISION` Test Step per skipped lens.
 
 ### 11e. Resolution
 
