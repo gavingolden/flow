@@ -7,7 +7,8 @@ const CONFIDENCE = /\s*\[confidence:([^\]]*)\]/gi;
 
 export function chatPickLine(saved: string): string {
   const bare = stripAnchors(saved);
-  const level = /\[confidence:([^\]]*)\]/i.exec(bare)?.[1].trim();
+  const [tag] = bare.matchAll(CONFIDENCE);
+  const level = tag?.[1].trim();
   const line = bare
     .replace(CONFIDENCE, "")
     .trim()
