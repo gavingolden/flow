@@ -100,11 +100,25 @@ describe("parseAgentFailure other causes", () => {
     "Please run /login",
     "flow-agent-finding-schema is outdated",
   ])("should keep the retry when a long reply only quotes %s", (quoted) => {
-    const text = `${"I reviewed the error handling. ".repeat(30)}The test expects "${quoted}".`;
+    const prose = "I reviewed the error handling. ".repeat(15);
+    const text = `${prose}The test expects "${quoted}". ${prose}`;
     expect(parseAgentFailure(text)).toEqual({
       stopped: false,
       cause: "unknown",
     });
+  });
+
+  it("should still read a limit placed before or after a long partial reply", () => {
+    const prose = "I reviewed the error handling. ".repeat(30);
+    const limit = "You've hit your weekly limit.";
+    for (const text of [`${limit} ${prose}`, `${prose}${limit}`]) {
+      expect(parseAgentFailure(text)).toEqual({
+        stopped: false,
+        cause: "other",
+        retryable: false,
+        detail: limit,
+      });
+    }
   });
 
   it("should prefer the limit over a paraphrased safety stop", () => {

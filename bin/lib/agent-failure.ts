@@ -40,9 +40,10 @@ const OTHER_CAUSES: { retryable: boolean; pattern: RegExp }[] = [
   { retryable: true, pattern: /your computer went to sleep/i },
 ];
 
-// The harness's own error reply is short. A longer one is the agent's writing,
-// where a quoted limit or sign-in message must not cost it the retry.
-const ERROR_REPLY_MAX = 600;
+// The harness puts its own error before or after the agent's words. In the
+// middle of a long reply, a limit or sign-in message is only being quoted and
+// must not cost the agent its retry.
+const ERROR_EDGE = 300;
 
 const VERB = "(?:stopped|cut off|cut short|interrupted|withheld)";
 
@@ -91,8 +92,12 @@ export function parseAgentFailure(text: string): AgentFailure {
   const flat = text.replace(/\s+/g, " ");
   if (VENDOR_STOPS.some((p) => p.test(flat))) return stop(flat);
   for (const { retryable, pattern } of OTHER_CAUSES) {
-    if (!retryable && flat.length > ERROR_REPLY_MAX) continue;
-    const match = pattern.exec(flat);
+    const match = [...flat.matchAll(new RegExp(pattern, "gi"))].find(
+      (m) =>
+        retryable ||
+        m.index < ERROR_EDGE ||
+        m.index + m[0].length > flat.length - ERROR_EDGE,
+    );
     if (match) {
       return {
         stopped: false,
