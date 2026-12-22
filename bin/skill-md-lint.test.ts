@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseAgentFailure } from "./lib/agent-failure";
 import picomatch from "picomatch";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -13632,6 +13633,16 @@ describe("consolidator safeguards-stop recovery contracts", () => {
       "--text-file .flow-tmp/safeguards-stop-lens-<lens>.txt",
     );
     expect(text).not.toContain("safeguards-stop-<lens>.txt");
+  });
+
+  it("the outdated-helper sentence the combining agent returns is not retried", () => {
+    const sentence = /`(flow-agent-finding-schema is outdated[^`]*)`/.exec(
+      flat("skills/pipeline/flow-consolidator-instructions/SKILL.md"),
+    )?.[1];
+    expect(parseAgentFailure(sentence ?? "")).toMatchObject({
+      cause: "other",
+      retryable: false,
+    });
   });
 
   it("the retry line is identical in the contract and the combining agent's instructions", () => {

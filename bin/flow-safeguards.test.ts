@@ -18,7 +18,7 @@ import {
   type EditEntry,
 } from "./lib/safeguards-retry";
 import {
-  latestBySite,
+  withoutClosedRetries,
   parseRetryLog,
   renderSafeguardsNote,
   validateRetryRecord,
@@ -462,7 +462,10 @@ describe("renderSafeguardsNote", () => {
     };
     const later = { ...retrying, at: "2026-11-11T00:00:00Z" };
     const done = { ...rec, closes: later.at, at: "2026-11-11T00:01:00Z" };
-    expect(latestBySite([retrying, later, done])).toEqual([retrying, done]);
+    expect(withoutClosedRetries([retrying, later, done])).toEqual([
+      retrying,
+      done,
+    ]);
   });
 });
 
@@ -498,6 +501,7 @@ describe("retry records", () => {
 
   it.each([
     ["site", { site: "lens:" }],
+    ["site", { site: "lens:/../name" }],
     ["site", { site: "other" }],
     ["firstRequestId", { firstRequestId: 3 }],
     ["shape", { shape: "bogus" }],
@@ -815,6 +819,11 @@ describe("CLI", () => {
         outcome: "not-retried",
         retried: false,
       });
+    });
+
+    it("refuses a reviewer's head sha that is not a commit", () => {
+      const r = lost(worktree(), "lens:security", ["--head-sha", "HEAD"]);
+      expect(r.status).toBe(2);
     });
 
     it("warns when the failure text file cannot be read", () => {

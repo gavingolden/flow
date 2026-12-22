@@ -187,6 +187,9 @@ function run(cmd: string | undefined, argv: string[]): void {
       const headSha = flags.site.startsWith("lens:")
         ? need(v["head-sha"], "head-sha")
         : v["head-sha"];
+      if (headSha !== undefined && !/^[0-9a-f]{7,40}$/i.test(headSha)) {
+        throw new UsageError("--head-sha must be a commit id");
+      }
       console.log(
         JSON.stringify(
           runAgentLost({

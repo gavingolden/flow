@@ -46,9 +46,7 @@ export const asCause = (v: unknown): Cause => (isCause(v) ? v : "unknown");
 
 export const isSite = (v: unknown): v is RetryRecord["site"] =>
   typeof v === "string" &&
-  (v === "coder" ||
-    v === "consolidator" ||
-    (v.startsWith("lens:") && v.length > 5));
+  (v === "coder" || v === "consolidator" || /^lens:[a-z-]+$/.test(v));
 
 const isStrArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === "string");
@@ -116,7 +114,7 @@ export function parseRetryLog(jsonl: string): RetryRecord[] {
 
 // Only the record that names a `retrying` one closes it: a retry whose result
 // was never recorded stays in the note.
-export function latestBySite(records: RetryRecord[]): RetryRecord[] {
+export function withoutClosedRetries(records: RetryRecord[]): RetryRecord[] {
   return records.filter(
     (r) =>
       r.outcome !== "retrying" ||
@@ -177,7 +175,7 @@ export function renderSafeguardsNote(records: RetryRecord[]): string {
   });
   if (unique.length === 0) return "";
   const lines = ["[!NOTE]", "**Agent stops and retries in this run**", ""];
-  for (const r of latestBySite(unique)) {
+  for (const r of withoutClosedRetries(unique)) {
     // The first attempt's detail lives on the `retrying` record it closed.
     const started = unique.find(
       (p) => p.site === r.site && p.at === r.closes && p.outcome === "retrying",

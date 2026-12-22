@@ -26,7 +26,7 @@ its missing result, not by the wording.
 | Reviewer (Task) | its result file is missing or empty                                                              |
 | Code-edit agent | the result is missing, invalid or partial **and** the text is a recognised stop (`stopped:true`) |
 
-A present result is never retried. The text is read only after the result
+A complete result is never retried. The text is read only after the result
 check, and only to name the cause. Then, in this order:
 
 1. An escalation the agent already saved wins: leave it and retry nothing.
