@@ -27,15 +27,31 @@ function nextOpener(line: string, from: number, skipQuoted = false): number {
   return opener.exec(line)?.index ?? line.length;
 }
 
+function bracketsBalanced(text: string): boolean {
+  let depth = 0;
+  for (const c of text) {
+    if (c === "[") depth++;
+    else if (c === "]" && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
 /** Index of the `]` closing the tag, or -1 when another tag or the line end comes first. */
 function closingBracket(line: string, from: number, quotes: boolean): number {
   let depth = 0;
-  const opener = nextOpener(line, from, quotes);
+  let opener = nextOpener(line, from, quotes);
   for (let i = from; i < opener; i++) {
     const c = line[i];
     if (quotes && c === '"') {
       const close = line.indexOf('"', i + 1);
-      if (close !== -1 && close < opener) i = close;
+      if (close === -1) continue;
+      if (close < opener) {
+        i = close;
+      } else if (bracketsBalanced(line.slice(i + 1, close))) {
+        // A whole tag quoted mid-search; a stray quote's span has the anchor's lone `]`.
+        i = close;
+        opener = nextOpener(line, close + 1, true);
+      }
     } else if (c === "[") {
       depth++;
     } else if (c === "]") {
@@ -70,7 +86,9 @@ export function stripAnchors(line: string): string {
     out += line.slice(from, a.start).trimEnd();
     from = a.end;
   }
-  return out + line.slice(from);
+  const rest = line.slice(from);
+  const unclosed = rest.search(/\[anchor:/i);
+  return out + (unclosed === -1 ? rest : rest.slice(0, unclosed).trimEnd());
 }
 
 export function pickBasis(line: string): string | null {

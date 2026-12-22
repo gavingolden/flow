@@ -66,8 +66,8 @@ describe("renderPickLines", () => {
     const digest = [
       question(
         "Q1",
-        "  Recommended: a — starts here",
-        "    and wraps [confidence: high] [anchor: taste: short]",
+        "  Recommended: a [confidence: high] [anchor: taste: short] — starts here",
+        "    and wraps",
         "  Flips if: never.",
       ),
       "Q2. Old? — ANSWERED: 1a",
@@ -106,6 +106,11 @@ describe("renderPickLines", () => {
     [
       "a pick that only begins with none",
       "  Recommended: none of these",
+      noBasis,
+    ],
+    [
+      "a basis wrapped onto a second line",
+      "  Recommended: a — x\n    [anchor: taste: short]",
       noBasis,
     ],
     [

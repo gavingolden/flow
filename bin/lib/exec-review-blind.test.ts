@@ -294,6 +294,19 @@ describe("blindRound and the basis", () => {
   });
 });
 
+describe("blindRound and an unclosed anchor", () => {
+  it("should stay readable and drop the basis text", () => {
+    const r = blindRound(
+      asked("  Recommended: a — x").replace(
+        /^( +a\).*)$/m,
+        "$1 [anchor: read bin/secret.ts:62",
+      ),
+    );
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.text).not.toContain("secret");
+  });
+});
+
 describe("openPickLines", () => {
   const digest = asked(
     "  Recommended: a — first part",
@@ -307,6 +320,7 @@ describe("openPickLines", () => {
         id: "Q1",
         saved:
           "Recommended: a — first part second part [anchor: taste: short names]",
+        first: "  Recommended: a — first part",
         none: false,
       },
     ]);

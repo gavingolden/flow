@@ -33,6 +33,16 @@ describe("findAnchor", () => {
       '[anchor: searched "[confidence: high]" in skills: 12 hits]',
       'searched "[confidence: high]" in skills: 12 hits',
     ],
+    [
+      "a complete tag quoted mid-search",
+      '[anchor: searched "see [confidence: high]" in skills: 2 hits]',
+      'searched "see [confidence: high]" in skills: 2 hits',
+    ],
+    [
+      "a stray quote before a quoted span past the confidence tag",
+      '[anchor: 5" screen] [confidence: high] said "b"',
+      '5" screen',
+    ],
     ["an unbalanced open bracket", "[anchor: a[b] c", "a[b"],
     ["an upper-case tag", "[Anchor:  taste: short ]", "taste: short"],
   ])("should read %s", (_name, line, text) => {
@@ -51,6 +61,10 @@ describe("findAnchor", () => {
 });
 
 describe("stripAnchors", () => {
+  it("should drop an anchor that never closes through the line end", () => {
+    expect(stripAnchors("  a) one [anchor: read bin/x.ts:62")).toBe("  a) one");
+  });
+
   it("should remove every anchor with its leading space and keep confidence", () => {
     expect(
       stripAnchors("pick [anchor: a/[x]] [confidence: low] end [anchor: b]"),

@@ -179,10 +179,13 @@ function readQuestion(
   };
 }
 
-/** Each open question's saved pick line, wrapped lines joined; `saved` is null when it has none. */
-export function openPickLines(
-  digest: string,
-): Array<{ id: string; saved: string | null; none: boolean }> {
+/** Each open question's pick line: `saved` joins wrapped lines, `first` is its first line; both null when it has none. */
+export function openPickLines(digest: string): Array<{
+  id: string;
+  saved: string | null;
+  first: string | null;
+  none: boolean;
+}> {
   const lines = digest.split("\n");
   return findBlocks(lines)
     .filter((b) => b.open)
@@ -190,12 +193,13 @@ export function openPickLines(
       const at = lines.findIndex(
         (l, i) => i > b.start && i < b.end && RECOMMENDED_LINE.test(l),
       );
-      if (at === -1) return { id: b.id, saved: null, none: false };
+      if (at === -1) return { id: b.id, saved: null, first: null, none: false };
       const saved = lines
         .slice(at, wrapEnd(lines, at, b.end))
         .map((l) => l.trim())
         .join(" ");
-      return { id: b.id, saved, none: PICK_NONE_OPEN.test(lines[at]) };
+      const none = PICK_NONE_OPEN.test(lines[at]);
+      return { id: b.id, saved, first: lines[at], none };
     });
 }
 

@@ -24,13 +24,14 @@ export function renderPickLines(digest: string): {
 } {
   const lines: string[] = [];
   const notes: string[] = [];
-  for (const { id, saved, none } of openPickLines(digest)) {
-    if (saved === null) {
+  for (const { id, saved, first, none } of openPickLines(digest)) {
+    if (saved === null || first === null) {
       notes.push(
         `pick-lines: ${id} has no Recommended: line; add one with its basis and save again`,
       );
     } else if (
-      pickBasis(saved) !== null ||
+      // First line only, as the triage save check reads it.
+      pickBasis(first) !== null ||
       (none && !/\[anchor:/i.test(saved))
     ) {
       lines.push(id, chatPickLine(saved));
