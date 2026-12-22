@@ -252,7 +252,7 @@ describe("decideLost", () => {
     expect(body).toContain(
       `skipped after it ended twice without a result (${why})`,
     );
-    expect(body).not.toContain("two safeguards stops");
+    expect(body).not.toContain("two safety stops");
   });
 
   it("should give a new round its own retry after one used in an earlier round", () => {

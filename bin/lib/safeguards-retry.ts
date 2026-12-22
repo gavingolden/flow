@@ -105,8 +105,8 @@ function howItEnded(s: SkippedLens): string {
   const [first = { cause: s.reason, detail: s.detail ?? null }, second] =
     s.attempts ?? [];
   const stops = [first, second].filter((a) => a?.cause === "safeguards-stop");
-  if (stops.length === 2) return "two safeguards stops";
-  if (!second && stops.length === 1) return "a safeguards stop";
+  if (stops.length === 2) return "two safety stops";
+  if (!second && stops.length === 1) return "a safety stop";
   const why = ({ cause, detail }: Attempt) =>
     cause === "other" && detail
       ? flattenDetail(detail)

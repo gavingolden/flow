@@ -95,6 +95,18 @@ describe("parseAgentFailure other causes", () => {
     });
   });
 
+  it.each([
+    "Usage limit reached",
+    "Please run /login",
+    "flow-agent-finding-schema is outdated",
+  ])("should keep the retry when a long reply only quotes %s", (quoted) => {
+    const text = `${"I reviewed the error handling. ".repeat(30)}The test expects "${quoted}".`;
+    expect(parseAgentFailure(text)).toEqual({
+      stopped: false,
+      cause: "unknown",
+    });
+  });
+
   it("should prefer the limit over a paraphrased safety stop", () => {
     const text =
       "You've hit your weekly limit. Earlier a safety classifier stopped my run.";
@@ -122,6 +134,7 @@ describe("parseAgentFailure other causes", () => {
 
   it("should keep the matched words when the sentence is very long", () => {
     const r = parseAgentFailure(`${"word ".repeat(100)}Usage limit reached`);
+    expect(r).toMatchObject({ retryable: false });
     if (r.cause !== "other") throw new Error("expected other");
     expect(r.detail).toBe("Usage limit reached");
   });

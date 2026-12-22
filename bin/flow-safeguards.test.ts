@@ -210,9 +210,9 @@ describe("upsertDecisionItems", () => {
   it("words one request id as a single stop and omits empty ids", () => {
     const one = upsertDecisionItems(body, [stopped(["req_1"])]);
     expect(one).toContain(
-      "reviewer was skipped after a safeguards stop (request req_1)",
+      "reviewer was skipped after a safety stop (request req_1)",
     );
-    expect(one).not.toContain("two safeguards stops");
+    expect(one).not.toContain("two safety stops");
     const none = upsertDecisionItems(body, [stopped([])]);
     expect(none).not.toContain("(request");
     expect(none).not.toContain("review lens");
@@ -220,9 +220,9 @@ describe("upsertDecisionItems", () => {
 
   it("the attempts win over the request-id count", () => {
     const two = upsertDecisionItems(body, [stopped([], 2)]);
-    expect(two).toContain("after two safeguards stops");
+    expect(two).toContain("after two safety stops");
     const one = upsertDecisionItems(body, [stopped(["a", "b"], 1)]);
-    expect(one).toContain("after a safeguards stop");
+    expect(one).toContain("after a safety stop");
   });
 
   const commitSkip = (headSha?: string) => ({
