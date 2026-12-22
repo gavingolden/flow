@@ -826,6 +826,12 @@ describe("CLI", () => {
       expect(r.status).toBe(2);
     });
 
+    it("prints no PR description when the body file is missing", () => {
+      const r = cli(["decision-items", "--body-file", "gone.md"], worktree());
+      expect(r.status).toBe(2);
+      expect(r.stdout).toBe("");
+    });
+
     it("warns when the failure text file cannot be read", () => {
       const cwd = worktree();
       expect(lost(cwd, "consolidator").stderr).toBe("");
@@ -887,6 +893,7 @@ describe("CLI", () => {
 
     it("names a dropped connection in the skip record, decision and PR note", () => {
       const cwd = worktree("API Error: Connection closed mid-response");
+      fs.writeFileSync(path.join(cwd, "b.md"), "## Test Steps\n");
       lost(cwd, "lens:security", ["--no-retry", "--head-sha", "abc1234def"]);
       const body = cli(
         ["decision-items", "--body-file", "b.md"].concat(

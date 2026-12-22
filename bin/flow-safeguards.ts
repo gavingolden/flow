@@ -293,7 +293,12 @@ function run(cmd: string | undefined, argv: string[]): void {
       return;
     }
     case "decision-items": {
-      const body = readText(need(v["body-file"], "body-file"));
+      // Never default to empty: the output replaces the PR description.
+      const bodyFile = need(v["body-file"], "body-file");
+      if (!fs.existsSync(bodyFile)) {
+        throw new UsageError(`--body-file does not exist: ${bodyFile}`);
+      }
+      const body = readText(bodyFile);
       const skipped = [...(v.skips ?? []), ...pos].flatMap((f) => {
         const j = readJsonOrNull(f) as {
           lens?: string;
