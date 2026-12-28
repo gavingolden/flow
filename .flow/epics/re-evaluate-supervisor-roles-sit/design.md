@@ -564,7 +564,7 @@ call instead of in the window.
 | Try it without it acting                                      | `flow manage --watch "<what to watch>"`                                                                                                                                   | a terminal                                                                                     |
 | Change what it covers                                         | "also cover pipeline X", "drive the reports epic too"                                                                                                                     | the orchestrator's window                                                                      |
 | It lists plans that were already waiting a week or more       | "drive these", or name the ones to leave                                                                                                                                  | the orchestrator's window                                                                      |
-| It escalates                                                  | "yes", or a redirect in your own words                                                                                                                                    | the orchestrator's window                                                                      |
+| It escalates                                                  | "yes", or a redirect in your own words. From `f10`, name the pipeline or the PR as well ("ok reports-page"), because chat shows only one line of the question             | the orchestrator's window                                                                      |
 | A PR has a step only you can judge, or changes a one-way file | "merge it, I checked the chart" (or tick the box on the PR and say "done"). When two PRs are waiting on you, each is shown with its number and you give it: "merge #1120" | the orchestrator's window                                                                      |
 | It has gone back and forth 5 times with one pipeline          | "yes" to its recommendation, or your own decision                                                                                                                         | the orchestrator's window                                                                      |
 | An epic must change                                           | "add X to the epic before f4", "drop f6"                                                                                                                                  | the orchestrator's window                                                                      |
@@ -1720,7 +1720,8 @@ records the helpers keep from their first day:
 3. `f9`, learning, beside `f3`, deleting grants and rulings.
 4. `f5`, epics as a mode, alone, and only after the trial above: a week on
    one repo with `f2` and `f4`. The five days of use ran without `f4`, so
-   they do not replace it; steps 2 and 3 fill the week.
+   they do not replace it; steps 2 and 3 fill the week. Which plan-approval
+   setting the week runs in is Q55.
 5. `f13`, the review across pipelines, beside `f7`, the follow-up ledger.
 6. `f6`, epic changes through reviewed PRs.
 7. `f14`, accept by handle, beside `f15`, the review of an epic design.
@@ -1968,24 +1969,32 @@ sections 3.9 and D3 describe. At first questions the judge only advises,
 blind to the pipeline's picks. The features below are written for both
 settings. Until `f5`, the driver of an epic decides only for its own epic's
 pipelines and sends what it writes itself; an owner who wants standalone
-plans approved unattended sets `decide`.
+plans approved unattended sets `decide`. This machine's
+config sets no value, so as far as it shows the five days ran in `advise`:
+they tested the judge's advice, not plans approved for the owner (Q55).
+
+**Facts that have moved since they were written above.** The default daily
+limit is now $300, not $20 (D4, D12). Judge calls have returned verdicts in
+use, one at about $0.80, so "none has in the field" no longer holds (D3, plan
+risks); what a real packet costs at the gate is still unknown. The rule on
+runnable test steps is at `references/output-style.md:199`, not `:154` (D5).
 
 **Related open issues,** listed here so that they are tracked in one place.
 They stay GitHub issues, and a feature closes one only if its own plan says
 so. The last three are defects of the gate or of a pipeline, not gaps in the
 orchestrator.
 
-| Issue | About                                                                    | Touches                                                                  |
-| ----- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| #1127 | A good verdict becomes an escalation when the state is read mid-write    | `f11` takes it                                                           |
-| #1143 | An eval that an escalation is shown word for word                        | `f10`: code writes that text, which may leave only the chat line to test |
-| #1158 | A different-model reader for the first-questions opinion                 | `f11`; not built there                                                   |
-| #1139 | The plan's mechanical checks run before the plan pause                   | `f11`, `f4`: same pause; not built there                                 |
-| #1114 | Pruning the per-repo logs and decision folders                           | `f10`, `f13` and `f15` add to what grows                                 |
-| #1006 | The product brief is longer than the 4,000 characters every reader takes | `f13` and `f15` read it, and each says how it copes                      |
-| #1075 | A stale design review leaves no box to tick                              | the gate, `f4`; no feature here builds it                                |
-| #1074 | A comment-only change to a screen file asks for a design review          | the gate; no feature here builds it                                      |
-| #984  | The stop guard blocks the first stop while a background agent runs       | the pipeline's own guard; no feature here builds it                      |
+| Issue | About                                                                    | Touches                                                                                              |
+| ----- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| #1127 | A good verdict becomes an escalation when the state is read mid-write    | `f11` takes it                                                                                       |
+| #1143 | An eval that an escalation is shown word for word                        | `f10`: code writes that text, which may leave only the chat line to test                             |
+| #1158 | A different-model reader for the first-questions opinion                 | `f11`; not built there                                                                               |
+| #1139 | The plan's mechanical checks run before the plan pause                   | `f11`, `f4`: same pause; not built there                                                             |
+| #1114 | Pruning the per-repo logs and decision folders                           | `f10`, `f13` and `f15` add to what grows                                                             |
+| #1006 | The product brief is longer than the 4,000 characters every reader takes | `f13` and `f15` read it, and each says how it copes; the wave packet `f5` reuses is cut the same way |
+| #1075 | A stale design review leaves no box to tick                              | the gate, `f4`; no feature here builds it                                                            |
+| #1074 | A comment-only change to a screen file asks for a design review          | the gate; no feature here builds it                                                                  |
+| #984  | The stop guard blocks the first stop while a background agent runs       | the pipeline's own guard; no feature here builds it                                                  |
 
 ## 4. Feature decomposition
 
@@ -2190,7 +2199,7 @@ graph TD
 The owner has settled every question that needed him, over five rounds;
 none must be answered before approval. What remains are questions with a
 recommended default, which stands unless the owner says otherwise, then
-the closed ones, a line each so that references still resolve. Q49 to Q54
+the closed ones, a line each so that references still resolve. Q49 to Q55
 came with the amendment of 2026-12-28. The
 questions as put to him are in `design-history.md`. Numbers are unchanged.
 
@@ -2267,6 +2276,9 @@ questions as put to him are in `design-history.md`. Numbers are unchanged.
 - **Q54. The order asked for, or one with fewer shared files?** Both cross-model reviewers and a product critique of this amendment's plan raised it; no edge changes either way. **Recommended:** the owner's call; the file keeps the order asked for. The alternative: `f10` beside `f3`, then `f4` beside `f12`, then `f11` beside `f14`, then `f9`, with the rest as asked. It keeps two at a time, keeps the four features that edit the wake protocol, send path and status report mostly apart, and brings one-word acceptance forward from step 7 to step 3, since it needs only `f10` and `f3`. What `f3` shares with `f10` was not checked. [confidence: medium] [anchor: weighing: risk — `f4` and `f10` both edit the status report and the wake protocol]
   - **Stakes:** user — with the order as asked, pasting suggestions by hand goes on until after `f6`, and the first pair will need a rebase.
   - **Flips if:** the owner wants `f4` merged as early as possible so that the week of use starts.
+- **Q55. Which plan-approval setting does the week before `f5` run in?** Both cross-model reviewers of this amendment raised it. **Recommended:** `decide`, for that week — with `advise` the owner still approves every plan, so the week would test advice again and not whether the orchestrator can approve in the owner's place, which is what `f5` builds on. The setting is one line in `~/.flow/config.json`, covers every repo on the machine, and is undone by removing it. [confidence: medium] [anchor: bin/lib/manager-config.ts:22]
+  - **Stakes:** both — in `decide` a plan the owner would have stopped can start building, at about $46 a run until it is stopped; in `advise` the epic features rest on approvals nobody has tried.
+  - **Flips if:** the owner wants to keep approving every plan for good; then `f5` should be planned around advice.
 
 **Closed.**
 
@@ -2475,6 +2487,32 @@ Overridden:
 - **W4 (both). Cut production checks; fold `f3` into `f2`; start `f5` and `f6` sooner; cut the hold; cut drafted flow issues; `parkedAfterDays` as a constant.** Each was decided by the owner or overridden in an earlier round for reasons that still hold; `f5` needs `f4`'s release.
 - **W5 (Gemini). Gate a PR on auto whose changed files differ from its plan's task list.** Pipelines routinely touch files a plan does not name, and the owner chose to respect the flag. G1's condition check covers the field case.
 - **W6 (Gemini). More destructive verbs in the word list; exempt test assertions.** Left to `f2`'s plan, with the logged record.
+
+### Cross-model review of the 2026-12-28 amendment (AGY)
+
+Gemini 4 Carbon (Medium) and Claude Opus 5.5 (High), deep tier, each 7/7
+lenses, on the amended design. "Both" marks a point the two raised
+independently. Only points about the amendment were in scope: those against
+decisions the owner had already settled (the auto-merge flag, the
+infrastructure screen, the second model at the gate, judging at the edge)
+were not reopened. The same two models had reviewed the amendment's plan
+first; what that changed is already in the text above.
+
+Accepted:
+
+- **A1 (both).** The five days ran with plan approval set to advise, so they did not test the orchestrator approving for the owner. Section 3.20 says so, and Q55 asks which setting the week before `f5` uses.
+- **A2 (Gemini).** A bare "yes" no longer answers an escalation once `f10` shows it as one line. Section 3.9 says what to type, and `f10` prints the exact reply.
+- **A3 (Opus).** Three facts written earlier in this document have moved. Section 3.20 lists them; the merged features' text is left as it was.
+- **A4 (Gemini).** The product brief is cut in the packet `f5` reuses as well. Noted at issue #1006.
+- **A5 (both).** `f4`, `f10`, `f11` and `f12` share files. Already Q54; the order is the owner's.
+
+Overridden:
+
+- **X1 (both). Cut or defer `f12`, `f13`, `f14` and `f15`.** The owner asked for each by name after using the orchestrator. They come after what they need, most of them after the week of use, and an unstarted feature can still be dropped.
+- **X2 (both). One note in place of up to 3 rounds.** The owner asked for up to 3, at both pauses. At most one message may change the plan, an opinion with nothing new is not sent, and the owner may answer at any time.
+- **X3 (Gemini). No marked advice from the window.** It is Q49, with the recommendation and what would change it.
+- **X4 (both). Put epics before the owner brief, or build `f4` alone.** Not the owner's order. `f5` waits for the week of use in any order.
+- **X5 (both). Count the window's own spend toward the day's limit.** Outside this amendment; the trial reads that spend (section 3.16).
 
 ## Recommendation
 
