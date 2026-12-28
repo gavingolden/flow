@@ -29,7 +29,28 @@
     "f7-followups": {
       "status": "not-started"
     },
+    "f7b-fold-into-epic": {
+      "status": "not-started"
+    },
     "f9-learning": {
+      "status": "not-started"
+    },
+    "f10-owner-brief": {
+      "status": "not-started"
+    },
+    "f11-review-reaches-pipeline": {
+      "status": "not-started"
+    },
+    "f12-verdict-in-tmux": {
+      "status": "not-started"
+    },
+    "f13-portfolio-review": {
+      "status": "not-started"
+    },
+    "f14-accept-by-handle": {
+      "status": "not-started"
+    },
+    "f15-epic-design-review": {
       "status": "not-started"
     }
   }
