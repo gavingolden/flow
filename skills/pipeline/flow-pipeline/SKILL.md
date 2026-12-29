@@ -130,9 +130,9 @@ Stay in-process for skills; shell out for scripts; never delegate.
 > **You only auto-create GitHub issues from the named sites.**
 
 > **You never silently retry past the documented caps.** Verify: 3
-> outer attempts. CI-fix loop: 3 total. Review-fix loop: 2 total.
-> Past these, escalate `NEEDS HUMAN: <reason>` and end. The
-> per-step cap table is in `references/failure-recovery.md`.
+> outer attempts. CI-fix loop: 3 failed in a row. Review-fix loop: 2
+> since the owner's last reply. Past these, escalate `NEEDS HUMAN:
+> <reason>` and end. Cap table: `references/failure-recovery.md`.
 
 > **You never edit code in the main repo's worktree.**
 

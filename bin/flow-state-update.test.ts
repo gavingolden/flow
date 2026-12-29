@@ -59,7 +59,7 @@ describe("parseArgs", () => {
   it("requires at least one update flag (empty argv)", () => {
     expect(parseArgs([])).toEqual({
       error:
-        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop is required",
+        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop, --reset-loops is required",
     });
   });
 
@@ -75,7 +75,7 @@ describe("parseArgs", () => {
   it("requires at least one update flag", () => {
     expect(parseArgs(["foo"])).toEqual({
       error:
-        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop is required",
+        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop, --reset-loops is required",
     });
   });
 
@@ -1527,7 +1527,7 @@ describe("parseArgs --slug flag", () => {
     const result = parseArgs(["--slug", "csv-export"]);
     expect(result).toEqual({
       error:
-        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop is required",
+        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop, --reset-loops is required",
     });
   });
 
@@ -1625,5 +1625,74 @@ describe(checkWorktreeBranch, () => {
       actual: "actual",
     });
     fx.cleanup();
+  });
+});
+
+describe("fix-loop resets", () => {
+  const SPENT = { ciFix: 3, reviewFix: 2 };
+  const loopsOf = () => readState("csv-export", dir)?.loops;
+
+  it.each(["needs-human", "gated"])(
+    "leaving %s for verifying clears both counts",
+    (phase) => {
+      seed("csv-export", { phase, loops: SPENT });
+      expect(runUpdate(["csv-export", "--phase", "verifying"], dir)).toBe(0);
+      expect(loopsOf()).toEqual({ ciFix: 0, reviewFix: 0 });
+    },
+  );
+
+  it("--reset-loops alone clears both and keeps every other field", () => {
+    expect(parseArgs(["--reset-loops"])).toEqual({ resetLoops: true });
+    seed("csv-export", {
+      phase: "implementing",
+      pr: 142,
+      answer: "yes",
+      loops: SPENT,
+    });
+    const before = readState("csv-export", dir);
+    expect(runUpdate(["csv-export", "--reset-loops"], dir)).toBe(0);
+    expect(readState("csv-export", dir)).toEqual({
+      ...before,
+      loops: { ciFix: 0, reviewFix: 0 },
+      updatedAt: expect.any(String),
+    });
+  });
+
+  it("three fix rounds with no owner pause and no green read 3", () => {
+    seed("csv-export", { phase: "ci-wait" });
+    for (let round = 0; round < 3; round++) {
+      runUpdate(
+        ["csv-export", "--phase", "implementing", "--increment-loop", "ciFix"],
+        dir,
+      );
+      runUpdate(["csv-export", "--phase", "ci-wait"], dir);
+    }
+    expect(loopsOf()).toEqual({ ciFix: 3, reviewFix: 0 });
+  });
+
+  it("restarts the count at 1 after the owner answers a spent cap (PR 1375)", () => {
+    seed("csv-export", {
+      phase: "needs-human",
+      loops: { ciFix: 3, reviewFix: 0 },
+    });
+    runUpdate(["csv-export", "--phase", "verifying"], dir);
+    expect(loopsOf()?.ciFix).toBe(0);
+    runUpdate(["csv-export", "--increment-loop", "ciFix"], dir);
+    expect(loopsOf()?.ciFix).toBe(1);
+  });
+
+  it("resets before incrementing when one call does both", () => {
+    seed("csv-export", { phase: "needs-human", loops: SPENT });
+    runUpdate(
+      ["csv-export", "--phase", "verifying", "--increment-loop", "ciFix"],
+      dir,
+    );
+    expect(loopsOf()).toEqual({ ciFix: 1, reviewFix: 0 });
+  });
+
+  it("cancelling a stopped pipeline keeps the counts", () => {
+    seed("csv-export", { phase: "needs-human", loops: SPENT });
+    expect(runUpdate(["csv-export", "--phase", "cancelled"], dir)).toBe(0);
+    expect(loopsOf()).toEqual(SPENT);
   });
 });

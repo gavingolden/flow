@@ -844,6 +844,17 @@ describe("fix-loop cap wiring lint (state.json counters, not context)", () => {
       }
     },
   );
+
+  it("mid-flight redirects clear the counts for work requested mid-run", () => {
+    const redirects = fs.readFileSync(
+      path.join(
+        path.dirname(SKILL_MD_PATH),
+        "references/phases/mid-flight-redirects.md",
+      ),
+      "utf8",
+    );
+    expect(redirects).toContain("flow-state-update --reset-loops");
+  });
 });
 
 describe("pipeline-snapshot wiring lint", () => {

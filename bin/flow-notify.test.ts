@@ -395,10 +395,43 @@ function makeDeps(
       calls.push({ cmd, args });
     },
     resolveSlug: () => null,
+    hasUnpushedFix: () => false,
     calls,
     ...overrides,
   };
 }
+
+describe("dispatch — ci-fix-exhausted with an unpushed commit", () => {
+  const args = {
+    status: "needs-human",
+    slug: "csv-export",
+    tag: "ci-fix-exhausted",
+  };
+
+  function message(deps: ReturnType<typeof makeDeps>): string {
+    dispatch(args, deps);
+    return deps.calls[0].args[1];
+  }
+
+  it("leads with 'Reply push' when a commit is unpushed", () => {
+    const hasUnpushedFix = vi.fn(() => true);
+    expect(message(makeDeps({ hasUnpushedFix }))).toContain("Next: Reply push");
+    expect(hasUnpushedFix).toHaveBeenCalledWith("csv-export");
+  });
+
+  it("keeps the usual headline otherwise", () => {
+    expect(message(makeDeps())).toContain(
+      `Next: ${nextActionHeadline("ci-fix-exhausted")}`,
+    );
+  });
+
+  it("does no lookup for another tag or with notifications off", () => {
+    const hasUnpushedFix = vi.fn(() => true);
+    dispatch({ ...args, tag: "ci-hang" }, makeDeps({ hasUnpushedFix }));
+    dispatch(args, makeDeps({ hasUnpushedFix, env: {} }));
+    expect(hasUnpushedFix).not.toHaveBeenCalled();
+  });
+});
 
 describe("dispatch", () => {
   it("is a no-op when FLOW_NOTIFY is unset", () => {
