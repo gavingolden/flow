@@ -844,6 +844,17 @@ describe("fix-loop cap wiring lint (state.json counters, not context)", () => {
       }
     },
   );
+
+  it("mid-flight redirects clear the counts for work requested mid-run", () => {
+    const redirects = fs.readFileSync(
+      path.join(
+        path.dirname(SKILL_MD_PATH),
+        "references/phases/mid-flight-redirects.md",
+      ),
+      "utf8",
+    );
+    expect(redirects).toContain("flow-state-update --reset-loops");
+  });
 });
 
 describe("pipeline-snapshot wiring lint", () => {
@@ -6438,6 +6449,12 @@ describe("flow-pipeline SKILL.md ↔ TERMINAL_EXIT_TRANSITIONS cross-doc lint", 
   const awaitingHumanRow = content
     .split("\n")
     .find((line) => line.includes("| `awaiting-human` |"));
+
+  it("the awaiting-human row offers `push` at a ci-fix-exhausted pause", () => {
+    expect(awaitingHumanRow).toContain(
+      "or `push` at a `ci-fix-exhausted` pause",
+    );
+  });
 
   it("the awaiting-human Resume-mode row was found (sanity check for the anchor above)", () => {
     expect(

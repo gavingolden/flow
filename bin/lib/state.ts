@@ -372,13 +372,14 @@ export type PipelineState = {
    */
   planReview?: PlanReviewRecord;
   /**
-   * Fix-loop counters the supervisor's steps 7 and 8 enforce: how many
-   * CI-fix and review-fix re-entries have run this pipeline, against
-   * budgets of 3 (ciFix) and 2 (reviewFix). A plain state write via
-   * `flow-state-update --increment-loop`, never reset except by a fresh
-   * pipeline — absence means no fix loop has run yet (equivalent to
-   * `{ciFix: 0, reviewFix: 0}`), so the caps survive a compaction or a
-   * resume, and a wiped `.flow-tmp/` (worktree-scoped, unlike this file).
+   * Fix-loop counters the supervisor's steps 7 and 8 enforce: CI-fix and
+   * review-fix failures in a row, against budgets of 3 (ciFix) and 2
+   * (reviewFix), bumped via `flow-state-update --increment-loop`. ciFix is
+   * cleared by `flow-ci-check` on a green proceed verdict; both are cleared
+   * when `flow-state-update` leaves an owner pause or gets `--reset-loops`
+   * (`bin/lib/fix-loops.ts`). Absence means zero (`{ciFix: 0,
+   * reviewFix: 0}`), so the caps survive a compaction or a resume, and a
+   * wiped `.flow-tmp/` (worktree-scoped, unlike this file).
    */
   loops?: { ciFix: number; reviewFix: number };
   /**

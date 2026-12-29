@@ -12,12 +12,16 @@
  *                              [--pr-url <url>] [--worktree <path>] [--auto-merge | --no-auto-merge]
  *                              [--session-id <value>] [--answer <text> | --answer-stdin]
  *                              [--interview-stdin] [--increment-loop <ciFix|reviewFix>]
- *                              [--slug <slug>] [--force]
+ *                              [--reset-loops] [--slug <slug>] [--force]
  *
  * `--increment-loop <ciFix|reviewFix>` bumps `state.loops.<key>` by one
  * (absent `loops` starts at `{ciFix: 0, reviewFix: 0}` before the bump),
  * preserving every other field. Stands alone or combines with `--phase`;
  * any other key is rejected at the parse boundary.
+ *
+ * `--reset-loops` zeros both counters, for work the owner requests mid-run; a
+ * `--phase` write that leaves an owner pause does the same on its own
+ * (`lib/fix-loops.ts`). Either reset happens before `--increment-loop`.
  *
  * `--phase-outcome <text>` records a short outcome string on the phaseLog
  * entry appended by the same `--phase` write (no-op without `--phase`).
@@ -65,6 +69,7 @@ import {
   appendPhaseLog,
   type PipelineState,
 } from "./lib/state";
+import { clearedLoops, loopsAfterPhaseWrite } from "./lib/fix-loops";
 import { flowStateDir } from "./lib/paths";
 import { publishStateBadges } from "./lib/tmux";
 import { resolveSlugAmbient } from "./lib/session-identity";
@@ -99,6 +104,8 @@ type Args = {
   force?: boolean;
   /** The fix-loop counter key to increment by one, when `--increment-loop <key>` is passed. */
   incrementLoop?: "ciFix" | "reviewFix";
+  /** true when `--reset-loops` was passed: zero both fix-loop counters. */
+  resetLoops?: boolean;
 };
 
 /**
@@ -144,6 +151,10 @@ export function parseArgs(argv: string[]): Args | { error: string } {
     }
     if (flag === "--force") {
       out.force = true;
+      continue;
+    }
+    if (flag === "--reset-loops") {
+      out.resetLoops = true;
       continue;
     }
     const value = rest[i + 1];
@@ -223,11 +234,12 @@ export function parseArgs(argv: string[]): Args | { error: string } {
     out.answer === undefined &&
     !out.answerStdin &&
     !out.interviewStdin &&
-    out.incrementLoop === undefined
+    out.incrementLoop === undefined &&
+    !out.resetLoops
   ) {
     return {
       error:
-        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop is required",
+        "at least one of --phase, --pr, --pr-url, --worktree, --auto-merge, --no-auto-merge, --session-id, --answer, --answer-stdin, --interview-stdin, --increment-loop, --reset-loops is required",
     };
   }
   return out;
@@ -257,14 +269,17 @@ export function applyUpdate(
   const reap = TERMINAL_PHASE_SET.has(resolvedPhase)
     ? existing.reap
     : undefined;
+  const afterReset = args.resetLoops
+    ? clearedLoops(existing.loops)
+    : loopsAfterPhaseWrite(existing.phase, resolvedPhase, existing.loops);
   const loops =
     args.incrementLoop !== undefined
       ? {
-          ciFix: existing.loops?.ciFix ?? 0,
-          reviewFix: existing.loops?.reviewFix ?? 0,
-          [args.incrementLoop]: (existing.loops?.[args.incrementLoop] ?? 0) + 1,
+          ciFix: afterReset?.ciFix ?? 0,
+          reviewFix: afterReset?.reviewFix ?? 0,
+          [args.incrementLoop]: (afterReset?.[args.incrementLoop] ?? 0) + 1,
         }
-      : existing.loops;
+      : afterReset;
   return {
     ...existing,
     phase: resolvedPhase,
@@ -326,7 +341,7 @@ export function runUpdate(
         "                                 [--pr-url <url>] [--worktree <path>] [--auto-merge | --no-auto-merge]\n" +
         "                                 [--session-id <value>] [--answer <text> | --answer-stdin]\n" +
         "                                 [--interview-stdin] [--increment-loop <ciFix|reviewFix>]\n" +
-        "                                 [--slug <slug>] [--force]",
+        "                                 [--reset-loops] [--slug <slug>] [--force]",
     );
     return 2;
   }
@@ -433,6 +448,18 @@ export function runUpdate(
 
   const next = applyUpdate(existing, parsed);
   writeState(next, dir);
+
+  const spent = existing.loops;
+  if (
+    spent &&
+    (spent.ciFix > 0 || spent.reviewFix > 0) &&
+    (parsed.resetLoops ||
+      loopsAfterPhaseWrite(existing.phase, next.phase, spent) !== spent)
+  ) {
+    console.error(
+      `flow-state-update: cleared the fix-loop counts (ciFix was ${spent.ciFix}, reviewFix was ${spent.reviewFix})`,
+    );
+  }
 
   // Best-effort mirror of the state onto the window's badge options so a
   // user's status bar can read it. Fires on a --phase or --pr transition and

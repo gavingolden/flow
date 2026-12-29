@@ -1,6 +1,6 @@
 ## Step 8 — Review
 
-Contents: Pre-review checkpoint arm · Surface UI screenshots · Fix-loop cap: 2 total review-fix loops · End condition · Read the /flow-pr-review result artifact and branch on .status · Missing or empty artifact
+Contents: Pre-review checkpoint arm · Surface UI screenshots · Fix-loop cap: 2 review-fix loops since the owner's last reply · End condition · Read the /flow-pr-review result artifact and branch on .status · Missing or empty artifact
 
 **Phase:** `reviewing`
 
@@ -87,10 +87,12 @@ state and:
   multi-agent independent review, posts findings as inline
   comments, auto-fixes any critical findings, commits, pushes.
 
-**Fix-loop cap: 2 total review-fix loops.** If `/flow-pr-review`
-surfaces critical findings that it can't auto-fix, loop back to
-step 5 with mode=fix and the finding details. After the second
-loop-back, escalate `NEEDS HUMAN: review-fix-exhausted`.
+**Fix-loop cap: 2 review-fix loops since the owner's last reply.** If
+`/flow-pr-review` surfaces critical findings that it can't auto-fix,
+loop back to step 5 with mode=fix and the finding details. After the
+second loop-back, escalate `NEEDS HUMAN: review-fix-exhausted`. An owner
+reply clears the count; green CI does not, because CI goes green between
+review rounds.
 
 Like the step-7 cap, this one is counted in `state.json` rather than in
 context, so it survives a compaction or a resume. On every review-fix

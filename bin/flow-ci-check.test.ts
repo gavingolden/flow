@@ -642,6 +642,134 @@ describe("run() — decision matrix", () => {
   });
 });
 
+describe("run() — CI-fix count reset on green", () => {
+  const SPENT = { ciFix: 3, reviewFix: 2 };
+  const SLUG = "flow-ci-check-loops";
+
+  async function check(opts: {
+    checks?: Check[];
+    reviews?: Review[];
+    requested?: string[];
+    state?: { pr?: number; phase?: string };
+    deps?: Record<string, unknown>;
+  }) {
+    const dir = makeStateDir();
+    seedState(dir, SLUG, opts.state?.phase);
+    writeState(
+      {
+        ...readState(SLUG, dir)!,
+        pr: opts.state?.pr ?? 100,
+        loops: SPENT,
+      },
+      dir,
+    );
+    process.env.FLOW_SLUG = SLUG;
+    const gh = makeGhSequence([
+      {
+        matches: isReviewRequests,
+        response: reviewRequestsResponse(opts.requested ?? []),
+      },
+      { matches: isPrView, response: prViewResponse("OPEN", opts.reviews) },
+      {
+        matches: isPrChecks,
+        response: prChecksResponse(opts.checks ?? ALL_PASSED),
+      },
+    ]);
+    const cap = captureStreams();
+    await run(["100", "--state-dir", dir], baseDeps(gh, 0, opts.deps));
+    cap.restore();
+    const result = JSON.parse(cap.stdout.join("")) as RunResult & {
+      status: string;
+    };
+    return {
+      outcome: result.decision ?? result.status,
+      state: readState(SLUG, dir)!,
+      stderr: cap.stderr.join(""),
+    };
+  }
+
+  it("a green proceed verdict clears ciFix and keeps reviewFix", async () => {
+    const got = await check({
+      requested: COPILOT_QUEUED,
+      reviews: COPILOT_REVIEW,
+    });
+    expect(got.outcome).toBe("proceed-to-review");
+    expect(got.state.loops).toEqual({ ciFix: 0, reviewFix: 2 });
+    expect(got.stderr).toContain("cleared the CI-fix count (was 3)");
+  });
+
+  it("green while still waiting on Copilot keeps the count", async () => {
+    const got = await check({ requested: COPILOT_QUEUED });
+    expect(got.outcome).toBe("waiting");
+    expect(got.state.loops).toEqual(SPENT);
+  });
+
+  it("green but pr-blocked keeps the count", async () => {
+    const got = await check({
+      deps: {
+        readMergeState: () => ({
+          mergeable: "MERGEABLE",
+          mergeStateStatus: "BLOCKED",
+        }),
+      },
+    });
+    expect(got.outcome).toBe("pr-blocked");
+    expect(got.state.loops).toEqual(SPENT);
+  });
+
+  it.each([
+    ["red", [{ name: "test", state: "FAILURE" }], "ci-failed"],
+    ["pending", [{ name: "test", state: "IN_PROGRESS" }], "waiting"],
+    ["no checks reported", [], "waiting"],
+  ])("%s CI keeps the count", async (_label, checks, outcome) => {
+    const got = await check({ checks });
+    expect(got.outcome).toBe(outcome);
+    expect(got.state.loops).toEqual(SPENT);
+  });
+
+  it("proceed-to-review-no-bot over pending CI keeps the count", async () => {
+    const got = await check({
+      checks: [{ name: "test", state: "IN_PROGRESS" }],
+      reviews: [
+        {
+          author: { login: "copilot-pull-request-reviewer" },
+          state: "DISMISSED",
+          commitOid: STABLE_HEAD_SHA,
+        },
+      ],
+      deps: { readHistoricalBotReview: () => true },
+    });
+    expect(got.outcome).toBe("proceed-to-review-no-bot");
+    expect(got.state.loops).toEqual(SPENT);
+  });
+
+  it("proceed-to-review-no-bot over green CI clears ciFix", async () => {
+    const got = await check({
+      reviews: [
+        {
+          author: { login: "copilot-pull-request-reviewer" },
+          state: "DISMISSED",
+          commitOid: STABLE_HEAD_SHA,
+        },
+      ],
+      deps: { readHistoricalBotReview: () => true },
+    });
+    expect(got.outcome).toBe("proceed-to-review-no-bot");
+    expect(got.state.loops).toEqual({ ciFix: 0, reviewFix: 2 });
+  });
+
+  it("a checked PR other than the saved one keeps the count", async () => {
+    const got = await check({ state: { pr: 99 } });
+    expect(got.outcome).toBe("proceed-to-review");
+    expect(got.state.loops).toEqual(SPENT);
+  });
+
+  it("a green check run at needs-human does not move the phase", async () => {
+    const got = await check({ state: { phase: "needs-human" } });
+    expect(got.state.phase).toBe("needs-human");
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 4. Failed observation — never fabricates a decision
 // ---------------------------------------------------------------------------

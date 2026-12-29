@@ -156,6 +156,21 @@ describe("advancePhase", () => {
     expect(state?.phaseLog?.map((e) => e.phase)).toEqual(["merging"]);
   });
 
+  // Helpers call advancePhase on every run with no owner reply behind it.
+  it("never changes the fix-loop counts, advanced or refused", () => {
+    const loops = { ciFix: 3, reviewFix: 2 };
+    seedState("l1", "gated", { loops });
+    seedState("l2", "needs-human", { loops });
+    expect(advancePhase("gating", { slug: "l1", dir: stateDir }).advanced).toBe(
+      true,
+    );
+    expect(
+      advancePhase("verifying", { slug: "l2", dir: stateDir }).advanced,
+    ).toBe(false);
+    expect(readState("l1", stateDir)?.loops).toEqual(loops);
+    expect(readState("l2", stateDir)?.loops).toEqual(loops);
+  });
+
   it("still refuses a non-allowlisted exit out of a terminal phase (merged -> merging)", () => {
     seedState("s4c", "merged");
     const result = advancePhase("merging", { slug: "s4c", dir: stateDir });

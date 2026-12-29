@@ -6,6 +6,9 @@ mid-phase. Apply `references/redirect-handling.md`:
 - Affirmative input mid-phase → acknowledge, keep going.
 - Imperative redirect → re-enter the relevant phase with the
   redirect appended to the next prompt. Verbatim — don't paraphrase.
+  On a running pipeline, when the owner asks for new or changed work,
+  first run `flow-state-update --reset-loops` (not for questions or
+  acknowledgements).
 - Cancel → wait for any in-flight atomic action (commit, push, merge) to
   finish, then close the PR if open, run `flow-remove-worktree`, run
   `flow-browser-teardown --reap --record` (registry-driven; standalone step,

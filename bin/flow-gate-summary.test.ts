@@ -378,7 +378,10 @@ describe("NEXT_ACTION_BY_REASON manual merge recipes", () => {
 describe("render — needs-human (per-reason mapping)", () => {
   // Iterate every documented reason in NEXT_ACTION_BY_REASON, asserting
   // the helper picks up the mapped NEXT ACTION text.
-  for (const reason of Object.keys(NEXT_ACTION_BY_REASON)) {
+  // ci-fix-unpushed is a lookup key, refused as a --reason (see below).
+  for (const reason of Object.keys(NEXT_ACTION_BY_REASON).filter(
+    (k) => k !== "ci-fix-unpushed",
+  )) {
     it(`maps reason '${reason}' to its NEXT_ACTION_BY_REASON entry`, () => {
       const out = render({ status: "needs-human", reason });
       expect(NEXT_ACTION_BY_REASON[reason]).toBeTruthy();
@@ -386,6 +389,14 @@ describe("render — needs-human (per-reason mapping)", () => {
       expect(finalLine(out)).toBe(`NEEDS HUMAN: ${reason}`);
     });
   }
+
+  it("refuses ci-fix-unpushed as a --reason class", () => {
+    expect(parseReason("ci-fix-unpushed")).toEqual({
+      cls: CATCH_ALL_REASON,
+      detail: "ci-fix-unpushed",
+      listed: false,
+    });
+  });
 
   it("maps smoketest-needs-creds to a concrete resume instruction + sentinel (Story 7)", () => {
     const out = render({
@@ -3759,5 +3770,108 @@ describe("render — general reason classes", () => {
       `WHY: ${WHY_BY_REASON[CATCH_ALL_REASON]} (made-up-name)`,
     );
     expect(out).not.toContain("no detail was given");
+  });
+});
+
+describe("run — ci-fix-exhausted with an unpushed commit", () => {
+  const SLUG = "unpushed-fix";
+
+  function git(cwd: string, ...args: string[]): void {
+    const r = spawnSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+      { cwd, encoding: "utf8" },
+    );
+    expect(r.status, r.stderr).toBe(0);
+  }
+
+  function makeRepo(): string {
+    const remote = path.join(tmpBase, "remote.git");
+    const repo = path.join(tmpBase, "repo");
+    fs.mkdirSync(remote);
+    fs.mkdirSync(repo);
+    git(remote, "init", "--bare");
+    git(repo, "init");
+    git(repo, "checkout", "-b", "feature");
+    git(repo, "commit", "--allow-empty", "-m", "one");
+    git(repo, "remote", "add", "origin", remote);
+    return repo;
+  }
+
+  function stop(worktree: string, reason: string, extra: string[] = []) {
+    writeState(
+      {
+        slug: SLUG,
+        phase: "ci-wait",
+        repo: "/tmp/repo",
+        worktree,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      tmpRoot,
+    );
+    let out = "";
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((c) => {
+      out += String(c);
+      return true;
+    });
+    const err = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation(() => true);
+    try {
+      run(
+        [
+          "--status",
+          "needs-human",
+          "--reason",
+          reason,
+          "--slug",
+          SLUG,
+          ...extra,
+        ],
+        { stateDir: tmpRoot, env: {} },
+      );
+    } finally {
+      write.mockRestore();
+      err.mockRestore();
+    }
+    return out;
+  }
+
+  it("says to reply push, keeps --why, and saves the same text", () => {
+    const repo = makeRepo();
+    git(repo, "push", "origin", "feature");
+    git(repo, "commit", "--allow-empty", "-m", "two");
+    const out = stop(repo, "ci-fix-exhausted", ["--why", "lint still red"]);
+    const why = `${WHY_BY_REASON["ci-fix-unpushed"]} lint still red`;
+    expect(out).toContain(`WHY: ${why}`);
+    expect(out).toContain("NEXT ACTION: Reply push");
+    expect(finalLine(out)).toBe("NEEDS HUMAN: ci-fix-exhausted");
+    const note = fs.readFileSync(checkpointBodyPath(SLUG, tmpRoot), "utf8");
+    expect(note).toContain(`Why: ${why}`);
+    expect(note).toContain("Next action: Reply push");
+  });
+
+  it.each(["pushed", "no remote branch", "missing worktree"])(
+    "keeps the usual recipe: %s",
+    (kind) => {
+      const repo = makeRepo();
+      if (kind === "pushed") git(repo, "push", "origin", "feature");
+      const worktree =
+        kind === "missing worktree" ? path.join(tmpBase, "gone") : repo;
+      const out = stop(worktree, "ci-fix-exhausted");
+      expect(out).toContain(`WHY: ${WHY_BY_REASON["ci-fix-exhausted"]}`);
+      expect(out).toContain(
+        `NEXT ACTION: ${NEXT_ACTION_BY_REASON["ci-fix-exhausted"]}`,
+      );
+    },
+  );
+
+  it("leaves another reason alone", () => {
+    const repo = makeRepo();
+    git(repo, "push", "origin", "feature");
+    git(repo, "commit", "--allow-empty", "-m", "two");
+    const out = stop(repo, "ci-hang");
+    expect(out).toContain(`NEXT ACTION: ${NEXT_ACTION_BY_REASON["ci-hang"]}`);
+    expect(out).toContain(`WHY: ${WHY_BY_REASON["ci-hang"]}`);
   });
 });

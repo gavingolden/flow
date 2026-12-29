@@ -100,6 +100,7 @@ import {
   CLEAR_ADVICE_THRESHOLD_TOKENS,
   sessionContextTokens,
 } from "./lib/session-context";
+import { hasUnpushedCommit } from "./lib/unpushed-commit";
 import { defaultProjectsRoot } from "./lib/session-discovery";
 import { collectRunAttribution } from "./lib/run-attribution";
 import {
@@ -181,6 +182,8 @@ export type GateSummaryInputs = {
   slug?: string;
   why?: string;
   reason?: string;
+  /** A ci-fix-exhausted stop whose branch holds an unpushed commit. */
+  unpushedFix?: boolean;
   validationItems?: string[];
   /** Verified `After merge:` items the gate excluded (gate verdict `.afterMerge`). */
   afterMergeItems?: string[];
@@ -330,6 +333,10 @@ export const NEXT_ACTION_BY_REASON: Record<string, string> = {
   1. Attach (flow attach <slug>).
   2. Inspect the last CI failure log.
   3. Redirect /flow-new-feature mode=fix with a targeted fix hint.`,
+  // Lookup key only, never a --reason value: ci-fix-exhausted with an unpushed commit.
+  "ci-fix-unpushed": `Reply push in the pipeline window to send the commit to CI.
+  1. Attach (flow attach <slug>) and reply push.
+  2. Or close the window first, then run flow feature resume <slug>, then reply push.`,
   "review-fix-exhausted": `Review the unresolved findings, then send a fix.
   1. Attach (flow attach <slug>).
   2. Inspect the unresolved /flow-pr-review findings on the PR.
@@ -518,6 +525,7 @@ export const RECIPE_COMMANDS: Record<string, readonly string[]> = {
   "ci-hang": ["flow attach <slug>", "flow feature resume <slug>"],
   "pr-blocked": ["flow feature resume <slug>"],
   "ci-fix-exhausted": ["flow attach <slug>"],
+  "ci-fix-unpushed": ["flow attach <slug>", "flow feature resume <slug>"],
   "review-fix-exhausted": ["flow attach <slug>"],
   "review-failed": ["flow attach <slug>"],
   "review-partial": ["flow attach <slug>"],
@@ -662,7 +670,9 @@ export const WHY_BY_REASON: Record<string, string> = {
   "ci-hang": "CI has not finished in the expected time and may be stuck.",
   "pr-blocked":
     "Branch protection blocks the merge (a failing required check, a missing required review, CODEOWNERS, or linear history), and waiting will not clear it.",
-  "ci-fix-exhausted": "CI still fails after every automatic fix attempt.",
+  "ci-fix-exhausted": "CI still fails after three failed CI fixes in a row.",
+  "ci-fix-unpushed":
+    "flow stopped at its own limit of three failed CI fixes in a row; this is not a Claude Code permission block. This branch has a commit that is not pushed yet; nothing is lost.",
   "review-fix-exhausted":
     "Review findings remain after every automatic fix round.",
   "review-failed": "The code review stopped with an error.",
@@ -790,7 +800,10 @@ export function parseReason(raw: string | undefined): ParsedReason {
   const head = (colonIdx >= 0 ? text.slice(0, colonIdx) : text)
     .trim()
     .toLowerCase();
-  if (Object.hasOwn(NEXT_ACTION_BY_REASON, head)) {
+  if (
+    head !== "ci-fix-unpushed" &&
+    Object.hasOwn(NEXT_ACTION_BY_REASON, head)
+  ) {
     const rest = colonIdx >= 0 ? text.slice(colonIdx + 1).trim() : "";
     return { cls: head, detail: rest || null, listed: true };
   }
@@ -934,8 +947,15 @@ export function parseArgs(argv: string[]): Args | { error: string } {
  * of the recipe — it is diagnosis, so the WHY row carries it. Unlisted
  * or missing reasons resolve to the `unclassified` recipe.
  */
-function nextActionForReason(reason: string | undefined): string {
-  return NEXT_ACTION_BY_REASON[parseReason(reason).cls];
+function nextActionForReason(
+  reason: string | undefined,
+  unpushedFix?: boolean,
+): string {
+  return NEXT_ACTION_BY_REASON[recipeKey(parseReason(reason).cls, unpushedFix)];
+}
+
+function recipeKey(cls: string, unpushedFix?: boolean): string {
+  return unpushedFix && cls === "ci-fix-exhausted" ? "ci-fix-unpushed" : cls;
 }
 
 /**
@@ -943,8 +963,11 @@ function nextActionForReason(reason: string | undefined): string {
  * numbered steps. `flow-notify` leads its message with this. `<slug>` /
  * `<pr>` substitution is the caller's job.
  */
-export function nextActionHeadline(reason: string | undefined): string {
-  return nextActionForReason(reason).split("\n")[0];
+export function nextActionHeadline(
+  reason: string | undefined,
+  unpushedFix?: boolean,
+): string {
+  return nextActionForReason(reason, unpushedFix).split("\n")[0];
 }
 
 /**
@@ -1206,10 +1229,17 @@ function renderGated(inputs: GateSummaryInputs): string {
 function whyWithDetail(
   why: string | undefined,
   reason: string | undefined,
+  unpushedFix?: boolean,
 ): string {
   const explicit = oneLine(why);
-  const base = explicit || whyForReason(reason);
   const parsed = parseReason(reason);
+  // With a commit held back, the canned text leads and --why follows it: the
+  // owner must not read flow's own cap as a permission block.
+  const key = recipeKey(parsed.cls, unpushedFix);
+  const base =
+    key === parsed.cls
+      ? explicit || whyForReason(reason)
+      : [WHY_BY_REASON[key], explicit].filter(Boolean).join(" ");
   const { detail } = parsed;
   if (!detail) return base;
   if (explicit && explicit.toLowerCase().includes(detail.toLowerCase())) {
@@ -1230,7 +1260,7 @@ function renderNeedsHuman(inputs: GateSummaryInputs): string {
   // explicit --why already holds it. A name not on the list shows as that
   // detail; the NEEDS HUMAN sentinel below carries the normalized reason.
   const parsedReason = parseReason(inputs.reason);
-  const why = whyWithDetail(inputs.why, inputs.reason);
+  const why = whyWithDetail(inputs.why, inputs.reason, inputs.unpushedFix);
   if (why) lines.push(`WHY: ${why}`);
   if (pm) {
     lines.push(...buildUntracked(inputs.untrackedBlock));
@@ -1239,7 +1269,7 @@ function renderNeedsHuman(inputs: GateSummaryInputs): string {
   pushCleanup(lines, inputs.cleanup, pm);
   if (!pm) appendFollowups(lines, inputs.deferredBlock);
   pushWindowRow(lines, inputs.verdict);
-  pushNextAction(lines, nextActionForReason(inputs.reason));
+  pushNextAction(lines, nextActionForReason(inputs.reason, inputs.unpushedFix));
   const hint = oneLine(inputs.mergeRuleHint);
   if (hint) lines.push(hint);
   pushTldr(lines, inputs.tldr);
@@ -1610,12 +1640,17 @@ export function run(
           gatedChecks: validationItems.filter((i) => i.trim() !== "").length,
         })
       : undefined;
+  const unpushedFix =
+    needsHuman &&
+    parsedReason.cls === "ci-fix-exhausted" &&
+    hasUnpushedCommit(verdictState?.worktree);
   const block = render({
     status: parsed.status,
     prUrl: parsed.prUrl,
     slug: resolvedSlug ?? undefined,
     why: parsed.why,
     reason: reasonText,
+    unpushedFix,
     tldr,
     validationItems,
     afterMergeItems: replyHintAfterMerge(afterMergeItems, verdictState),
@@ -1790,12 +1825,12 @@ export function run(
           );
           if (freshness.verdict === "write") {
             const reasonForBody = reasonText;
-            const why = whyWithDetail(parsed.why, reasonText);
+            const why = whyWithDetail(parsed.why, reasonText, unpushedFix);
             const body =
               [
                 `Pipeline escalated to NEEDS HUMAN (${reasonForBody}) at ${nowIso()}.`,
                 `Why: ${why}`,
-                `Next action: ${nextActionForReason(reasonText)}`,
+                `Next action: ${nextActionForReason(reasonText, unpushedFix)}`,
                 `Paused at phase: ${pausedPhase(armState.phaseLog) ?? "unknown"}`,
               ].join("\n") + "\n";
             const bodyPath = checkpointBodyPath(resolvedSlug, opts?.stateDir);

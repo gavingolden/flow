@@ -56,6 +56,8 @@ import {
   parseReason,
 } from "./flow-gate-summary";
 import { resolveSlugAmbient } from "./lib/session-identity";
+import { readState } from "./lib/state";
+import { hasUnpushedCommit } from "./lib/unpushed-commit";
 
 const VALID_STATUSES = new Set([
   "merged",
@@ -121,7 +123,7 @@ export function parseArgs(argv: string[]): Args | { error: string } {
 
 export type Payload = { title: string; subtitle: string; message: string };
 
-export function buildPayload(args: Args): Payload {
+export function buildPayload(args: Args, unpushedFix?: boolean): Payload {
   const title =
     args.status === "review-skipped"
       ? "flow: outside review"
@@ -133,7 +135,7 @@ export function buildPayload(args: Args): Payload {
       : args.tag?.trim();
   const subtitle = tag ? (slug.length > 0 ? `${slug} · ${tag}` : tag) : slug;
   const reason = args.reason?.trim();
-  const action = notificationAction(args, slug);
+  const action = notificationAction(args, slug, unpushedFix);
   const tldr = reason && reason.length > 0 ? reason : "";
   const message = action
     ? collapseAndTruncate(`Next: ${action}${tldr ? ` — ${tldr}` : ""}`)
@@ -155,7 +157,11 @@ function needsHumanLabel(rawTag: string | undefined): string {
   return `${cls}: ${shown}`;
 }
 
-function notificationAction(args: Args, slug: string): string {
+function notificationAction(
+  args: Args,
+  slug: string,
+  unpushedFix?: boolean,
+): string {
   if (args.status === "gated") return GATED_NEXT_ACTION;
   if (args.status === "waiting") {
     return slug.length > 0
@@ -163,7 +169,7 @@ function notificationAction(args: Args, slug: string): string {
       : "answer in the flow window";
   }
   if (args.status !== "needs-human") return "";
-  let action = nextActionHeadline(args.tag?.trim());
+  let action = nextActionHeadline(args.tag?.trim(), unpushedFix);
   if (slug.length > 0) action = action.replaceAll("<slug>", slug);
   const pr = args.url ? extractPrNumber(args.url) : null;
   if (pr) action = action.replaceAll("<pr>", pr);
@@ -224,6 +230,8 @@ export type Deps = {
    * per-Bash-call shell loses any `SLUG=…` it sets.
    */
   resolveSlug: () => string | null;
+  /** Whether this pipeline's branch holds a commit its remote lacks. */
+  hasUnpushedFix: (slug: string) => boolean;
 };
 
 export type DispatchResult =
@@ -248,7 +256,12 @@ export function dispatch(args: Args, deps: Deps): DispatchResult {
     args.slug !== undefined
       ? args
       : { ...args, slug: deps.resolveSlug() ?? undefined };
-  const payload = buildPayload(resolved);
+  const unpushedFix =
+    resolved.status === "needs-human" &&
+    resolved.slug !== undefined &&
+    parseReason(resolved.tag).cls === "ci-fix-exhausted" &&
+    deps.hasUnpushedFix(resolved.slug);
+  const payload = buildPayload(resolved, unpushedFix);
   if (deps.hasTerminalNotifier()) {
     const argv = buildTerminalNotifierArgs(payload, resolved.url);
     deps.spawnDetached("terminal-notifier", argv);
@@ -295,6 +308,9 @@ export function run(argv: string[], deps?: Partial<Deps>): number {
       deps?.hasTerminalNotifier ?? defaultHasTerminalNotifier,
     spawnDetached: deps?.spawnDetached ?? defaultSpawnDetached,
     resolveSlug: deps?.resolveSlug ?? (() => resolveSlugAmbient()),
+    hasUnpushedFix:
+      deps?.hasUnpushedFix ??
+      ((slug) => hasUnpushedCommit(readState(slug)?.worktree)),
   };
   dispatch(parsed, resolved);
   return 0;

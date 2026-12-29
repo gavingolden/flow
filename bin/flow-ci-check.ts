@@ -99,6 +99,7 @@ import { resolveSlugFromEnv } from "./lib/session-identity";
 import { flowStateDir } from "./lib/paths";
 import { readState, writeState, type CiWaitRecord } from "./lib/state";
 import { advancePhase } from "./lib/phase-advance";
+import { loopsAfterCiPass } from "./lib/fix-loops";
 
 const HELP =
   "usage: flow-ci-check <PR> [--copilot-login <login>] [--wait-for-copilot] [--copilot-not-requested] [--claim-deadline-sec <n>] [--out <path>] [--max-elapsed <s>] [--copilot-timeout <s>] [--state-dir <dir>] [--now <iso>] [--rerun <run-id-or-url>]\n" +
@@ -417,7 +418,7 @@ export async function run(argv: string[], deps: Deps = {}): Promise<number> {
   }
 
   let stateMissingWarned = false;
-  const persistRecord = (): void => {
+  const persistRecord = (clearCiFix = false): void => {
     if (stateless) return;
     const base = readState(slug, stateDir);
     if (base === null) {
@@ -427,6 +428,17 @@ export async function run(argv: string[], deps: Deps = {}): Promise<number> {
           `flow-ci-check: FLOW_SLUG resolved to "${slug}" but no readable state file at ~/.flow/state/${slug}.json — anchors will not persist this call, so the 20-min cap and the 10-min Copilot timeout can never fire. Run 'flow-state-update' to (re)create it.\n`,
         );
       }
+      return;
+    }
+    const spent = base.loops?.ciFix ?? 0;
+    if (clearCiFix && base.pr === parsed.pr && spent > 0) {
+      writeState(
+        { ...base, ciWait: record, loops: loopsAfterCiPass(base.loops) },
+        stateDir,
+      );
+      process.stderr.write(
+        `flow-ci-check: CI is green — cleared the CI-fix count (was ${spent})\n`,
+      );
       return;
     }
     writeState({ ...base, ciWait: record }, stateDir);
@@ -574,8 +586,16 @@ export async function run(argv: string[], deps: Deps = {}): Promise<number> {
   if (prInfo.headRefOid !== "") record.headSha = prInfo.headRefOid;
   record.lastObservedAt = isoOf(nowMs);
 
+  // Set once `ci` is derived; the pr-conflicted exit calls decided() before that.
+  let ciPassed = false;
   const decided = (result: Omit<RunResult, "polls">): void => {
-    persistRecord();
+    // proceed-to-review-no-bot can follow pending or failed CI, so the verdict
+    // name alone is not proof of green.
+    persistRecord(
+      ciPassed &&
+        (result.decision === "proceed-to-review" ||
+          result.decision === "proceed-to-review-no-bot"),
+    );
     emit({ status: "decided", polls: record.checks, ...result });
   };
 
@@ -649,6 +669,7 @@ export async function run(argv: string[], deps: Deps = {}): Promise<number> {
   const ci: CheckState = ciConfigured
     ? deriveCheckState(checksList)
     : { kind: "no-checks-reported" };
+  ciPassed = ciConfigured && ci.kind === "all-passed";
 
   // Terminal-anchor update — the durable, suspension-immune replacement
   // for the old in-process `ciTerminalAt = elapsedSec` carryover.
