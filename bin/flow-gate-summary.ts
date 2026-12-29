@@ -800,7 +800,10 @@ export function parseReason(raw: string | undefined): ParsedReason {
   const head = (colonIdx >= 0 ? text.slice(0, colonIdx) : text)
     .trim()
     .toLowerCase();
-  if (Object.hasOwn(NEXT_ACTION_BY_REASON, head)) {
+  if (
+    head !== "ci-fix-unpushed" &&
+    Object.hasOwn(NEXT_ACTION_BY_REASON, head)
+  ) {
     const rest = colonIdx >= 0 ? text.slice(colonIdx + 1).trim() : "";
     return { cls: head, detail: rest || null, listed: true };
   }
@@ -974,12 +977,9 @@ export function nextActionHeadline(
  * `unclassified` reason with no detail says so, since there is nothing else
  * to read. The sentinel carries the normalized reason.
  */
-export function whyForReason(
-  reason: string | undefined,
-  unpushedFix?: boolean,
-): string {
+export function whyForReason(reason: string | undefined): string {
   const { cls, detail } = parseReason(reason);
-  const why = WHY_BY_REASON[recipeKey(cls, unpushedFix)];
+  const why = WHY_BY_REASON[cls];
   if (cls === "task-tool-unavailable" && detail) {
     return `${why} (spawn site: ${detail})`;
   }
@@ -1235,10 +1235,11 @@ function whyWithDetail(
   const parsed = parseReason(reason);
   // With a commit held back, the canned text leads and --why follows it: the
   // owner must not read flow's own cap as a permission block.
+  const key = recipeKey(parsed.cls, unpushedFix);
   const base =
-    recipeKey(parsed.cls, unpushedFix) === parsed.cls
+    key === parsed.cls
       ? explicit || whyForReason(reason)
-      : [WHY_BY_REASON["ci-fix-unpushed"], explicit].filter(Boolean).join(" ");
+      : [WHY_BY_REASON[key], explicit].filter(Boolean).join(" ");
   const { detail } = parsed;
   if (!detail) return base;
   if (explicit && explicit.toLowerCase().includes(detail.toLowerCase())) {

@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { loopsAfterCiPass, loopsAfterPhaseWrite } from "./fix-loops";
+import {
+  COUNT_KEEPING_PHASES,
+  OWNER_PAUSE_PHASES,
+  loopsAfterCiPass,
+  loopsAfterPhaseWrite,
+} from "./fix-loops";
+import { AWAITING_HUMAN_PHASES, PENDING_PHASES } from "./state";
 
 const SPENT = { ciFix: 3, reviewFix: 2 };
 const OWNER_PAUSES = [
   "needs-human",
   "gated",
-  "browser-retry-pending",
   "plan-pending-review",
   "plan-pending-interview",
   "approval-pending-clarification",
@@ -28,11 +33,18 @@ describe(loopsAfterPhaseWrite, () => {
     ["needs-human", "needs-human"],
     ["plan-pending-review", "plan-pending-review"],
     ["ci-wait-pending", "implementing"],
+    ["browser-retry-pending", "reviewing"],
     ["plan-review-pending", "planning"],
     ["ci-wait", "implementing"],
     ["reviewing", "gating"],
   ])("%s -> %s keeps the counts", (from, to) => {
     expect(loopsAfterPhaseWrite(from, to, SPENT)).toEqual(SPENT);
+  });
+
+  it("classifies every pending and awaiting-human phase exactly once", () => {
+    expect([...OWNER_PAUSE_PHASES, ...COUNT_KEEPING_PHASES].sort()).toEqual(
+      [...PENDING_PHASES, ...AWAITING_HUMAN_PHASES].sort(),
+    );
   });
 
   it("leaves an absent record absent", () => {

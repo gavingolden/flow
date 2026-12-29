@@ -6450,6 +6450,12 @@ describe("flow-pipeline SKILL.md ↔ TERMINAL_EXIT_TRANSITIONS cross-doc lint", 
     .split("\n")
     .find((line) => line.includes("| `awaiting-human` |"));
 
+  it("the awaiting-human row offers `push` at a ci-fix-exhausted pause", () => {
+    expect(awaitingHumanRow).toContain(
+      "or `push` at a `ci-fix-exhausted` pause",
+    );
+  });
+
   it("the awaiting-human Resume-mode row was found (sanity check for the anchor above)", () => {
     expect(
       awaitingHumanRow,

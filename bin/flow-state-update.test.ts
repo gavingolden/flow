@@ -1690,6 +1690,25 @@ describe("fix-loop resets", () => {
     expect(loopsOf()).toEqual({ ciFix: 1, reviewFix: 0 });
   });
 
+  it.each([["--phase", "verifying"], ["--reset-loops"]])(
+    "prints the previous counts when %s clears them",
+    (...flags) => {
+      seed("csv-export", { phase: "needs-human", loops: SPENT });
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      runUpdate(["csv-export", ...flags], dir);
+      runUpdate(["csv-export", ...flags], dir);
+      const lines = err.mock.calls.filter(([l]) =>
+        String(l).includes("cleared"),
+      );
+      err.mockRestore();
+      expect(lines).toEqual([
+        [
+          "flow-state-update: cleared the fix-loop counts (ciFix was 3, reviewFix was 2)",
+        ],
+      ]);
+    },
+  );
+
   it("cancelling a stopped pipeline keeps the counts", () => {
     seed("csv-export", { phase: "needs-human", loops: SPENT });
     expect(runUpdate(["csv-export", "--phase", "cancelled"], dir)).toBe(0);

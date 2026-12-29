@@ -69,7 +69,7 @@ import {
   appendPhaseLog,
   type PipelineState,
 } from "./lib/state";
-import { loopsAfterPhaseWrite } from "./lib/fix-loops";
+import { clearedLoops, loopsAfterPhaseWrite } from "./lib/fix-loops";
 import { flowStateDir } from "./lib/paths";
 import { publishStateBadges } from "./lib/tmux";
 import { resolveSlugAmbient } from "./lib/session-identity";
@@ -270,7 +270,7 @@ export function applyUpdate(
     ? existing.reap
     : undefined;
   const afterReset = args.resetLoops
-    ? existing.loops && { ciFix: 0, reviewFix: 0 }
+    ? clearedLoops(existing.loops)
     : loopsAfterPhaseWrite(existing.phase, resolvedPhase, existing.loops);
   const loops =
     args.incrementLoop !== undefined
@@ -448,6 +448,18 @@ export function runUpdate(
 
   const next = applyUpdate(existing, parsed);
   writeState(next, dir);
+
+  const spent = existing.loops;
+  if (
+    spent &&
+    (spent.ciFix > 0 || spent.reviewFix > 0) &&
+    (parsed.resetLoops ||
+      loopsAfterPhaseWrite(existing.phase, next.phase, spent) !== spent)
+  ) {
+    console.error(
+      `flow-state-update: cleared the fix-loop counts (ciFix was ${spent.ciFix}, reviewFix was ${spent.reviewFix})`,
+    );
+  }
 
   // Best-effort mirror of the state onto the window's badge options so a
   // user's status bar can read it. Fires on a --phase or --pr transition and

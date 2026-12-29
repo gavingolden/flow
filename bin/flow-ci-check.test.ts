@@ -743,6 +743,21 @@ describe("run() — CI-fix count reset on green", () => {
     expect(got.state.loops).toEqual(SPENT);
   });
 
+  it("proceed-to-review-no-bot over green CI clears ciFix", async () => {
+    const got = await check({
+      reviews: [
+        {
+          author: { login: "copilot-pull-request-reviewer" },
+          state: "DISMISSED",
+          commitOid: STABLE_HEAD_SHA,
+        },
+      ],
+      deps: { readHistoricalBotReview: () => true },
+    });
+    expect(got.outcome).toBe("proceed-to-review-no-bot");
+    expect(got.state.loops).toEqual({ ciFix: 0, reviewFix: 2 });
+  });
+
   it("a checked PR other than the saved one keeps the count", async () => {
     const got = await check({ state: { pr: 99 } });
     expect(got.outcome).toBe("proceed-to-review");

@@ -378,7 +378,10 @@ describe("NEXT_ACTION_BY_REASON manual merge recipes", () => {
 describe("render — needs-human (per-reason mapping)", () => {
   // Iterate every documented reason in NEXT_ACTION_BY_REASON, asserting
   // the helper picks up the mapped NEXT ACTION text.
-  for (const reason of Object.keys(NEXT_ACTION_BY_REASON)) {
+  // ci-fix-unpushed is a lookup key, refused as a --reason (see below).
+  for (const reason of Object.keys(NEXT_ACTION_BY_REASON).filter(
+    (k) => k !== "ci-fix-unpushed",
+  )) {
     it(`maps reason '${reason}' to its NEXT_ACTION_BY_REASON entry`, () => {
       const out = render({ status: "needs-human", reason });
       expect(NEXT_ACTION_BY_REASON[reason]).toBeTruthy();
@@ -386,6 +389,14 @@ describe("render — needs-human (per-reason mapping)", () => {
       expect(finalLine(out)).toBe(`NEEDS HUMAN: ${reason}`);
     });
   }
+
+  it("refuses ci-fix-unpushed as a --reason class", () => {
+    expect(parseReason("ci-fix-unpushed")).toEqual({
+      cls: CATCH_ALL_REASON,
+      detail: "ci-fix-unpushed",
+      listed: false,
+    });
+  });
 
   it("maps smoketest-needs-creds to a concrete resume instruction + sentinel (Story 7)", () => {
     const out = render({
