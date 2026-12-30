@@ -1042,6 +1042,12 @@ describe("pane-read-lint", () => {
       reason:
         "passthrough dependency-injection wrapper — its `s` parameter is not a same-file object literal the tracer can resolve; the one real call site (`apply` in manager-msg-check.ts) spreads the state it read and adds only `appliedDecisions` / `approvalConditions`, so it never changes phase or pr.",
     },
+    {
+      file: "bin/flow-stop-guard.ts",
+      marker: "write: (s) => writeState(s)",
+      reason:
+        "passthrough dependency-injection wrapper — the one real call site (`observeAndSave` in manual-row-observe.ts) spreads the state it re-read and replaces only `untracked`, so it never changes phase or pr.",
+    },
   ];
 
   it("write-site parity: every writeState(...) call setting a top-level phase:/pr: key lives in phase-advance.ts/flow-state-update.ts, or is a named exemption", () => {

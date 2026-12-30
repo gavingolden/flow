@@ -1414,6 +1414,9 @@ describe("state", () => {
           source: "pr-review",
           at: "2026-05-17T00:01:00Z",
           launchedAs: "follow-up-slug",
+          droppedAt: "2026-05-17T00:02:00Z",
+          dropReason: "below bar",
+          doneBy: "https://example.invalid/run/1",
         },
       ],
     };
@@ -1439,7 +1442,12 @@ describe("state", () => {
   });
 
   it("readState returns null when doneAt or launchedAs is not a string", () => {
-    for (const field of ["doneAt", "launchedAs"] as const) {
+    for (const field of [
+      "doneAt",
+      "launchedAs",
+      "dropReason",
+      "doneBy",
+    ] as const) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(
         path.join(dir, `untracked-bad-${field}.json`),

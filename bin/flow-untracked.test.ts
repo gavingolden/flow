@@ -274,6 +274,67 @@ describe("run", () => {
     ]);
   });
 
+  it.each(["pr-review", "coder", "my-note"])(
+    "add stores a self-declared no-action row from %s as dropped, once",
+    (source) => {
+      seed(BASE);
+      const lines: string[] = [];
+      const deps = {
+        resolveSlug: () => "s1",
+        stateDir: dir,
+        now,
+        out: (l: string) => void lines.push(l),
+      };
+      const add = [
+        "add",
+        "--title",
+        "a:b:1: below bar — tiny",
+        "--source",
+        source,
+      ];
+
+      expect(run(add, deps)).toBe(0);
+      expect(run(add, deps)).toBe(0);
+      run(["list"], deps);
+
+      expect(lines[0]).toBe(
+        'flow-untracked: dropped #1 (its own text says "below bar")\n',
+      );
+      expect(lines[1]).toContain("existing item #1");
+      expect(lines[2]).toContain("dropped: below bar");
+      expect(readState("s1", dir)?.untracked).toEqual([
+        {
+          id: 1,
+          title: "a:b:1: below bar — tiny",
+          source,
+          at: now(),
+          droppedAt: now(),
+          dropReason: "below bar",
+        },
+      ]);
+    },
+  );
+
+  it("add keeps a finding that merely mentions the bar open", () => {
+    seed(BASE);
+    run(
+      ["add", "--title", "contrast is below the bar we set", "--source", "s"],
+      { resolveSlug: () => "s1", stateDir: dir, now, out: () => {} },
+    );
+    expect(readState("s1", dir)?.untracked?.[0].droppedAt).toBeUndefined();
+  });
+
+  it("a dropped work row can still be filed", () => {
+    const added = addItemDedup(BASE, {
+      title: "gap — praise only",
+      source: "s",
+    });
+    const filed = fileItem(added.state, added.id, () => ({
+      url: "https://example.invalid/1",
+    }));
+    expect(filed.untracked?.[0].filedAs).toBe("https://example.invalid/1");
+  });
+
   it("add fails with exit 2 when --title is missing", () => {
     seed(BASE);
     const code = run(["add", "--source", "pr-review"], {

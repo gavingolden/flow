@@ -141,6 +141,10 @@ step, a failed local follow-up) is an untracked item too, kind `manual`.
 message mentions is recorded with `flow-untracked add` (or listed in this
 slot, which the turn-end hook records) before the turn ends, never left
 only in prose — an unrecorded idea is invisible to the close verdict.
+List recorded rows by `#N` and never restate one without its number: the
+turn-end hook skips only a number or the row's exact wording. Do not list
+rows whose reason is that nothing should be done (they are stored as
+dropped).
 The reply verbs are `file #N` / `drop #N` (any pause site), `file all` /
 `drop all`, `done #N` (a manual check; bare `done` keeps its needs-human
 resume meaning) and `launch #N [model] [effort]` (starts a follow-up
@@ -158,7 +162,9 @@ its own defined slot.
 merged code installed, handed back after the post-merge install (the
 gate's verified `After merge:` Test Steps); `whenever:` is everything
 else queued for later (local follow-ups, post-merge chores). An item
-never appears in both buckets.
+never appears in both buckets. When a manual action is running a
+workflow, name it as `gh workflow run <file>`: the row then closes itself
+once GitHub shows a successful manual run.
 
 **"Give me the technical version"**: on request, the current reply
 expands in place to the full mechanism-and-identifier detail (the raw

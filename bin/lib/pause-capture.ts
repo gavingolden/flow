@@ -13,6 +13,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { checkpointDir } from "./checkpoint-freshness";
+import { isHeading } from "./leftover-filter";
 import { flowStateDir } from "./paths";
 import { phaseEnteredAt, readState, type PipelineState } from "./state";
 
@@ -76,7 +77,13 @@ export function parsePauseSlots(text: string): Parsed | null {
   let buf: string[] = [];
   const flush = () => {
     if (current === null) return;
-    const body = buf.join("\n").trim().slice(0, SLOT_CHAR_LIMIT);
+    // Keep the first line's indent: nesting is read from it.
+    const body = capSlot(
+      buf
+        .join("\n")
+        .replace(/^(?:\s*\n)+/, "")
+        .trimEnd(),
+    );
     if (body !== "") out[current] = body;
   };
   for (const line of lines.slice(start)) {
@@ -97,42 +104,72 @@ export function parsePauseSlots(text: string): Parsed | null {
   return out.tldr === undefined && out.nextAction === undefined ? null : out;
 }
 
+export type SlotItem = {
+  title: string;
+  /** The un-bulleted lead-in line the bullet sits under. */
+  under?: string;
+};
+
+// Count lines, banners and sentinels the parser folds into the last slot.
+const NOISE =
+  /^(?:\d+\s.*\b(?:[Ff]ixed|[Dd]eferred|[Ff]iled|[Dd]ropped)\b|checkpointed:|GATED:|MERGED$|NEEDS HUMAN:|cancelled$)/;
+// A reply verb (`done #3`) marks an already-recorded row; a bare `#1084` in
+// prose is an ordinary PR/issue mention.
+const NOT_AN_ITEM =
+  /^(?:none\b|—|-$|n\/a\b)|\b(?:file|drop|done|launch)\s+#\d+\b/i;
+const BULLET = /^(\s*)[-*]\s+(.+)$/;
+
 /**
  * The list items of a slot body that the ledger can record: `- ` / `* `
- * bullet lines with no `#N` id (numbered ones are already recorded), skipping
- * `none` / `—` / `n/a`, plus a lone un-bulleted line (an item written inline
- * on the label). Otherwise bullet-only on purpose — the parser folds count
- * lines, `checkpointed:` banners and sentinels into the last slot's body.
+ * bullets (under a heading or lead-in line too, but not an item's own nested
+ * details), plus a lone un-bulleted line (an item written inline on the
+ * label). Rows that restate a recorded one are the recorder's to skip: only
+ * it can see the ledger.
  */
-export function slotItems(slot: string | undefined): string[] {
+export function slotItems(slot: string | undefined): SlotItem[] {
   if (!slot) return [];
-  // Already-recorded items lead with their `#N` id or carry a reply verb
-  // (`done #3`); a bare `#1084` in prose is an ordinary PR/issue mention.
-  const isNoise = (text: string): boolean =>
-    /^\d+\s.*\b(fixed|deferred|filed|dropped)\b/i.test(text) ||
-    /^(checkpointed:|GATED:|MERGED$|NEEDS HUMAN:|cancelled$)/.test(text);
-  const recordable = (text: string): boolean =>
-    !/^#\d+\b/.test(text) &&
-    !/\b(?:file|drop|done|launch)\s+#\d+\b/i.test(text) &&
-    !/^(none\b|—|-$|n\/a\b)/i.test(text) &&
-    !isNoise(text);
   const lines = slot
     .split("\n")
-    .filter((l) => l.trim() !== "" && !isNoise(l.trim()));
-  // A single un-bulleted line is the item written inline on the label line
-  // (`**Untracked:** <idea>`), the shape a one-item slot usually takes.
-  if (lines.length === 1 && !/^\s*[-*]\s/.test(lines[0])) {
-    const text = lines[0].trim();
-    return recordable(text) ? [text] : [];
+    .filter((l) => l.trim() !== "" && !NOISE.test(l.trim()));
+  const keep = (text: string): boolean =>
+    !isHeading(text) && !NOT_AN_ITEM.test(text) && !NOISE.test(text);
+  if (lines.length === 1 && !BULLET.test(lines[0])) {
+    const title = lines[0].trim();
+    return keep(title) ? [{ title }] : [];
   }
-  const out: string[] = [];
+  const out: SlotItem[] = [];
+  let itemIndent: number | null = null;
+  let under: string | undefined;
   for (const line of lines) {
-    const m = /^\s*[-*]\s+(.+)$/.exec(line);
-    if (!m) continue;
-    const text = m[1].trim();
-    if (recordable(text)) out.push(text);
+    const m = BULLET.exec(line);
+    if (!m) {
+      // A wrapped continuation of an item is indented past its bullet.
+      const indent = line.length - line.trimStart().length;
+      if (itemIndent === null || indent <= itemIndent) {
+        under = line.trim();
+        itemIndent = null;
+      }
+      continue;
+    }
+    const indent = m[1].length;
+    const text = m[2].trim();
+    if (itemIndent !== null && indent > itemIndent) continue;
+    if (isHeading(text)) {
+      itemIndent = null;
+      under = undefined;
+      continue;
+    }
+    itemIndent = indent;
+    if (keep(text)) out.push({ title: text, ...(under ? { under } : {}) });
   }
   return out;
+}
+
+/** Cuts at the last line end inside the limit, so no row loses half its text. */
+function capSlot(body: string): string {
+  if (body.length <= SLOT_CHAR_LIMIT) return body;
+  const end = body.lastIndexOf("\n", SLOT_CHAR_LIMIT);
+  return body.slice(0, end > 0 ? end : SLOT_CHAR_LIMIT);
 }
 
 function lastPausePath(slug: string, dir: string): string {

@@ -44,6 +44,7 @@ import {
   PENDING_PHASES,
   readState,
   resolveStateKind,
+  writeState,
   type PipelineKind,
   type PipelineState,
 } from "./lib/state";
@@ -81,6 +82,12 @@ import {
 } from "./lib/pause-checkpoint";
 import { defaultPublishBadges } from "./lib/untracked-verbs";
 import { recordTurnEndItems } from "./lib/untracked-merge-seed";
+import {
+  defaultObserveGh,
+  observeAndSave,
+  workflowAction,
+  type ObserveResult,
+} from "./lib/manual-row-observe";
 import {
   ORPHAN_GUIDANCE,
   orphanNotice,
@@ -199,8 +206,14 @@ export type Deps = {
    */
   recordItems?: (
     slug: string,
-    items: Array<{ title: string; kind: "work" | "manual" }>,
+    items: Array<{ title: string; kind: "work" | "manual"; under?: string }>,
   ) => PipelineState;
+  /**
+   * Closes manual rows whose workflow GitHub shows ran, and saves them
+   * (production: `observeAndSave`). Called only at a finished or gated turn
+   * end with an eligible open row. A throw is swallowed.
+   */
+  observeRows?: (slug: string, state: PipelineState) => ObserveResult;
   /** Re-publishes the tab badges (production: `publishStateBadges`). */
   publishBadges?: (state: PipelineState) => void;
   /**
@@ -262,6 +275,39 @@ export function verdictNotice(
   return `flow: ✗ not ready to close — ${v.reason}${detail}${next}`;
 }
 
+/** One line naming the rows dropped on arrival; only a work row can be filed. */
+function droppedLine(items: Array<{ id: number; kind?: string }>): string {
+  const ids = items.map((i) => `#${i.id}`).join(", ");
+  const files = items
+    .filter((i) => i.kind !== "manual")
+    .map((i) => `file #${i.id}`)
+    .join(" or ");
+  const hint = files ? `; ${files} keeps one` : "";
+  return `flow: dropped ${items.length} row${items.length === 1 ? "" : "s"} whose own text says no action is needed (${ids})${hint}`;
+}
+
+/** Closes observed manual rows and queues one line each; never throws. */
+function observeHook(
+  deps: Deps,
+  ctx: RunCtx,
+  slug: string,
+  state: PipelineState,
+): PipelineState {
+  const eligible =
+    state.phase !== "needs-human" &&
+    (state.untracked ?? []).some((i) => workflowAction(i) !== null);
+  if (!eligible || !deps.observeRows) return state;
+  try {
+    const seen = deps.observeRows(slug, state);
+    for (const c of seen.closed) {
+      ctx.notices.push(`flow: #${c.id} is done: ${c.evidence}`);
+    }
+    return seen.state;
+  } catch {
+    return state;
+  }
+}
+
 /**
  * At merged / cancelled / gated / needs-human turn ends: record the message's
  * un-numbered Untracked / Manual action (and, at finished phases, Unsolved)
@@ -306,13 +352,13 @@ function closeVerdictHook(
       const finishedPhase =
         state.phase === "merged" || state.phase === "cancelled";
       const items = [
-        ...slotItems(fromMessage.untracked).map((title) => ({
-          title,
+        ...slotItems(fromMessage.untracked).map((item) => ({
+          ...item,
           kind: "work" as const,
         })),
         ...(finishedPhase
-          ? slotItems(fromMessage.unsolved).map((title) => ({
-              title,
+          ? slotItems(fromMessage.unsolved).map((item) => ({
+              ...item,
               kind: "work" as const,
             }))
           : []),
@@ -320,8 +366,8 @@ function closeVerdictHook(
         // by a bare `done` that never reaches the ledger — recording it would
         // block `flow done` for an already-cleared stall.
         ...(state.phase !== "needs-human"
-          ? slotItems(fromMessage.manualAction).map((title) => ({
-              title,
+          ? slotItems(fromMessage.manualAction).map((item) => ({
+              ...item,
               kind: "manual" as const,
             }))
           : []),
@@ -329,12 +375,16 @@ function closeVerdictHook(
       if (items.length > 0) {
         const before = new Set((cur.untracked ?? []).map((i) => i.id));
         const next = deps.recordItems(slug, items);
-        for (const i of next.untracked ?? []) {
-          if (!before.has(i.id)) recorded.push(i.id);
+        const fresh = (next.untracked ?? []).filter((i) => !before.has(i.id));
+        const dropped = fresh.filter((i) => i.dropReason !== undefined);
+        for (const i of fresh) {
+          if (i.dropReason === undefined) recorded.push(i.id);
         }
+        if (dropped.length > 0) ctx.notices.push(droppedLine(dropped));
         cur = next;
       }
     }
+    cur = observeHook(deps, ctx, slug, cur);
     // Every verdict-phase turn end republishes, so a window open before an
     // upgrade gets its badges (incl. @flow-attn) on its next reply.
     try {
@@ -959,6 +1009,12 @@ if (import.meta.main) {
     },
     consumeGatePause: (slug) => markPauseConsumed(slug),
     recordItems: (slug, items) => recordTurnEndItems(slug, items),
+    observeRows: (slug, state) =>
+      observeAndSave(slug, state, {
+        gh: defaultObserveGh,
+        read: (s) => readState(s),
+        write: (s) => writeState(s),
+      }),
     publishBadges: (s) => defaultPublishBadges(s),
     savePauseCheckpoint: (input) => ensurePauseCheckpoint(input),
     resolveKind: () => resolveKindAmbient(),
