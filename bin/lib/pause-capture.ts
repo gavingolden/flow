@@ -13,7 +13,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { checkpointDir } from "./checkpoint-freshness";
-import { isHeading } from "./leftover-filter";
+import { isHeading, leadingRowIds } from "./leftover-filter";
 import { flowStateDir } from "./paths";
 import { phaseEnteredAt, readState, type PipelineState } from "./state";
 
@@ -106,7 +106,7 @@ export function parsePauseSlots(text: string): Parsed | null {
 
 export type SlotItem = {
   title: string;
-  /** The un-bulleted lead-in line the bullet is nested under. */
+  /** What the lead-in line above the bullet says, when the bullet belongs to it. */
   under?: string;
 };
 
@@ -162,11 +162,23 @@ export function slotItems(slot: string | undefined): SlotItem[] {
       continue;
     }
     itemIndent = indent;
-    // Only a bullet nested under the lead-in belongs to it.
-    const nested = under !== undefined && indent > underIndent;
-    if (keep(text)) out.push({ title: text, ...(nested ? { under } : {}) });
+    const parent =
+      under === undefined ? undefined : leadInOf(under, indent > underIndent);
+    if (keep(text)) out.push({ title: text, ...(parent && { under: parent }) });
   }
   return out;
+}
+
+/**
+ * What a bullet's lead-in says when the bullet belongs to it. A nested bullet
+ * always does. A flat one does only under an action that opens a list ("read
+ * the next rounds. The check fails if any line:"), named by its first sentence;
+ * under a row number it is a new item.
+ */
+function leadInOf(lead: string, nested: boolean): string | undefined {
+  if (nested) return lead;
+  if (!lead.endsWith(":") || leadingRowIds(lead).length > 0) return undefined;
+  return lead.split(/(?<=[.!?])\s/)[0];
 }
 
 /** Cuts at the last line end inside the limit, so no row loses half its text. */

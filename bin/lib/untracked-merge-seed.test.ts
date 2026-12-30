@@ -111,6 +111,31 @@ describe("appendRecorded filtering", () => {
     expect(record(state, message).added).toEqual([]);
   });
 
+  it("adds none of the flat sub-points under an action that opens a list", () => {
+    const state = merged([
+      "after merge: read the next three rounds that the tool prints and confirm each names its source",
+    ]);
+    const message = [
+      "after merge, read the next three rounds. The check fails if any `Source:` line:",
+      "- gives no source",
+      "- names a file that does not exist",
+    ].join("\n");
+
+    expect(record(state, message).added).toEqual([]);
+  });
+
+  it.each([
+    "Two ideas worth a look later:",
+    "#1 is still open. New since then:",
+    "The dashboard looked fine after the merge. Also seen:",
+  ])("adds flat new finds listed under %j", (lead) => {
+    const r = record(
+      merged(["after merge: check the dashboard"]),
+      `${lead}\n- widget search ignores accents\n- widget import accepts an empty file`,
+    );
+    expect(r.added).toEqual([2, 3]);
+  });
+
   it("adds every genuine bullet listed under a heading", () => {
     const r = record(
       merged(["after merge: check the dashboard"]),
