@@ -65,6 +65,7 @@ import { agyLensesScratchDir, rmdirIfEmpty } from "./lib/helper-scratch";
 import { flowCacheDir } from "./lib/paths";
 import {
   coverageText,
+  diffFilePaths,
   EMBED_MAX_BYTES,
   fitDiffToBytes,
   type DiffFiles,
@@ -313,9 +314,7 @@ function loadInputs(args: Args, deps: Deps): PrepInputs {
   const diff = fitDiffToBytes(fullDiff, EMBED_MAX_BYTES, prep.pr);
   const changedFiles = Array.isArray(scope.pr_files)
     ? (scope.pr_files as string[])
-    : (diff.match(/^diff --git a\/(\S+)/gm) ?? []).map((l) =>
-        l.replace(/^diff --git a\//, ""),
-      );
+    : diffFilePaths(diff);
   let staticAnalysis: unknown = null;
   try {
     staticAnalysis = JSON.parse(need(paths.static_analysis));
