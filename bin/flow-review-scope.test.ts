@@ -129,8 +129,9 @@ describe("resolveScope", () => {
   });
 });
 
+// Carries no file count, so the notice-order cases see no review-files line.
 function scopeFixture(overrides: Partial<ReviewScope> = {}): ReviewScope {
-  return {
+  const fixture: Omit<ReviewScope, "diff_files" | "diff_parts"> = {
     version: 1,
     started_at: "2026-01-01T00:00:00.000Z",
     scope: "delta",
@@ -160,6 +161,7 @@ function scopeFixture(overrides: Partial<ReviewScope> = {}): ReviewScope {
     tier_reasons: [],
     ...overrides,
   };
+  return fixture as ReviewScope;
 }
 
 describe("renderNotices", () => {
@@ -1237,5 +1239,221 @@ describe.skipIf(!bunOnPath || !gitOnPath)("run() end-to-end", () => {
 describe.skipIf(!bunOnPath)("bare CLI invocation", () => {
   it("is executable", () => {
     expect(fs.statSync(SCRIPT_PATH).mode & 0o111).not.toBe(0);
+  });
+});
+
+describe.skipIf(!gitOnPath)("run() delivers every changed file", () => {
+  const git: GitRunner = (args, cwd) => {
+    const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+    return { stdout: r.stdout ?? "", exitCode: r.status ?? 1 };
+  };
+
+  function repo(): { dir: string; base: string; head: string } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flow-scope-files-"));
+    scratchDirs.push(dir);
+    gitc(dir, ["init", "-q"]);
+    const commit = (name: string, body: string): string => {
+      fs.writeFileSync(path.join(dir, name), body);
+      gitc(dir, ["add", name]);
+      gitc(dir, ["commit", "-q", "-m", name]);
+      return gitc(dir, ["rev-parse", "HEAD"]).stdout.trim();
+    };
+    const base = commit("base.ts", "export const a = 1;\n");
+    const head = commit("a.ts", "export const b = 2;\n");
+    fs.mkdirSync(path.join(dir, ".flow-tmp"));
+    return { dir, base, head };
+  }
+
+  function depsFor(dir: string, gh: GhRunner, gitRunner = git) {
+    return {
+      gh,
+      git: gitRunner,
+      readFile: (p: string) => {
+        try {
+          return fs.readFileSync(p, "utf8");
+        } catch {
+          return null;
+        }
+      },
+      writeFile: (p: string, content: string) => {
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, content);
+      },
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      homeDir: dir,
+      productBrief: () => ({ found: false as const }),
+    };
+  }
+
+  const scopeOf = (dir: string): ReviewScope =>
+    JSON.parse(
+      fs.readFileSync(path.join(dir, ".flow-tmp", "review-scope.json"), "utf8"),
+    );
+
+  const block = (file: string, lines: number) =>
+    [
+      `diff --git a/${file} b/${file}`,
+      `--- a/${file}`,
+      `+++ b/${file}`,
+      `@@ -0,0 +1,${lines} @@`,
+      ...Array.from({ length: lines }, (_, i) => `+line ${i}`),
+    ].join("\n") + "\n";
+
+  async function capture(
+    fn: () => Promise<number>,
+  ): Promise<{ code: number; out: string }> {
+    const writes: string[] = [];
+    const orig = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((c: string | Uint8Array) => {
+      writes.push(String(c));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      return { code: await fn(), out: writes.join("") };
+    } finally {
+      process.stdout.write = orig;
+    }
+  }
+
+  it("keeps all 192 files of a diff over 5,000 lines", async () => {
+    const { dir } = repo();
+    const files = Array.from({ length: 192 }, (_, i) => `src/f${i}.ts`);
+    const diff = files.map((f) => block(f, 40)).join("");
+    const gh: GhRunner = (args) => {
+      if (args[0] === "api")
+        return { stdout: `${files.join("\n")}\n`, exitCode: 0 };
+      if (args[1] === "diff") return { stdout: diff, exitCode: 0 };
+      return { stdout: "", exitCode: 1 };
+    };
+
+    const { code, out } = await capture(() =>
+      run(["--pr", "5", "--worktree", dir], depsFor(dir, gh)),
+    );
+
+    expect(code).toBe(0);
+    const scope = scopeOf(dir);
+    const written = fs.readFileSync(
+      path.join(dir, ".flow-tmp", "diff.txt"),
+      "utf8",
+    );
+    expect(written.match(/^diff --git /gm)).toHaveLength(192);
+    expect(scope.diff_files.delivered).toBe(192);
+    expect(scope.diff_files.missing).toEqual([]);
+    expect(out).toContain(
+      `NOTICE — review-files: 192 of 192 changed files in the diff (0 shortened), ${scope.diff_parts.length} part(s), from GitHub`,
+    );
+  });
+
+  const refused =
+    (base: string, head: string, files: string[]): GhRunner =>
+    (args) => {
+      if (args[0] === "api")
+        return { stdout: `${files.join("\n")}\n`, exitCode: 0 };
+      if (args[1] === "diff")
+        return { stdout: "", exitCode: 1, stderr: "HTTP 406: too large" };
+      return {
+        stdout: JSON.stringify({
+          baseRefOid: base,
+          headRefOid: head,
+          changedFiles: files.length,
+        }),
+        exitCode: 0,
+      };
+    };
+
+  it("builds the diff from the local clone when GitHub answers 406", async () => {
+    const { dir, base, head } = repo();
+
+    const { code, out } = await capture(() =>
+      run(
+        ["--pr", "5", "--worktree", dir],
+        depsFor(dir, refused(base, head, ["a.ts"])),
+      ),
+    );
+
+    expect(code).toBe(0);
+    expect(scopeOf(dir).diff_files).toMatchObject({
+      source: "local",
+      delivered: 1,
+      missing: [],
+    });
+    expect(out).toContain("from the local clone");
+  });
+
+  it("lists a file that is in neither diff and still exits 0", async () => {
+    const { dir, base, head } = repo();
+
+    const { code } = await capture(() =>
+      run(
+        ["--pr", "5", "--worktree", dir],
+        depsFor(dir, refused(base, head, ["a.ts", "ghost.ts"])),
+      ),
+    );
+
+    expect(code).toBe(0);
+    expect(scopeOf(dir).diff_files.missing).toEqual(["ghost.ts"]);
+  });
+
+  it("widens to full scope when the delta diff fails", async () => {
+    const { dir, base } = repo();
+    fs.writeFileSync(path.join(dir, ".flow-tmp", "pr-review-last-sha"), base);
+    fs.writeFileSync(
+      path.join(dir, ".flow-tmp", "pr-review-result.json"),
+      '{"status":"clean"}',
+    );
+    const diff = block("a.ts", 4) + block("base.ts", 40);
+    const gh: GhRunner = (args) => {
+      if (args[0] === "api") return { stdout: "a.ts\nbase.ts\n", exitCode: 0 };
+      if (args[1] === "diff") return { stdout: diff, exitCode: 0 };
+      return { stdout: "", exitCode: 1 };
+    };
+    const failingDelta: GitRunner = (args, cwd) =>
+      args[0] === "diff" && !args.includes("--name-only")
+        ? { stdout: "", exitCode: 128 }
+        : git(args, cwd);
+
+    await capture(() =>
+      run(["--pr", "5", "--worktree", dir], depsFor(dir, gh, failingDelta)),
+    );
+
+    expect(scopeOf(dir)).toMatchObject({
+      scope: "full",
+      reason: "delta diff failed",
+      diff_files: { delivered: 2 },
+    });
+  });
+
+  it("--read-coverage prints the unread parts and writes nothing", async () => {
+    const { dir } = repo();
+    const tmp = path.join(dir, ".flow-tmp");
+    fs.writeFileSync(
+      path.join(tmp, "review-scope.json"),
+      JSON.stringify({
+        diff_parts: [
+          { part: 1, start_line: 1, end_line: 5, files: ["a.ts"] },
+          { part: 2, start_line: 6, end_line: 9, files: ["b.ts"] },
+        ],
+      }),
+    );
+    fs.writeFileSync(
+      path.join(tmp, "agent-output-bug-detection.json"),
+      '{"findings":[],"parts_read":[1]}',
+    );
+    const before = fs.readdirSync(tmp);
+
+    const { code, out } = await capture(() =>
+      run(
+        ["--read-coverage", "--worktree", dir],
+        depsFor(dir, () => ({ stdout: "", exitCode: 1 })),
+      ),
+    );
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toMatchObject({
+      read: 1,
+      unread_parts: [2],
+      unread_files: ["b.ts"],
+    });
+    expect(fs.readdirSync(tmp)).toEqual(before);
   });
 });

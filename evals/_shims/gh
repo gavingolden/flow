@@ -30,15 +30,11 @@
  * NOT implemented as a general-purpose diff parser (plan.md Contract
  * adjustment #10 / cut list): the `s1-step7-ci-wait` scenario seeds
  * `--copilot-not-requested` in its prompt instead, so that call site never
- * fires. It IS answered below for a DIFFERENT caller discovered while
- * authoring `s2-step8-reviewing`: `bin/flow-fetch-pr-review.ts`'s
- * `fetchChangedFiles` also shells out to `pr diff <n> --name-only`, and
- * `run()` calls it unconditionally alongside three `gh api` reads
- * (`fetchPr`, `fetchReviews`, `fetchComments`) that Task 7's original
- * scope did not name — Task 4's extraction (this PR) introduced the
- * dependency. Skipping these four would crash `flow-fetch-pr-review`'s
- * `run()` before it ever reaches the `advancePhase` call under test, so
- * they are answered here from `pr.json`'s `files` / `apiReviews` /
+ * fires. The changed-file list (`gh api …/pulls/<n>/files`) and three more
+ * `gh api` reads (`fetchPr`, `fetchReviews`, `fetchComments`) ARE answered:
+ * `bin/flow-fetch-pr-review.ts`'s `run()` calls all four unconditionally, and
+ * skipping them would crash it before the `advancePhase` call that
+ * `s2-step8-reviewing` tests. They come from `pr.json`'s `files` / `apiReviews` /
  * `apiComments` arrays (deliberately separate field names from the
  * `pr view --json reviews` shape the Step-1.5 gatekeeper also reads off
  * the same fixture record — the two `reviews` shapes are NOT
@@ -225,10 +221,10 @@ function main(): number {
     return 0;
   }
 
-  // `gh api repos/{owner}/{repo}/pulls/<n>[/reviews|/comments]` —
-  // `bin/flow-fetch-pr-review.ts`'s three `gh api` reads. `--jq` is
-  // accepted but ignored: this shim answers the exact shape each of the
-  // three callers expects directly, rather than re-implementing jq.
+  // `gh api repos/{owner}/{repo}/pulls/<n>[/reviews|/comments|/files]` —
+  // `bin/flow-fetch-pr-review.ts`'s `gh api` reads and the review's
+  // changed-file list. `--jq` is accepted but ignored: this shim answers the
+  // exact shape each caller expects directly, rather than re-implementing jq.
   if (verb === "api") {
     // Resource-path position varies: `gh api repos/.../pulls/<n>` (no
     // --paginate, fetchPr's shape) puts it right after "api"; `gh api
@@ -236,7 +232,7 @@ function main(): number {
     // pushes it one slot over. Scan for the first argv element that looks
     // like a REST path instead of assuming a fixed index.
     const resource = argv.slice(1).find((a) => a.startsWith("repos/"));
-    const pullMatch = typeof resource === "string" && resource.match(/\/pulls\/(\d+)(\/reviews|\/comments)?$/);
+    const pullMatch = typeof resource === "string" && resource.match(/\/pulls\/(\d+)(\/reviews|\/comments|\/files)?(?:\?[^/]*)?$/);
     if (!pullMatch) {
       process.stderr.write(`flow-eval gh shim: unsupported: ${JSON.stringify(argv)}\n`);
       return 1;
@@ -259,6 +255,12 @@ function main(): number {
       return 1;
     }
     const suffix = pullMatch[2];
+    if (suffix === "/files") {
+      // Same fixture data as `pr diff --name-only`, one name per line.
+      const files = Array.isArray(pr.files) ? (pr.files as unknown[]) : [];
+      process.stdout.write(files.map((f) => String(f)).join("\n") + (files.length > 0 ? "\n" : ""));
+      return 0;
+    }
     if (suffix === "/reviews") {
       const rows = Array.isArray(pr.apiReviews) ? (pr.apiReviews as unknown[]) : [];
       process.stdout.write(rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length > 0 ? "\n" : ""));

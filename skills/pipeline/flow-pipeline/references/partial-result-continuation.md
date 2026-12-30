@@ -117,3 +117,12 @@ Fix-Applier. At most one per spawn, after any partial-result continuation
 resolves; a refused send or leftover candidate is residue and never
 escalates; never a new Task site. The procedure lives in
 `flow-pr-review/SKILL.md`'s **Bundle check** block — not duplicated here.
+
+## Unread diff parts (pr-review)
+
+One more continuation inside exemption #1, to the bug-detection reviewer.
+The trigger is a non-empty `unread_parts` from `flow-review-scope
+--read-coverage`, not a turn limit (the reviewer definitions carry no
+`maxTurns`). One `SendMessage`, one re-count, never a new spawn; parts
+still unread are left for `flow-review-finalize` to report. The procedure
+lives in `flow-pr-review/references/review-scope.md` `## Read coverage`.

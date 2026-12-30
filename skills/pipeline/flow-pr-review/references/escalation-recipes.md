@@ -7,8 +7,8 @@ and the per-tag `completed_steps[]` / `missed_steps[]` arrays the
 supervisor's branch-on-status logic reads at `/flow-pipeline` step 8.
 The blocks are kept distinct (not templated) because the
 per-tag arrays differ in load-bearing ways — see each recipe's intro
-for what fires it. The last section, `review-setup-incomplete`, is
-written by a helper, not by a recipe.
+for what fires it. The last two sections, `review-setup-incomplete` and
+`review-coverage-incomplete`, are written by helpers, not by recipes.
 
 All recipes must wrap their write with the read-before-overwrite
 guard documented in
@@ -287,10 +287,24 @@ Step 2's pre-flight prints the result's `.summary` and stops.
 
 What the user sees: `NEEDS HUMAN: review-setup-incomplete`, each failed
 step in plain words with the first line of its reason, a "nothing is
-lost" line (no review was posted), and one next step — split the PR when
-GitHub refused the diff as too large, otherwise re-run the review (and
-check `gh` sign-in and the worktree if it fails the same way).
+lost" line (no review was posted), and one next step. A changed file
+missing from the diff is named (up to 5): re-run the review, or check
+those files and merge by hand. When GitHub refused the diff as too large
+and the local copy could not be read either: check that the base branch
+and the pull request's commits are fetched, then re-run. Otherwise re-run
+the review (and check `gh` sign-in and the worktree if it fails the same
+way).
 
-Why it stops instead of running all code checks anyway: the only
-fallback diff source is the same GitHub call that just failed, so the
-checks would run with no diff and could report a clean review of nothing.
+Why it stops instead of running all code checks anyway: it is reached
+only after GitHub's diff and the local clone's both failed to give every
+changed file, so the checks could report a clean review of files they
+never saw.
+
+## `review-coverage-incomplete`
+
+Written by `flow-review-finalize`, not by a recipe: a clean wrap-up in
+which at least one changed file was in the diff but read by no reviewer
+(see [review-scope.md](review-scope.md) `## Read coverage`). The result
+names up to 5 unread files, lists Step 3 as missed, writes no
+`pr-review-last-sha` marker, and says nothing is lost. Next step: re-run
+the review, or check those files and merge by hand.

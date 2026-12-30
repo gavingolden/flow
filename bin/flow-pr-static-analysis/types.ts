@@ -1,5 +1,7 @@
 // --- Types -----------------------------------------------------------------
 
+import type { LocalGit } from "../lib/pr-diff-source";
+
 export type LensName = "security" | "types" | "lint" | "dependencies";
 
 export type Severity = "error" | "warning" | "info";
@@ -68,6 +70,7 @@ export type WhichFn = (cmd: string) => string | null;
 export type Deps = {
   spawn?: SpawnRunner;
   gh?: GhRunner;
+  git?: LocalGit;
   which?: WhichFn;
   readFile?: (p: string) => string | null;
   fileExists?: (p: string) => boolean;

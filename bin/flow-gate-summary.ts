@@ -466,6 +466,10 @@ export const NEXT_ACTION_BY_REASON: Record<string, string> = {
   1. Attach (flow attach <slug>).
   2. Read <worktree>/.flow-tmp/pr-review-result.json for what setup could not fetch (the PR metadata or the diff).
   3. Fix the cause (GitHub access, a deleted branch), then re-invoke /flow-pr-review <PR>`,
+  "review-coverage-incomplete": `Read the unread files the result names, then re-run the review.
+  1. Attach (flow attach <slug>).
+  2. Read <worktree>/.flow-tmp/pr-review-result.json for the files no reviewer read.
+  3. Re-invoke /flow-pr-review <PR>, or check those files yourself and merge by hand`,
   "owner-pause": `Reply in the pipeline window when you are ready to continue; nothing failed.
   1. Read the pause above: you asked the pipeline to stop here.
   2. ${CONTINUE_OR_RESUME_STEP}`,
@@ -592,6 +596,7 @@ export const RECIPE_COMMANDS: Record<string, readonly string[]> = {
   ],
   "review-fix-verify-failed": ["flow attach <slug>"],
   "review-setup-incomplete": ["flow attach <slug>"],
+  "review-coverage-incomplete": ["flow attach <slug>"],
   "owner-pause": ["flow feature resume <slug>"],
   "owner-decision": ["flow feature resume <slug>"],
   "credentials-needed": ["flow feature resume <slug>"],
@@ -740,6 +745,8 @@ export const WHY_BY_REASON: Record<string, string> = {
     "The checks still fail after the review's fixes were applied.",
   "review-setup-incomplete":
     "The review could not fetch the PR or its diff, so it did not start.",
+  "review-coverage-incomplete":
+    "No reviewer read some changed files, so the review is not clean.",
   "owner-pause":
     "You asked the pipeline to stop here; nothing failed and nothing is lost.",
   "owner-decision":

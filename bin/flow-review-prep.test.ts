@@ -400,7 +400,48 @@ describe("fail-closed review setup (#839)", () => {
     expect(written.summary).toContain("Nothing is lost");
   });
 
-  it("tells the user to split the PR when GitHub refused the diff as too large, else to re-run", async () => {
+  const diffFiles = (missing: string[]) => ({
+    diff_files: {
+      expected: 8,
+      delivered: 8 - missing.length,
+      shortened: 0,
+      missing,
+      source: "github",
+    },
+  });
+
+  it("stops setup and names up to 5 files that are not in the diff", async () => {
+    const missing = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"];
+    const prep = await runReviewPrep({
+      pr: 1,
+      worktree,
+      exec: makeExec({ reviewScopeExtra: diffFiles(missing) }),
+    });
+    expect(prep.critical_skips).toEqual(["diff_coverage"]);
+    expect(fs.existsSync(tmpPath("review-scope.json"))).toBe(true);
+    const written = readResult();
+    expect(written.escalation_tag).toBe("review-setup-incomplete");
+    expect(written.summary).toContain(
+      "a.ts, b.ts, c.ts, d.ts, e.ts and 2 more",
+    );
+    expect(written.summary).not.toContain("f.ts");
+    expect(written.summary).toContain("merge by hand");
+  });
+
+  it.each([
+    ["every file is in the diff", diffFiles([])],
+    ["the scope file has no diff_files", {}],
+  ])("does not stop setup when %s", async (_name, extra) => {
+    const prep = await runReviewPrep({
+      pr: 1,
+      worktree,
+      exec: makeExec({ reviewScopeExtra: extra }),
+    });
+    expect(prep.critical_skips).toEqual([]);
+    expect(fs.existsSync(tmpPath("pr-review-result.json"))).toBe(false);
+  });
+
+  it("points at the unfetched commits when the diff was too large and the local copy failed, else says re-run", async () => {
     await runReviewPrep({
       pr: 1,
       worktree,
@@ -408,7 +449,8 @@ describe("fail-closed review setup (#839)", () => {
         "flow-review-scope: gh pr diff failed: HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000)",
       ),
     });
-    expect(readResult().summary).toContain("split the PR");
+    expect(readResult().summary).toContain("local copy could not be read");
+    expect(readResult().summary).not.toContain("split the PR");
 
     for (const text of [
       "connection reset",
@@ -418,7 +460,7 @@ describe("fail-closed review setup (#839)", () => {
       await runReviewPrep({ pr: 1, worktree, exec: failingScope(text) });
       const summary = readResult().summary as string;
       expect(summary).toContain("Re-run");
-      expect(summary).not.toContain("split the PR");
+      expect(summary).not.toContain("too large");
       expect(summary).not.toContain("GitHub is reachable");
     }
   });
@@ -622,11 +664,11 @@ describe("fail-closed review setup (#839)", () => {
     expect(result.missed_steps).toContain("8c");
     expect(result.summary).toContain("fetching the PR failed (boom)");
     expect(result.summary).not.toContain("second line");
-    expect(result.summary).not.toContain("commits");
+    expect(result.summary).not.toContain("ignored");
     expect(result.summary).toContain(
       "working out what changed failed (HTTP 406: diff exceeded 300 files)",
     );
-    expect(result.summary).toContain("split the PR");
+    expect(result.summary).toContain("local copy could not be read");
   });
 });
 

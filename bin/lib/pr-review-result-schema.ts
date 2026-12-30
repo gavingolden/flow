@@ -40,6 +40,8 @@
  * hand-copying two fields in prose.
  */
 
+import type { DiffFiles } from "./diff-parts";
+
 export type PrReviewStatus = "clean" | "partial" | "escalated";
 export type PrReviewTier = "light" | "standard" | "deep";
 
@@ -51,6 +53,7 @@ export type PrReviewResult = {
   summary: string;
   tier?: PrReviewTier;
   tier_reasons?: string[];
+  diff_files?: DiffFiles;
 };
 
 export type ValidationOk<T> = { ok: true; value: T };
@@ -71,6 +74,19 @@ function isStringArray(v: unknown): v is string[] {
 
 function err(reason: string, path?: string): ValidationErr {
   return { ok: false, reason, path };
+}
+
+function isDiffFiles(v: unknown): v is DiffFiles {
+  if (typeof v !== "object" || v === null) return false;
+  const d = v as Record<string, unknown>;
+  return (
+    [d.expected, d.delivered, d.shortened].every(Number.isInteger) &&
+    isStringArray(d.missing) &&
+    (d.source === "github" || d.source === "local") &&
+    (d.read === undefined || Number.isInteger(d.read)) &&
+    (d.unread === undefined || isStringArray(d.unread)) &&
+    (d.shorter_copy === undefined || isStringArray(d.shorter_copy))
+  );
 }
 
 const VALID_STATUSES: ReadonlySet<string> = new Set([
@@ -146,6 +162,10 @@ export function validatePrReviewResult(
     return err(`'tier_reasons' must be an array of strings`);
   }
 
+  if (o.diff_files !== undefined && !isDiffFiles(o.diff_files)) {
+    return err(`'diff_files' must be the review scope's file count object`);
+  }
+
   return { ok: true, value: parsed as PrReviewResult };
 }
 
@@ -168,6 +188,10 @@ export function mergeScopeFields(
   }
   if (isStringArray(s.tier_reasons)) {
     merged.tier_reasons = s.tier_reasons;
+  }
+  // A result that already carries a read count keeps it: the scope has none.
+  if (isDiffFiles(s.diff_files) && merged.diff_files?.read === undefined) {
+    merged.diff_files = s.diff_files;
   }
   return merged;
 }

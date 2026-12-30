@@ -110,12 +110,47 @@ re-entry, prior resolution reused`.
 Each lens prompt's `## Review scope` section (`{{REVIEW_SCOPE}}` in
 `agent-prompts.md`) substitutes:
 
-- **Full scope:** `Full PR diff.`
+- **Full scope:** `Full PR diff: <delivered> of <expected> changed files
+in the diff (<shortened> shortened).` from `.diff_files`.
 - **Delta scope:** `Delta re-entry: the diff below covers only
   <base>..<head> (<n> files). Read every listed file in full; findings
   must still cite PR-touched lines. If a delta hunk changes a contract
   used by unchanged PR files, report it as a finding — do not assume the
-  earlier review covered it.` followed by the `$DELTA_FILES` list.
+  earlier review covered it.` followed by the `$DELTA_FILES` list and the
+  same count from `.diff_files`.
+
+Both scopes, when `.diff_parts` has more than one entry, also carry the
+part table — one row per part: part number, start line, line count
+(`end_line - start_line + 1`) and files:
+
+```bash
+jq -r '.diff_parts[] | "\(.part) | \(.start_line) | \(.end_line - .start_line + 1) | \(.files | join(", "))"' "$WORKTREE/.flow-tmp/review-scope.json"
+```
+
+A one-part diff carries no table.
+
+## Read coverage
+
+After every reviewer returns and BEFORE Step 3.5, count which parts were
+read:
+
+```bash
+flow-review-scope --read-coverage --worktree "$WORKTREE"
+```
+
+It prints `read`, `unread_parts`, `unread_files` and `shorter_copy`, and
+writes nothing. When `unread_parts` is non-empty, send the bug-detection
+agent exactly one `SendMessage` continuation naming those part numbers and
+their line ranges (from `.diff_parts`), asking it to read them, add any
+findings, and add the numbers to `parts_read` in its artifact; then run the
+count again (see
+`flow-pipeline/references/partial-result-continuation.md`
+`## Unread diff parts (pr-review)`). Parts still unread: carry on —
+`flow-review-finalize` then writes `review-coverage-incomplete` instead of
+a clean result. Run the count again after a widen.
+
+The Gemini and Google-plan reviewers' coverage is recorded by their helpers
+(`diff_copy` in their artifacts); never ask those models for `parts_read`.
 
 ## Record lens tokens
 

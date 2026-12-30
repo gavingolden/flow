@@ -647,6 +647,84 @@ describe("runReviewFinalize", () => {
   });
 });
 
+describe("read coverage", () => {
+  function seedScope(partsRead: number[]) {
+    const tmp = path.join(worktree, ".flow-tmp");
+    fs.writeFileSync(
+      path.join(tmp, "review-scope.json"),
+      JSON.stringify({
+        gates: { "bug-detection": { run: true } },
+        diff_files: {
+          expected: 2,
+          delivered: 2,
+          shortened: 0,
+          missing: [],
+          source: "github",
+        },
+        diff_parts: [
+          { part: 1, start_line: 1, end_line: 5, files: ["a.ts"] },
+          { part: 2, start_line: 6, end_line: 9, files: ["b.ts"] },
+        ],
+      }),
+    );
+    fs.writeFileSync(
+      path.join(tmp, "agent-output-bug-detection.json"),
+      JSON.stringify({ findings: [], parts_read: partsRead }),
+    );
+  }
+  const marker = () => path.join(worktree, ".flow-tmp", "pr-review-last-sha");
+
+  it("turns a clean wrap-up with an unread file into an escalation and writes no marker", async () => {
+    seedScope([1]);
+    const result = await runReviewFinalize(baseOpts([]));
+
+    const written = JSON.parse(fs.readFileSync(result.result_artifact, "utf8"));
+    expect(written.status).toBe("escalated");
+    expect(written.escalation_tag).toBe("review-coverage-incomplete");
+    expect(written.summary).toContain("b.ts");
+    expect(written.summary).toContain("Nothing is lost");
+    expect(written.missed_steps).toEqual(["3"]);
+    expect(written.completed_steps).not.toContain("3");
+    expect(written.diff_files).toMatchObject({ read: 1, unread: ["b.ts"] });
+    expect(fs.existsSync(marker())).toBe(false);
+  });
+
+  it("stays clean and states the count when every part was read", async () => {
+    seedScope([1, 2]);
+    const result = await runReviewFinalize(baseOpts([]));
+
+    const written = JSON.parse(fs.readFileSync(result.result_artifact, "utf8"));
+    expect(written.status).toBe("clean");
+    expect(written.diff_files.read).toBe(2);
+    expect(written.summary).toContain(
+      "2 of 2 changed files read by at least one reviewer",
+    );
+    expect(fs.existsSync(marker())).toBe(true);
+  });
+
+  it("counts a row flow-untracked dropped apart from the added ones", async () => {
+    fs.writeFileSync(
+      path.join(worktree, ".flow-tmp", "fix-applier-result.json"),
+      fixApplierResultJson({
+        deferred: [
+          { finding_id: "a", reason: "later", tracker_entry_url: "" },
+          { finding_id: "b", reason: "below bar", tracker_entry_url: "" },
+        ],
+      }),
+    );
+    const inner = makeExec([]);
+    const exec = (argv: string[]): ExecResult =>
+      argv[1] === "add" && argv.includes("b: below bar")
+        ? { stdout: "flow-untracked: dropped #2 (below bar)\n", ...OK }
+        : inner(argv);
+
+    const result = await runReviewFinalize(baseOpts([], {}, { exec }));
+
+    expect(result.untracked_added).toBe(1);
+    expect(result.untracked_dropped).toBe(1);
+  });
+});
+
 describe("screenshot attach", () => {
   const PROBE = path.resolve(__dirname, "lib/__fixtures__/attach-probe.png");
   const HOSTED = "https://github.com/user-attachments/assets/abc-123";
@@ -1038,6 +1116,7 @@ describe("run()", () => {
     result_valid: true,
     telemetry_recorded: true,
     untracked_added: 0,
+    untracked_dropped: 0,
     last_sha: "deadbeef",
     tier_copied: false,
     lens_models_forwarded: 0,

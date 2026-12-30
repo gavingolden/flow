@@ -67,6 +67,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
+import { EMBED_MAX_BYTES, fitDiffToBytes } from "./lib/diff-parts";
 import { resolveDelegateModel } from "./lib/delegate-models";
 import { readerFromConfigText } from "./lib/models-config";
 import {
@@ -364,12 +365,14 @@ export function run(argv: string[], deps: Deps): number {
     return emit(deps, envelope);
   };
 
-  let diff = "";
+  let fullDiff = "";
   try {
-    diff = deps.readFile(parsed.diffFile);
+    fullDiff = deps.readFile(parsed.diffFile);
   } catch {
     return skip("gemini-diff-unreadable");
   }
+  // The prompt travels as one command argument.
+  const diff = fitDiffToBytes(fullDiff, EMBED_MAX_BYTES);
   // One read feeds the gate, the time limit and the model, so a --config
   // file governs all three (default ~/.flow/config.json).
   const configReader = readerFromConfigText(rawConfig);
@@ -413,7 +416,10 @@ export function run(argv: string[], deps: Deps): number {
     extra: Record<string, unknown> = {},
   ): number => {
     try {
-      const finalized = projectLensFindings(decodedValue);
+      const finalized = {
+        ...projectLensFindings(decodedValue),
+        diff_copy: diff === fullDiff ? "whole" : "shortened",
+      };
       deps.writeFile(parsed.out, JSON.stringify(finalized, null, 2));
     } catch {
       return skip("gemini-finalize-failed");

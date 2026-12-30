@@ -38,7 +38,7 @@ Helpers (installed globally by `flow install` and on PATH):
 - `flow-fetch-pr-review` — fetches PR metadata, description, changed files, review
   summaries, and inline comments from GitHub
 - `flow-pr-diff` — wraps `gh pr diff <number>`, per-file caps each block at 300 source lines. `capDiff` is reused by `flow-review-scope` — agents Read changed files in full, so the diff is a hint, not the source of truth.
-- `flow-review-scope` — resolves Step 3's `full`/`delta` scope + per-lens gates, writes the capped diff and synthetic gated-lens artifacts.
+- `flow-review-scope` — resolves Step 3's `full`/`delta` scope + per-lens gates, writes the diff (every file, long ones capped), its file count and part index, and synthetic gated-lens artifacts.
 - `flow-review-telemetry` — `collect`/`print`: per-lens counts feeding the Step 12 `### Lens telemetry` section.
 - `flow-pr-static-analysis` — runs the consumer's installed static-analysis tools
   (semgrep, biome/eslint, tsc), parses each into a unified
@@ -313,6 +313,7 @@ artifact's list.
 | `"escalated"` | `consolidator-safeguards-stop` | `["1", "1.5", "2", "3"]` | `["3.5", "4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
 | `"escalated"` | `fix-applier-missing-artifact` | `["1", "2", "3", "4", "5", "8"]` | `["8c", "9", "10", "11", "12", "13"]` |
 | `"escalated"` | `review-setup-incomplete` | `["1", "1.5"]` | `["2", "3", "3.5", "4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
+| `"escalated"` | `review-coverage-incomplete` | All step labels that ran except `"3"` | `["3"]` |
 | `"escalated"` | `intent-drift` | `["1", "1.5", "2", "3", "3.5", "3.6"]` | `["4", "5", "6", "7", "7.5", "8", "8c", "9", "10", "11", "12", "13"]` |
 | `"partial"` | `null` | Steps that ran | Steps that didn't |
 
@@ -563,8 +564,8 @@ subagent rather than landing in the supervisor's transcript.
 
 **Completeness rule.** Setup failure never reaches Step 3 (Step 2 stops on it). The run
 list's only source is `review-scope.json` `.gates` — rewritten by the widen pass, which
-also clears stale outputs for checks due to run. Surface non-critical `.skips[]` entries
-in the final report.
+also clears stale outputs for checks due to run. Before Step 3.5 run the read count per [references/review-scope.md](references/review-scope.md)
+`## Read coverage`. Surface non-critical `.skips[]` entries in the final report.
 
 **Load the Task tool before spawning** — i.e. before the Task call below. See [references/task-tool-exemption-preamble.md](references/task-tool-exemption-preamble.md) for the full rationale and alias-tolerance contract. On missing or empty Task schema, follow the `task-tool-unavailable: pr-review-multi-agent-review` recipe in [references/escalation-recipes.md](references/escalation-recipes.md) — escalate `NEEDS HUMAN: task-tool-unavailable: pr-review-multi-agent-review`, write the result artifact, and do not fall back to in-line execution.
 
@@ -694,7 +695,7 @@ The 7 agents:
 Each agent returns a JSON array of findings with: `file`, `line`, `end_line`, `label`,
 `decoration`, `confidence`, `subject`, `body` — plus the optional `target`/`section` pair: a
 `target: "pr-body"` finding is about the PR description and carries no `file`/`line`/`end_line`. The on-disk artifact at
-`$WORKTREE/.flow-tmp/agent-output-<lens>.json` carries three top-level keys — `findings`, `rejected_alternatives`, `anti_patterns_found` — per the per-agent schema validated at Step 3.5.
+`$WORKTREE/.flow-tmp/agent-output-<lens>.json` carries three top-level keys — `findings`, `rejected_alternatives`, `anti_patterns_found` — per the per-agent schema validated at Step 3.5, plus `parts_read` when the scope carries a part table.
 
 Wait for all spawned agents to complete before proceeding — the ungated
 lenses plus the diff-only intent-guess agent (§ Diff-only intent-guess
@@ -1846,8 +1847,8 @@ source cleanly instead of failing. Both sources are read-only against the fix-ap
 artifact; the seed reads the optional per-entry `anti_patterns_found` fields `why_not_fixed` and `blocked_finding_id`. Items seeded here are unfiled by default;
 they surface in the terminal block's `**Untracked:**` row and the reader files or drops
 them with `file #N` / `drop #N` at any later pause. Below-bar deferrals (a `reason`
-beginning `below bar — `) arrive through source 1 by design — shown, not filed — so the
-user can `flow-untracked file <id>` any they disagree with.
+beginning `below bar — `) are recorded as dropped with that reason;
+`flow-untracked file <id>` still files one you disagree with.
 
 The same call writes the clean-completion result artifact at
 `<worktree>/.flow-tmp/pr-review-result.json` per the # Result artifact contract above:

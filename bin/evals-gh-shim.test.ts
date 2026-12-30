@@ -421,6 +421,19 @@ describe.skipIf(!bunOnPath)("evals/_shims/gh", () => {
       expect(r.status).toBe(0);
       expect(r.stdout).toBe("");
     });
+
+    it("answers the paginated .../files list with one name per line", () => {
+      writeJson("pr.json", [{ ...pr, files: ["a.ts", "b.ts"] }]);
+      const r = runShim([
+        "api",
+        "--paginate",
+        "repos/{owner}/{repo}/pulls/1/files?per_page=100",
+        "--jq",
+        ".[].filename",
+      ]);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toBe("a.ts\nb.ts\n");
+    });
   });
 
   describe("pr edit <n> --body-file <path>", () => {

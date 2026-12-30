@@ -10,6 +10,7 @@
  */
 
 import { validatePrReviewResult } from "./pr-review-result-schema";
+import { coverageText } from "./diff-parts";
 import { collectFixApplierTolerant } from "./fix-applier-tolerant";
 import {
   normalizeParsedFindings,
@@ -295,14 +296,20 @@ export function renderReviewCounts(inputs: {
   if (!any) return NONE;
 
   let status = "(unknown)";
+  let files = "";
   if (inputs.prReviewRaw.trim()) {
     const parsed = parseJson(inputs.prReviewRaw);
     const v = parsed === undefined ? undefined : validatePrReviewResult(parsed);
     status = v && v.ok ? v.value.status : "(unreadable)";
+    if (v?.ok && v.value.diff_files?.read !== undefined) {
+      files = ` · ${coverageText(v.value.diff_files)}`;
+    }
   }
 
   const { fixed, deferred } = fixApplierCounts(inputs.fixApplierRaw);
-  const lines = [`${status} — ${fixed} findings fixed, ${deferred} deferred`];
+  const lines = [
+    `${status} — ${fixed} findings fixed, ${deferred} deferred${files}`,
+  ];
 
   if (inputs.ciWaitRaw.trim()) {
     try {

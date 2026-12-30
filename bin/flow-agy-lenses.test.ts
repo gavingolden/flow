@@ -299,6 +299,7 @@ describe("delegated + fallback cover exactly the requested lenses (Story 1)", ()
     );
     expect(Object.keys(out).sort()).toEqual([
       "anti_patterns_found",
+      "diff_copy",
       "findings",
       "rejected_alternatives",
     ]);
@@ -1192,6 +1193,26 @@ describe("prompt inputs", () => {
     const scope = JSON.parse(fs.readFileSync(scopePath, "utf8"));
     fs.writeFileSync(scopePath, JSON.stringify({ ...scope, ...patch }));
   };
+
+  it("names the file count and records that the whole diff was sent", async () => {
+    rewriteScope({
+      diff_files: {
+        expected: 1,
+        delivered: 1,
+        shortened: 0,
+        missing: [],
+        source: "github",
+      },
+    });
+    await run(argv("pattern-consistency"), deps());
+    expect(prompts["pattern-consistency"]).toContain(
+      "Full PR diff: 1 of 1 changed files in the diff.",
+    );
+    const artifact = JSON.parse(
+      fs.readFileSync(tmpFile("agent-output-pattern-consistency.json"), "utf8"),
+    );
+    expect(artifact.diff_copy).toBe("whole");
+  });
 
   it("carries a delta re-review scope into the prompt", async () => {
     rewriteScope({

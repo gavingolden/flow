@@ -89,7 +89,7 @@ describe(capDiff, () => {
     // Marker is on its own line and references the full-diff escape hatch.
     const markerIdx = lines.findIndex((l) => l.startsWith("... [truncated"));
     expect(markerIdx).toBeGreaterThan(0);
-    expect(lines[markerIdx]).toContain("gh pr diff 42");
+    expect(lines[markerIdx]).toContain("open the file in the worktree");
     // Truncated count = original 2005 lines (5 header + 2000 body) - 200 head - 100 tail.
     expect(lines[markerIdx]).toContain("truncated 1705 lines");
     // Total kept is 200 head + 1 marker + 100 tail = 301.
@@ -247,6 +247,67 @@ describe(run, () => {
     });
     expect(exit).toBe(1);
     expect(errs.join("")).toContain("GraphQL: Could not resolve");
+  });
+
+  it("prints the full paginated file list for --name-only", () => {
+    const gh = vi.fn<GhRunner>().mockReturnValue({
+      stdout: "a.ts\nb.ts\n",
+      stderr: "",
+      exitCode: 0,
+    });
+    const writes: string[] = [];
+    const exit = run(["7", "--name-only"], {
+      gh,
+      writeOut: (s) => writes.push(s),
+      writeErr: () => {},
+    });
+    expect(exit).toBe(0);
+    expect(writes.join("")).toBe("a.ts\nb.ts\n");
+    expect(gh.mock.calls[0][0]).toContain("--paginate");
+  });
+
+  const refused: GhRunner = (args) =>
+    args[1] === "view"
+      ? {
+          stdout: JSON.stringify({
+            baseRefOid: "a".repeat(40),
+            headRefOid: "b".repeat(40),
+            changedFiles: 1,
+          }),
+          stderr: "",
+          exitCode: 0,
+        }
+      : { stdout: "", stderr: "HTTP 406: diff too large", exitCode: 1 };
+
+  it("builds the diff from the local clone when GitHub refuses it", () => {
+    const writes: string[] = [];
+    const exit = run(["7"], {
+      gh: refused,
+      git: (args) => ({
+        stdout: args.includes("diff") ? `${SMALL_BLOCK}\n` : "",
+        exitCode: 0,
+      }),
+      writeOut: (s) => writes.push(s),
+      writeErr: () => {},
+    });
+    expect(exit).toBe(0);
+    expect(writes.join("")).toBe(`${SMALL_BLOCK}\n`);
+  });
+
+  it("reports GitHub's error and then git's when both fail", () => {
+    const errs: string[] = [];
+    const exit = run(["7"], {
+      gh: refused,
+      git: () => ({ stdout: "", stderr: "fatal: no remote", exitCode: 1 }),
+      writeOut: () => {},
+      writeErr: (s) => errs.push(s),
+    });
+    expect(exit).toBe(1);
+    const text = errs.join("");
+    expect(text).toContain("gh pr diff 7 failed: HTTP 406");
+    expect(text.indexOf("fatal: no remote")).toBeGreaterThan(
+      text.indexOf("HTTP 406"),
+    );
   });
 
   it("exits 2 on argument-parse errors", () => {
