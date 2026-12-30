@@ -33,7 +33,7 @@ per-pipeline `copilotReview` override (from state.json) with
 
 ```bash
 OVERRIDE=$(jq -r '.copilotReview // "auto"' ~/.flow/state/"$SLUG".json)
-GLOB_CLASS=$(gh pr diff "$PR" --name-only | flow-request-copilot --classify)
+GLOB_CLASS=$(flow-pr-diff "$PR" --name-only | flow-request-copilot --classify)
 ```
 
 Branch on `$GLOB_CLASS`:
@@ -54,7 +54,7 @@ POST + the queued-verification re-read):
 
 ```bash
 DECISION_ARG=""    # set to "--decision non-trivial" or "--decision trivial" only for the ambiguous branch
-VERDICT=$(gh pr diff "$PR" --name-only \
+VERDICT=$(flow-pr-diff "$PR" --name-only \
   | flow-request-copilot --pr "$PR" --override "$OVERRIDE" $DECISION_ARG)
 REQUESTED=$(printf '%s' "$VERDICT" | jq -r '.requestCopilot')
 ```

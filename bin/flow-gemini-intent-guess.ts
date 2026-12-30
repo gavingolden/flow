@@ -47,6 +47,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
+import {
+  diffFilePaths,
+  EMBED_MAX_BYTES,
+  fitDiffToBytes,
+} from "./lib/diff-parts";
 import { resolveDelegateModel } from "./lib/delegate-models";
 import { readerFromConfigText } from "./lib/models-config";
 import {
@@ -233,22 +238,13 @@ export function validateIntentGuess(
   };
 }
 
-// Derive a bounded changed-file list from the diff's `--- a/` / `+++ b/`
-// markers rather than requiring a separate flag — keeps the CLI surface
-// minimal. `+++ b/` alone misses deletions (whose destination header is
-// `+++ /dev/null`), so pull the source path too. Exported so the latency probe
-// (docs/eval/argon-latency-probe) builds the same production prompt.
+// Derive a bounded changed-file list from the diff rather than requiring a
+// separate flag — keeps the CLI surface minimal. Pass the unshortened diff.
+// Exported so the latency probe (docs/eval/argon-latency-probe) builds the same
+// production prompt.
 export function changedFileList(diff: string): string {
-  const changedFiles = new Set<string>();
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("--- a/"))
-      changedFiles.add(line.slice("--- a/".length));
-    if (line.startsWith("+++ b/"))
-      changedFiles.add(line.slice("+++ b/".length));
-  }
   return (
-    Array.from(changedFiles).join("\n") ||
-    "(unable to derive file list from diff)"
+    diffFilePaths(diff).join("\n") || "(unable to derive file list from diff)"
   );
 }
 
@@ -403,7 +399,12 @@ export function run(argv: string[], deps: Deps): number {
 
   try {
     deps.mkdirp(scratch.dir);
-    deps.writeFile(promptPath, buildPrompt(diff, fileList, parsed.worktree));
+    // The prompt travels as one command argument.
+    const embedded = fitDiffToBytes(diff, EMBED_MAX_BYTES);
+    deps.writeFile(
+      promptPath,
+      buildPrompt(embedded, fileList, parsed.worktree),
+    );
     deps.writeFile(schemaPath, JSON.stringify(INTENT_GUESS_JSON_SCHEMA));
   } catch {
     return skip("gemini-intent-guess-prep-failed");

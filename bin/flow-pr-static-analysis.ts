@@ -39,6 +39,12 @@ import { spawn, spawnSync } from "node:child_process";
 
 import { HELP_TEXT, parseArgs } from "./flow-pr-static-analysis/cli";
 import {
+  defaultLocalGit,
+  localDiffFromRefs,
+  prRefsArgs,
+  type LocalGit,
+} from "./lib/pr-diff-source";
+import {
   runDependenciesLens,
   runLintLens,
   runSecurityLens,
@@ -202,6 +208,16 @@ function defaultReadFile(p: string): string | null {
 
 // --- Runner ---------------------------------------------------------------
 
+async function fallbackDiff(
+  pr: number,
+  gh: GhRunner,
+  git: LocalGit,
+  cwd: string,
+): Promise<ReturnType<typeof localDiffFromRefs>> {
+  const view = await gh(prRefsArgs(pr));
+  return localDiffFromRefs(view, { worktree: cwd, pr, git });
+}
+
 export async function run(argv: string[], deps: Deps = {}): Promise<number> {
   const writeOut = deps.writeOut ?? ((s) => process.stdout.write(s));
   const writeErr = deps.writeErr ?? ((s) => process.stderr.write(s));
@@ -230,12 +246,25 @@ export async function run(argv: string[], deps: Deps = {}): Promise<number> {
   const lensDeps = { spawn, which, readFile, fileExists, cwd, now, writeErr };
   const startAll = now();
 
-  // Compute changed lines once via gh pr diff. If gh fails, every lens
-  // collapses to empty findings (we can't diff-scope without a diff).
+  // Compute changed lines once via gh pr diff, or the local clone when GitHub
+  // refuses. With neither, every lens collapses to empty findings (we can't
+  // diff-scope without a diff).
   const diffResult = await gh(["pr", "diff", String(parsed.pr)]);
+  let diff = diffResult.stdout;
+  let localFailure: string | null = null;
   if (diffResult.exitCode !== 0) {
+    const local = await fallbackDiff(
+      parsed.pr,
+      gh,
+      deps.git ?? defaultLocalGit,
+      cwd,
+    );
+    if (local.ok) diff = local.diff;
+    else localFailure = local.reason;
+  }
+  if (localFailure !== null) {
     writeErr(
-      `flow-pr-static-analysis: gh pr diff ${parsed.pr} failed: ${diffResult.stderr.trim() || "no stderr"}\n`,
+      `flow-pr-static-analysis: gh pr diff ${parsed.pr} failed: ${diffResult.stderr.trim() || "no stderr"}\nflow-pr-static-analysis: local diff failed: ${localFailure}\n`,
     );
     // Emit an envelope with every lens skipped so the consumer's JSON.parse
     // still works. The skipped_reason makes the failure visible.
@@ -262,7 +291,7 @@ export async function run(argv: string[], deps: Deps = {}): Promise<number> {
     writeOut(JSON.stringify(result) + "\n");
     return 0;
   }
-  const changedLines = computeChangedLines(diffResult.stdout);
+  const changedLines = computeChangedLines(diff);
 
   // Only the types lens consumes the PR-touched paths (to fan out per owning
   // workspace package); the other three receive the base lensDeps and ignore it.

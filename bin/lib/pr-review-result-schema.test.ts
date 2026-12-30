@@ -407,6 +407,35 @@ describe("mergeScopeFields", () => {
     expect(twice).toEqual(once);
   });
 
+  const diffFiles = {
+    expected: 2,
+    delivered: 2,
+    shortened: 0,
+    missing: [],
+    source: "github" as const,
+  };
+
+  it("copies diff_files and never overwrites a read count already there", () => {
+    expect(
+      mergeScopeFields(baseResult, { diff_files: diffFiles }).diff_files,
+    ).toEqual(diffFiles);
+    const counted = { ...baseResult, diff_files: { ...diffFiles, read: 2 } };
+    expect(
+      mergeScopeFields(counted, { diff_files: diffFiles }).diff_files?.read,
+    ).toBe(2);
+  });
+
+  it("validates diff_files only when present", () => {
+    expect(validatePrReviewResult(baseResult).ok).toBe(true);
+    expect(
+      validatePrReviewResult({ ...baseResult, diff_files: diffFiles }).ok,
+    ).toBe(true);
+    expect(
+      validatePrReviewResult({ ...baseResult, diff_files: { expected: "2" } })
+        .ok,
+    ).toBe(false);
+  });
+
   it("returns the result unchanged for an absent scope", () => {
     const merged = mergeScopeFields(baseResult, undefined);
     expect(merged).toEqual(baseResult);

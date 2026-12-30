@@ -299,6 +299,7 @@ describe("delegated + fallback cover exactly the requested lenses (Story 1)", ()
     );
     expect(Object.keys(out).sort()).toEqual([
       "anti_patterns_found",
+      "diff_copy",
       "findings",
       "rejected_alternatives",
     ]);
@@ -407,6 +408,36 @@ describe("delegated + fallback cover exactly the requested lenses (Story 1)", ()
     );
     expect(envelope().fallback[0].reason).toBe("agy-fanout-failed");
     expect(armed).toEqual([]);
+  });
+});
+
+describe("a diff too large to embed", () => {
+  const big = Array.from(
+    { length: 100 },
+    (_, i) =>
+      `diff --git a/f${i}.ts b/f${i}.ts\n@@ -0,0 +1,300 @@\n${`+${"x".repeat(40)}\n`.repeat(300)}`,
+  ).join("");
+
+  it("sends other lenses a shortened copy and keeps bug-detection on Claude", async () => {
+    fs.writeFileSync(tmpFile("diff.txt"), big);
+    await run(argv("pattern-consistency,bug-detection"), deps());
+
+    expect(Buffer.byteLength(prompts["pattern-consistency"]!)).toBeLessThan(
+      800_000,
+    );
+    expect(prompts["pattern-consistency"]).toContain("b/f99.ts");
+    expect(prompts["bug-detection"]).toBeUndefined();
+    expect(envelope().fallback).toEqual([
+      {
+        lens: "bug-detection",
+        reason: "agy-diff-shortened",
+        skipClass: "environment",
+      },
+    ]);
+    const out = JSON.parse(
+      fs.readFileSync(tmpFile("agent-output-pattern-consistency.json"), "utf8"),
+    );
+    expect(out.diff_copy).toBe("shortened");
   });
 });
 
@@ -1192,6 +1223,26 @@ describe("prompt inputs", () => {
     const scope = JSON.parse(fs.readFileSync(scopePath, "utf8"));
     fs.writeFileSync(scopePath, JSON.stringify({ ...scope, ...patch }));
   };
+
+  it("names the file count and records that the whole diff was sent", async () => {
+    rewriteScope({
+      diff_files: {
+        expected: 1,
+        delivered: 1,
+        shortened: 0,
+        missing: [],
+        source: "github",
+      },
+    });
+    await run(argv("pattern-consistency"), deps());
+    expect(prompts["pattern-consistency"]).toContain(
+      "Full PR diff: 1 of 1 changed files in the diff.",
+    );
+    const artifact = JSON.parse(
+      fs.readFileSync(tmpFile("agent-output-pattern-consistency.json"), "utf8"),
+    );
+    expect(artifact.diff_copy).toBe("whole");
+  });
 
   it("carries a delta re-review scope into the prompt", async () => {
     rewriteScope({

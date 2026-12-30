@@ -23,10 +23,16 @@
  * scope; the marker-equals-HEAD no-new-commits skip is the Gatekeeper's
  * job (see references/review-scope.md).
  *
+ * The diff keeps every changed file (long files are shortened one by one);
+ * `diff_files` counts them against GitHub's full list and `diff_parts`
+ * indexes them. A gap does not change the exit code: review setup stops on it.
+ *
  * Usage:
  *   flow-review-scope --pr <n> --worktree <dir>
  *     [--static-analysis <path>] [--out <path>] [--diff-out <path>]
  *     [--no-gates] [--force-full] [--config <path>] [--json]
+ *   flow-review-scope --read-coverage --worktree <dir>
+ *     prints which diff parts no reviewer read; writes nothing
  *
  * Exit codes: 0 graceful, 2 bad args, 1 gh/git failure.
  */
@@ -35,7 +41,23 @@ import * as fs from "node:fs";
 import { currentHome } from "./lib/paths";
 import * as path from "node:path";
 import type { AgentName } from "./flow-pr-agent-lens";
-import { capDiff, DEFAULT_MAX_LINES, DEFAULT_MAX_TOTAL } from "./flow-pr-diff";
+import { capDiff, DEFAULT_MAX_LINES, splitIntoBlocks } from "./flow-pr-diff";
+import {
+  changedFilesNoun,
+  countCoverage,
+  splitDiffParts,
+  unquotePath,
+  type DiffFiles,
+  type DiffPart,
+} from "./lib/diff-parts";
+import { defaultLocalGit } from "./lib/pr-diff-source";
+import { loadReviewerOutputs, readCoverage } from "./lib/read-coverage";
+import {
+  fetchFullDiff,
+  listPrFiles,
+  unlistedFileCount,
+  withUnlisted,
+} from "./lib/review-scope-diff";
 import {
   evaluateGates,
   hasNewBareImports,
@@ -73,6 +95,10 @@ export type ReviewScope = {
     | { found: false };
   tier: ReviewTier;
   tier_reasons: string[];
+  /** Changed files the diff delivers, compared name by name. */
+  diff_files: DiffFiles;
+  /** Whole-file line ranges of diff.txt, each small enough for one read. */
+  diff_parts: DiffPart[];
 };
 
 export function resolveScope(input: {
@@ -174,6 +200,12 @@ export function renderNotices(scope: ReviewScope): string[] {
   notices.push(
     `NOTICE — review-tier: ${scope.tier} — ${scope.tier_reasons.join("; ")}`,
   );
+  if (scope.diff_files) {
+    const { delivered, expected, shortened, source } = scope.diff_files;
+    notices.push(
+      `NOTICE — review-files: ${delivered} of ${expected} ${changedFilesNoun(scope.diff_files)} in the diff (${shortened} shortened), ${scope.diff_parts.length} part(s), from ${source === "local" ? "the local clone" : "GitHub"}`,
+    );
+  }
   for (const [lens, verdict] of Object.entries(scope.gates)) {
     if ((OPTIONAL_LENSES as readonly string[]).includes(lens)) continue;
     if (!verdict.run) {
@@ -222,9 +254,19 @@ export type ParsedArgs =
       config?: string;
       json: boolean;
     }
+  | { readCoverage: true; worktree: string }
   | { error: string };
 
+function parseReadCoverageArgs(argv: string[]): ParsedArgs {
+  const rest = argv.filter((a) => a !== "--read-coverage");
+  if (rest.length !== 2 || rest[0] !== "--worktree") {
+    return { error: "--read-coverage takes exactly --worktree <dir>" };
+  }
+  return { readCoverage: true, worktree: rest[1] };
+}
+
 export function parseArgs(argv: string[]): ParsedArgs {
+  if (argv.includes("--read-coverage")) return parseReadCoverageArgs(argv);
   let pr: number | undefined;
   let worktree: string | undefined;
   let staticAnalysis: string | undefined;
@@ -369,12 +411,87 @@ function atomicWrite(deps: RunDeps, filePath: string, content: string): void {
   fs.renameSync(tmp, filePath);
 }
 
+/** Prints the read count from `.flow-tmp/`; writes nothing. */
+function printReadCoverage(worktree: string, deps: RunDeps): number {
+  const tmpDir = path.join(worktree, ".flow-tmp");
+  const raw = deps.readFile(path.join(tmpDir, "review-scope.json"));
+  let parts: unknown;
+  try {
+    parts = raw === null ? undefined : JSON.parse(raw)?.diff_parts;
+  } catch {
+    parts = undefined;
+  }
+  if (!Array.isArray(parts)) {
+    process.stderr.write(
+      "flow-review-scope: no review-scope.json with diff_parts to count against\n",
+    );
+    return 1;
+  }
+  const coverage = readCoverage({
+    parts: parts as DiffPart[],
+    outputs: loadReviewerOutputs(tmpDir),
+  });
+  process.stdout.write(`${JSON.stringify(coverage)}\n`);
+  return 0;
+}
+
+/** The delta diff, in the format the coverage parser reads whatever git's config says. */
+function deltaDiff(
+  deps: RunDeps,
+  worktree: string,
+  markerSha: string,
+  files: string[],
+): { diff: string; failed: boolean } {
+  const r = deps.git(
+    [
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      `${markerSha}..HEAD`,
+      "--",
+      ...files,
+    ],
+    worktree,
+  );
+  const failed = r.exitCode !== 0 || r.stdout === "";
+  return { diff: failed ? "" : r.stdout, failed };
+}
+
+/** Shortens per file only, then counts and indexes what reviewers will get. */
+function deliveredDiff(input: {
+  diffRaw: string;
+  expectedFiles: string[];
+  source: DiffFiles["source"];
+  unlisted: number;
+  pr: number;
+}): { diff: string; diff_files: DiffFiles; diff_parts: DiffPart[] } {
+  const diff = capDiff(input.diffRaw, DEFAULT_MAX_LINES, 0, input.pr);
+  const shortened = splitIntoBlocks(input.diffRaw).blocks.filter(
+    (b) => b.length > DEFAULT_MAX_LINES,
+  ).length;
+  const counted = countCoverage({
+    diff,
+    expectedFiles: input.expectedFiles,
+    shortened,
+    source: input.source,
+  });
+  return {
+    diff,
+    diff_files: withUnlisted(counted, input.unlisted),
+    diff_parts: splitDiffParts(diff),
+  };
+}
+
 export async function run(argv: string[], deps: RunDeps): Promise<number> {
   const parsed = parseArgs(argv);
   if ("error" in parsed) {
     process.stderr.write(`flow-review-scope: ${parsed.error}\n`);
     return 2;
   }
+  if ("readCoverage" in parsed) return printReadCoverage(parsed.worktree, deps);
 
   const worktree = parsed.worktree;
   const configPath =
@@ -434,58 +551,47 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
     }
   }
 
-  const prFilesResult = deps.gh([
-    "pr",
-    "view",
-    String(parsed.pr),
-    "--json",
-    "files",
-    "--jq",
-    ".files[].path",
-  ]);
-  if (prFilesResult.exitCode !== 0) {
+  const fileList = listPrFiles(deps.gh, parsed.pr);
+  if (fileList === null) {
     process.stderr.write("flow-review-scope: gh pr view failed\n");
     return 1;
   }
-  const prFiles = prFilesResult.stdout
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const prFiles = fileList.files;
 
   const changedSinceMarker = markerSha
     ? deps
         .git(["diff", "--name-only", `${markerSha}..HEAD`], worktree)
         .stdout.split("\n")
-        .map((l) => l.trim())
+        .map((l) => unquotePath(l.trim()))
         .filter(Boolean)
     : [];
 
-  const fullDiffResult = deps.gh(["pr", "diff", String(parsed.pr)]);
-  if (fullDiffResult.exitCode !== 0) {
-    const detail = (fullDiffResult.stderr ?? "").trim().split("\n")[0];
-    process.stderr.write(
-      `flow-review-scope: gh pr diff failed${detail ? `: ${detail}` : ""}\n`,
-    );
+  const full = fetchFullDiff({
+    pr: parsed.pr,
+    worktree,
+    files: prFiles,
+    gh: deps.gh,
+    git: deps.git,
+  });
+  if (!full.ok) {
+    process.stderr.write(`flow-review-scope: ${full.message}\n`);
     return 1;
   }
-  const fullDiffRaw = fullDiffResult.stdout;
+  const fullDiffRaw = full.diff;
   const fullDiffLines = countLines(fullDiffRaw);
 
   const prFileSet = new Set(prFiles);
   const deltaFileCandidates = changedSinceMarker.filter((f) =>
     prFileSet.has(f),
   );
-  let deltaDiffRaw = "";
-  if (markerSha && deltaFileCandidates.length > 0) {
-    const r = deps.git(
-      ["diff", `${markerSha}..HEAD`, "--", ...deltaFileCandidates],
-      worktree,
-    );
-    if (r.exitCode === 0) deltaDiffRaw = r.stdout;
-  }
+  const delta =
+    markerSha && deltaFileCandidates.length > 0
+      ? deltaDiff(deps, worktree, markerSha, deltaFileCandidates)
+      : { diff: "", failed: false };
+  const deltaDiffRaw = delta.diff;
   const deltaDiffLines = countLines(deltaDiffRaw);
 
-  const resolved = resolveScope({
+  let resolved = resolveScope({
     headSha,
     markerSha,
     isAncestor,
@@ -497,6 +603,16 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
     deltaEnabled,
     forceFull: parsed.forceFull,
   });
+  // Never hand reviewers an empty delta: a failed delta diff widens to full.
+  if (resolved.scope === "delta" && delta.failed) {
+    resolved = {
+      scope: "full",
+      reason: "delta diff failed",
+      base_sha: markerSha,
+      delta_files: [],
+      delta_ratio: null,
+    };
+  }
 
   const scopeFiles =
     resolved.scope === "delta" ? resolved.delta_files : prFiles;
@@ -582,6 +698,19 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
   const outPath =
     parsed.out ?? path.join(worktree, ".flow-tmp", "review-scope.json");
 
+  const delivered = deliveredDiff({
+    diffRaw,
+    expectedFiles: scopeFiles,
+    source: resolved.scope === "delta" ? "local" : full.source,
+    unlisted: unlistedFileCount({
+      pr: parsed.pr,
+      gh: deps.gh,
+      list: fileList,
+      refs: full.refs,
+    }),
+    pr: parsed.pr,
+  });
+
   const scope: ReviewScope = {
     version: 1,
     started_at:
@@ -606,17 +735,16 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
     tier_reasons: securityUnavailableReason
       ? [...tierReasonsBase, securityUnavailableReason]
       : tierReasonsBase,
+    diff_files:
+      resolved.scope === "delta"
+        ? { ...delivered.diff_files, since_last_review: true }
+        : delivered.diff_files,
+    diff_parts: delivered.diff_parts,
   };
 
-  const cappedDiff = capDiff(
-    diffRaw,
-    DEFAULT_MAX_LINES,
-    DEFAULT_MAX_TOTAL,
-    parsed.pr,
-  );
   const diffOutPath =
     parsed.diffOut ?? path.join(worktree, ".flow-tmp", "diff.txt");
-  atomicWrite(deps, diffOutPath, cappedDiff);
+  atomicWrite(deps, diffOutPath, delivered.diff);
 
   // A lens due to run (or the optional product lens, which writes its own
   // artifact only when it has something to say) must never be read back from
@@ -701,17 +829,9 @@ const defaultGh: GhRunner = (args) => {
   };
 };
 
-const defaultGit: GitRunner = (args, cwd) => {
-  const r = Bun.spawnSync(["git", "-C", cwd, ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return { stdout: r.stdout.toString(), exitCode: r.exitCode ?? 1 };
-};
-
 const defaultDeps: RunDeps = {
   gh: defaultGh,
-  git: defaultGit,
+  git: defaultLocalGit,
   readFile: (p) => {
     try {
       return fs.readFileSync(p, "utf8");

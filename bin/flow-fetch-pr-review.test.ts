@@ -274,7 +274,6 @@ describe("run()", () => {
       head: { ref: "feature" },
     });
     return (args: string[]) => {
-      if (args[0] === "pr" && args[1] === "diff") return "";
       if (args[0] === "api" && args.includes("--paginate")) return "";
       if (args[0] === "api") return prJson;
       throw new Error(`unexpected gh call in test: gh ${args.join(" ")}`);
@@ -304,6 +303,26 @@ describe("run()", () => {
     const state = readState("s1", stateDir);
     expect(state?.phase).toBe("reviewing");
     expect(state?.phaseLog).toHaveLength(1);
+  });
+
+  it("lists every changed file across pages without asking for the diff", () => {
+    seedState("s1", "ci-wait", 100);
+    const files = Array.from({ length: 150 }, (_, i) => `src/f${i}.ts`);
+    const base = makeGh(100);
+    const gh = vi.fn((args: string[]) =>
+      args.some((a) => a.includes("/files?"))
+        ? [files.slice(0, 100), files.slice(100)]
+            .map((page) => page.join("\n"))
+            .join("\n")
+        : base(args),
+    );
+    const exit = run(["100"], { gh, resolveSlug: () => "s1", stateDir });
+
+    expect(exit).toBe(0);
+    const out = logSpy.mock.calls.flat().join("\n");
+    expect(out).toContain("src/f0.ts");
+    expect(out).toContain("src/f149.ts");
+    expect(gh.mock.calls.some(([a]) => a[1] === "diff")).toBe(false);
   });
 
   it("does not write when state.pr differs (the FLOW_SLUG-leak case)", () => {

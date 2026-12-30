@@ -114,7 +114,9 @@ the route's `copies`. On `action: retry`, take the route:
   arrived and the retried lens has an artifact or a closed record. The helper
   re-checks `review.gemini == true` (and honours a live Google-plan cooldown).
   A lens it returns in `fallback` never gets a Task spawn, because that Task
-  would re-send the input that was just flagged: with `skipClass`
+  would re-send the input that was just flagged. Reason `agy-diff-shortened`
+  (bug-detection on a diff too large to send whole) returns the same result on
+  every run, so run `agent-lost` again with `--no-retry`. Otherwise, with `skipClass`
   `environment` it never ran, so run `agent-lost` again with
   `--retry-not-run`; with `ran-unusable` first overwrite
   `.flow-tmp/safeguards-stop-lens-<lens>.txt` with that entry's

@@ -33,6 +33,7 @@ describe("classifyDelegateSkip", () => {
     expect(Array.from(ENVIRONMENT_SKIP_REASONS).sort()).toEqual(
       [
         "agy-not-found",
+        "agy-diff-shortened",
         "agy-not-authenticated",
         "agy-model-unavailable",
         "agy-schema-rejected",

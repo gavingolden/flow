@@ -6,6 +6,7 @@ import {
   mergeSeedEntries,
   recordTurnEndItems,
 } from "./untracked-merge-seed";
+import { slotItems } from "./pause-capture";
 import type { PipelineState } from "./state";
 
 const base: PipelineState = {
@@ -75,6 +76,88 @@ describe("appendRecorded / recordTurnEndItems", () => {
     expect(() =>
       recordTurnEndItems("s", [w("x")], { read: () => null, write }),
     ).toThrow(/no state/);
+  });
+});
+
+describe("appendRecorded filtering", () => {
+  const merged = (titles: string[]): PipelineState => ({
+    ...base,
+    untracked: titles.map((title, i) => ({
+      id: i + 1,
+      title,
+      source: "after-merge",
+      at: "t",
+      kind: "manual",
+    })),
+  });
+  const record = (state: PipelineState, message: string) =>
+    appendRecorded(
+      state,
+      slotItems(message).map((i) => ({ ...i, kind: "manual" as const })),
+      () => "t2",
+    );
+
+  it("adds none of the sub-points of an action already on the ledger", () => {
+    const state = merged([
+      "after merge: read the next three rounds and tell me if one gives no reason",
+    ]);
+    const message = [
+      "after merge, read the next three rounds and tell me if one",
+      "  - gives no reason",
+      "  - makes a claim about the repo that is wrong",
+      "  - cites a file that does not exist",
+    ].join("\n");
+
+    expect(record(state, message).added).toEqual([]);
+  });
+
+  it("adds none of the flat sub-points under an action that opens a list", () => {
+    const state = merged([
+      "after merge: read the next three rounds that the tool prints and confirm each names its source",
+    ]);
+    const message = [
+      "after merge, read the next three rounds. The check fails if any `Source:` line:",
+      "- gives no source",
+      "- names a file that does not exist",
+    ].join("\n");
+
+    expect(record(state, message).added).toEqual([]);
+  });
+
+  it.each([
+    "Two ideas worth a look later:",
+    "#1 is still open. New since then:",
+    "The dashboard looked fine after the merge. Also seen:",
+  ])("adds flat new finds listed under %j", (lead) => {
+    const r = record(
+      merged(["after merge: check the dashboard"]),
+      `${lead}\n- widget search ignores accents\n- widget import accepts an empty file`,
+    );
+    expect(r.added).toEqual([2, 3]);
+  });
+
+  it("adds every genuine bullet listed under a heading", () => {
+    const r = record(
+      merged(["after merge: check the dashboard"]),
+      "**Smaller:**\n- widget search ignores accents\n- widget import accepts an empty file",
+    );
+    expect(r.added).toEqual([2, 3]);
+  });
+
+  it("stores a no-action row as dropped and saves a turn that only drops", () => {
+    const state = merged(["after merge: check the dashboard"]);
+    const write = vi.fn();
+    recordTurnEndItems(
+      "s",
+      [{ title: "widget label — praise only", kind: "work" }],
+      { read: () => state, write },
+    );
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write.mock.calls[0][0].untracked.at(-1)).toMatchObject({
+      id: 2,
+      dropReason: "praise only",
+    });
   });
 });
 

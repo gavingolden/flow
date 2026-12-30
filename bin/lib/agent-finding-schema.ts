@@ -92,6 +92,10 @@ export type AgentFindings = {
   findings: Finding[];
   rejected_alternatives?: LensRejectedAlternative[];
   anti_patterns_found?: LensAntiPattern[];
+  /** Diff part numbers the reviewer read to the end. */
+  parts_read?: number[];
+  /** Set by the helpers that embed the diff in a prompt, never by a model. */
+  diff_copy?: "whole" | "shortened";
 };
 
 // The lens negative-findings vocabulary (LensRejectedAlternative /

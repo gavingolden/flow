@@ -64,6 +64,13 @@ import { keepRefusalEvidence } from "./lib/agy-refusal-cache";
 import { agyLensesScratchDir, rmdirIfEmpty } from "./lib/helper-scratch";
 import { flowCacheDir } from "./lib/paths";
 import {
+  coverageText,
+  diffFilePaths,
+  EMBED_MAX_BYTES,
+  fitDiffToBytes,
+  type DiffFiles,
+} from "./lib/diff-parts";
+import {
   mergeAgyLensesRecord,
   parseAgyLensesRecord,
   type AgyLensesRecord,
@@ -260,6 +267,7 @@ type PrepInputs = {
   repoChecklistMd: string | null;
   commitMessages: string;
   diff: string;
+  diffCopy: "whole" | "shortened";
   intentComments: string;
   changedFiles: string[];
   reviewScope: string;
@@ -275,7 +283,14 @@ function deltaScopeText(scope: Record<string, unknown>): string {
   const files = Array.isArray(scope.delta_files)
     ? (scope.delta_files as string[])
     : [];
-  return `Delta re-entry: the diff below covers only ${base7}..${head7} (${files.length} files). Read every listed file in full; findings must still cite PR-touched lines. If a delta hunk changes a contract used by unchanged PR files, report it as a finding — do not assume the earlier review covered it.\n${files.join("\n")}`;
+  const counted = scope.diff_files as DiffFiles | undefined;
+  const count = counted ? `\n${coverageText(counted)}.` : "";
+  return `Delta re-entry: the diff below covers only ${base7}..${head7} (${files.length} files). Read every listed file in full; findings must still cite PR-touched lines. If a delta hunk changes a contract used by unchanged PR files, report it as a finding — do not assume the earlier review covered it.\n${files.join("\n")}${count}`;
+}
+
+function fullScopeText(scope: Record<string, unknown>): string {
+  const files = scope.diff_files as DiffFiles | undefined;
+  return files ? `Full PR diff: ${coverageText(files)}.` : "Full PR diff.";
 }
 
 // Throws on a missing critical input; the caller turns that into a per-wave
@@ -294,12 +309,12 @@ function loadInputs(args: Args, deps: Deps): PrepInputs {
   >;
   const meta = deps.ghPrView(prep.pr, args.worktree);
   if (meta === null) throw new Error("gh pr view failed");
-  const diff = need(paths.diff);
+  const fullDiff = need(paths.diff);
+  // Each lens prompt travels as one command argument.
+  const diff = fitDiffToBytes(fullDiff, EMBED_MAX_BYTES, prep.pr);
   const changedFiles = Array.isArray(scope.pr_files)
     ? (scope.pr_files as string[])
-    : (diff.match(/^diff --git a\/(\S+)/gm) ?? []).map((l) =>
-        l.replace(/^diff --git a\//, ""),
-      );
+    : diffFilePaths(diff);
   let staticAnalysis: unknown = null;
   try {
     staticAnalysis = JSON.parse(need(paths.static_analysis));
@@ -323,10 +338,11 @@ function loadInputs(args: Args, deps: Deps): PrepInputs {
     ),
     commitMessages: deps.readFile(paths.commits) ?? "(none)",
     diff,
+    diffCopy: diff === fullDiff ? "whole" : "shortened",
     intentComments: deps.readFile(paths.intent_comments) ?? "(none)",
     changedFiles,
     reviewScope:
-      scope.scope === "delta" ? deltaScopeText(scope) : "Full PR diff.",
+      scope.scope === "delta" ? deltaScopeText(scope) : fullScopeText(scope),
     reviewStartedAt:
       typeof scope.started_at === "string" ? scope.started_at : null,
     tension: prep.prompt_interpretation_tension === true,
@@ -384,6 +400,7 @@ function classifyEntry(
   e: EntryResult | undefined,
   rawPath: string,
   model: string,
+  diffCopy: PrepInputs["diffCopy"],
 ): LensOutcome {
   const fail = (
     reason: string,
@@ -433,7 +450,11 @@ function classifyEntry(
   try {
     deps.writeFile(
       tmp(args.worktree, `agent-output-${lens}.json`),
-      JSON.stringify(projectLensFindings(decoded.value), null, 2),
+      JSON.stringify(
+        { ...projectLensFindings(decoded.value), diff_copy: diffCopy },
+        null,
+        2,
+      ),
     );
   } catch {
     return fail("agy-finalize-failed", "environment");
@@ -607,7 +628,15 @@ async function runDelegated(
       promptPath,
       rawPath,
     );
-    const primary = classifyEntry(deps, args, lens, entry, rawPath, variant);
+    const primary = classifyEntry(
+      deps,
+      args,
+      lens,
+      entry,
+      rawPath,
+      variant,
+      inputs.diffCopy,
+    );
     if (!primary.refused) return primary;
 
     // Evidence first: the re-run must never delay or lose the refusal record.
@@ -654,6 +683,7 @@ async function runDelegated(
       rerouteEntry,
       rerouteRaw,
       rerouteModel,
+      inputs.diffCopy,
     );
     if (rerun.delegated !== undefined) {
       return {
@@ -668,7 +698,22 @@ async function runDelegated(
     return stillFallback(rerun.fallback?.reason ?? "agy-skip");
   };
 
-  const outcomes = await Promise.all(agyLenses.map((lens) => runChain(lens)));
+  // The bug reviewer must read every part, which a shortened copy cannot
+  // show: it goes back to Claude, which reads the diff by part. No class is
+  // recorded, so the skip never affects the cooldown.
+  const offPlan = (lens: DelegatableLens) =>
+    lens === "bug-detection" && inputs.diffCopy === "shortened";
+  if (agyLenses.some(offPlan)) {
+    const reason = "agy-diff-shortened";
+    fallback.push({
+      lens: "bug-detection",
+      reason,
+      skipClass: classifyDelegateSkip(reason),
+    });
+  }
+  const outcomes = await Promise.all(
+    agyLenses.filter((l) => !offPlan(l)).map((lens) => runChain(lens)),
+  );
   for (const o of outcomes) {
     if (o.delegated !== undefined) delegated.push(o.delegated);
     if (o.fallback !== undefined) fallback.push(o.fallback);

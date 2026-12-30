@@ -927,6 +927,45 @@ describe(run, () => {
     expect(errs.join("")).toMatch(/gh pr diff 7 failed/);
   });
 
+  it("runs the checks on the local diff when GitHub refuses", async () => {
+    const reply = (stdout: string, exitCode = 0) => ({
+      stdout,
+      stderr: exitCode === 0 ? "" : "HTTP 406",
+      exitCode,
+      timedOut: false,
+    });
+    const refs = JSON.stringify({
+      baseRefOid: "a".repeat(40),
+      headRefOid: "b".repeat(40),
+      changedFiles: 1,
+    });
+    const git = vi.fn((args: string[]) => ({
+      stdout: args.includes("diff")
+        ? makeUnifiedDiff([
+            {
+              path: "a.ts",
+              hunks: [{ oldStart: 0, newStart: 1, lines: ["+x"] }],
+            },
+          ])
+        : "",
+      exitCode: 0,
+    }));
+    const { deps, outs, errs } = makeMockDeps({
+      gh: vi.fn(async (args: string[]) =>
+        args[1] === "view" ? reply(refs) : reply("", 1),
+      ),
+      git,
+    });
+
+    const code = await run(["7"], deps);
+
+    expect(code).toBe(0);
+    const result = JSON.parse(outs.join(""));
+    expect(result.meta.security.skipped_reason).toBe("semgrep-not-on-path");
+    expect(errs.join("")).not.toContain("gh pr diff 7 failed");
+    expect(git).toHaveBeenCalled();
+  });
+
   it("writes an actionable stderr hint when semgrep is not on PATH", async () => {
     const { deps, outs, errs } = makeMockDeps({
       gh: vi.fn().mockResolvedValue({

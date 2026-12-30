@@ -39,6 +39,8 @@ import {
   type PauseSave,
 } from "./lib/pause-checkpoint";
 import { readLastPause, recordLastPause } from "./lib/pause-capture";
+import { observeAndSave } from "./lib/manual-row-observe";
+import { appendRecorded } from "./lib/untracked-merge-seed";
 import {
   checkpointBodyPath,
   checkpointDir,
@@ -1480,20 +1482,8 @@ describe("close-verdict hook line", () => {
     if (!opts.noRecord) {
       deps.recordItems = (_slug, items) => {
         h.recordCalls.push(items);
-        const base = state.untracked ?? [];
-        return {
-          ...state,
-          untracked: [
-            ...base,
-            ...items.map((it, n) => ({
-              id: base.length + n + 1,
-              title: it.title,
-              source: "turn-end",
-              at: "t",
-              kind: it.kind,
-            })),
-          ],
-        } as PipelineState;
+        // The real recorder's filtering: a restated row is its to skip.
+        return appendRecorded(state, items, () => "t").state;
       };
     }
     h.code = await run(deps);
@@ -1574,6 +1564,110 @@ describe("close-verdict hook line", () => {
       message: block("**Unsolved:**\n- unticked test step"),
     });
     expect(gated.recordCalls).toEqual([]);
+  });
+
+  describe("dropped and observed rows", () => {
+    const manual = item(1, {
+      title: "gh workflow run deploy.yml",
+      source: "turn-end",
+      kind: "manual",
+    });
+
+    async function withSeams(
+      state: PipelineState,
+      seams: {
+        record?: (s: PipelineState) => PipelineState;
+        gh?: () => { stdout: string; exitCode: number };
+        message?: string;
+      },
+    ) {
+      const { deps } = makeDeps({
+        stdin: JSON.stringify({ last_assistant_message: seams.message }),
+        slug: "demo",
+        state,
+      });
+      const outs: string[] = [];
+      const calls = { observe: 0 };
+      deps.writeOut = (s) => void outs.push(s);
+      deps.publishBadges = () => {};
+      if (seams.record) deps.recordItems = () => seams.record!(state);
+      deps.observeRows = (slug, current) => {
+        calls.observe++;
+        return observeAndSave(slug, current, {
+          gh: seams.gh ?? (() => ({ stdout: "[]", exitCode: 0 })),
+          read: () => current,
+          write: () => {},
+          defaultBranch: () => "main",
+        });
+      };
+      const code = await run(deps);
+      const msgs = outs.map((o) => JSON.parse(o).systemMessage as string);
+      return { code, text: msgs.join("\n"), calls };
+    }
+
+    it("names dropped rows, offering file only for work rows", async () => {
+      const dropped = (id: number, kind?: "manual") =>
+        item(id, { kind, droppedAt: "t", dropReason: "below bar" });
+      const h = await withSeams(fakeState("merged"), {
+        message: block("**Untracked:**\n- a\n- b"),
+        record: (s) => ({
+          ...s,
+          untracked: [dropped(5), dropped(7, "manual")],
+        }),
+      });
+
+      expect(h.text).toContain(
+        'flow: dropped 2 rows whose own text says no action is needed: #5 "idea 5" (below bar), #7 "idea 7" (below bar); file #5 keeps one',
+      );
+      expect(h.text).not.toContain("recorded just now");
+    });
+
+    it("prints the evidence when a manual row's workflow ran", async () => {
+      const h = await withSeams(
+        fakeState("merged", { untracked: [{ ...manual, at: "2026-01-01" }] }),
+        {
+          gh: () => ({
+            stdout: JSON.stringify([
+              {
+                url: "https://example.invalid/1",
+                createdAt: "2026-01-02T00:00:00Z",
+                headBranch: "main",
+                event: "workflow_dispatch",
+                conclusion: "success",
+              },
+            ]),
+            exitCode: 0,
+          }),
+        },
+      );
+
+      expect(h.text).toContain(
+        "flow: #1 is done: the workflow ran successfully on 2026-01-02 (https://example.invalid/1)",
+      );
+      expect(h.text).toContain("0 recorded items open");
+    });
+
+    it("leaves the row open and exits 0 when gh times out", async () => {
+      const h = await withSeams(fakeState("merged", { untracked: [manual] }), {
+        gh: () => {
+          throw new Error("ETIMEDOUT");
+        },
+      });
+
+      expect(h.code).toBe(0);
+      expect(h.text).not.toContain("is done");
+      expect(h.text).toContain("not ready to close");
+    });
+
+    it("asks GitHub nothing without an eligible row or at needs-human", async () => {
+      const none = await withSeams(fakeState("merged"), {});
+      const stalled = await withSeams(
+        fakeState("needs-human", { untracked: [manual] }),
+        {},
+      );
+
+      expect(none.calls.observe + stalled.calls.observe).toBe(0);
+    });
   });
 
   it("republishes at a verdict-phase turn end even when nothing was recorded", async () => {

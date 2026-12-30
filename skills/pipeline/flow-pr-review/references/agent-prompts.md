@@ -75,8 +75,9 @@ The `**why:** `-prefixed comments surfaced under `{{EXISTING_INTENT_COMMENTS}}` 
 
 ## Output Format
 
-Return a single JSON object with three top-level keys: `findings`,
-`rejected_alternatives`, and `anti_patterns_found` — shape
+Return a single JSON object with the top-level keys `findings`,
+`rejected_alternatives`, and `anti_patterns_found` (plus `parts_read` when
+`## Diff` asks for it) — shape
 `{findings: [...], rejected_alternatives: [...], anti_patterns_found: [...]}`.
 `findings` is an array of finding objects, documented below; the two
 negative-findings arrays are documented in "Negative Findings (required)"
@@ -230,10 +231,18 @@ Treat these as **deterministic input**:
 The diff below is the full PR diff or a delta (see `## Review scope`
 above), per-file truncated (`flow-review-scope` caps at a 300 source-line
 budget per file; truncated files emit head 200 + a `... [truncated N lines] ...` marker
-+ tail 100, so at most 301 lines per block, with the marker pointing at the full
-`gh pr diff <number>` output). Use the diff for a fast "what changed" pass; for any
++ tail 100, so at most 301 lines per block; for the rest of a truncated file, open
+the file in the worktree). Use the diff for a fast "what changed" pass; for any
 finding that requires more context than the diff shows, Read the changed file in full
 via the changed-files list above — the diff is a hint, not the source of truth.
+
+When `## Review scope` carries a part table, the diff is too long for one read. Read
+each part of `.flow-tmp/diff.txt` with the Read tool, in order, passing the part's
+start line as `offset` and its line count as `limit`. The Bug Detection reviewer
+reads every part. Any other reviewer may skip a part only when none of its files is
+in its subject. Add a top-level `parts_read` array to your artifact listing the part
+numbers you read to the end, and only those. Omit `parts_read` when no part table is
+given.
 
 {{DIFF}}
 ```

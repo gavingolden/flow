@@ -5605,7 +5605,7 @@ describe("pr-review include-by-reference structure", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("references/escalation-recipes.md carries all seven escalation-tag literals", () => {
+  it("references/escalation-recipes.md carries all eight escalation-tag literals", () => {
     const content = fs.readFileSync(ESCALATION_RECIPES_PATH, "utf8");
     for (const tag of [
       "task-tool-unavailable: pr-review-multi-agent-review",
@@ -5615,6 +5615,7 @@ describe("pr-review include-by-reference structure", () => {
       "consolidator-schema-failure",
       "consolidator-missing-artifact",
       "review-setup-incomplete",
+      "review-coverage-incomplete",
     ]) {
       expect(
         content.includes(tag),

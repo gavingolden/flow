@@ -127,6 +127,7 @@ reason strings; never print them raw:
 | `agy-content-filtered`                                            | the Google-plan model declined to review this change (content filter) |
 | `agy-not-found`, `agy-not-authenticated`, `agy-model-unavailable` | the Google plan is not available on this machine                      |
 | `agy-prep-failed`, `agy-fanout-failed`, `agy-finalize-failed`     | the Google-plan run could not be prepared                             |
+| `agy-diff-shortened`                                              | the change is too large to send whole, so Claude reads it in parts    |
 | any other `agy-*`                                                 | the Google-plan run failed                                            |
 | route `fable-session-keeps-task`                                  | bug-detection stays on Claude when the session runs Fable             |
 | route `agy-cooldown`                                              | the Google plan is cooling down after recent Google-plan failures     |

@@ -417,6 +417,28 @@ describe("run — flow-delegate ran:false skip (branch on ran, not exit code)", 
   });
 });
 
+describe("run — a diff too large to embed", () => {
+  it("shortens it to fit while still naming every file", () => {
+    const deps = makeDeps();
+    deps.files.set(
+      "/d.txt",
+      Array.from(
+        { length: 100 },
+        (_, i) =>
+          `diff --git a/f${i}.ts b/f${i}.ts\n@@ -0,0 +1,300 @@\n${`+${"x".repeat(40)}\n`.repeat(300)}`,
+      ).join(""),
+    );
+
+    expect(run(BASE_ARGV, deps)).toBe(0);
+
+    const prompt = deps.calls.writes.find((w) =>
+      w.contents.includes("f99.ts"),
+    )!.contents;
+    expect(Buffer.byteLength(prompt)).toBeLessThan(800_000);
+    expect(prompt).toContain("f0.ts\nf1.ts");
+  });
+});
+
 describe("run — conformant output", () => {
   it("finalizes a schema-valid intent-guess-gemini.json and reports ran:true", () => {
     const deps = makeDeps();

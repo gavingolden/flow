@@ -11,7 +11,7 @@
  * Each sub-step runs in its own try/catch and appends a named `skips[]`
  * entry rather than aborting the others. Only sub-steps that break scope
  * computation itself (PR fetch/metadata, review-scope diff/changed-file
- * list) are `critical: true`. `completeness` is `"partial"` on ANY skip.
+ * list, a changed file missing from the diff) are `critical: true`. `completeness` is `"partial"` on ANY skip.
  * Any critical skip makes this helper write the escalated
  * `review-setup-incomplete` result artifact itself and the review stops at
  * Step 2 — a non-critical hiccup never does. Prior-round inputs (consolidator
@@ -27,6 +27,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { homedir } from "node:os";
 import { isGeminiLensEnabled } from "../flow-gemini-lens";
+import type { DiffFiles } from "./diff-parts";
 import {
   validatePrReviewResult,
   type PrReviewResult,
@@ -68,6 +69,7 @@ export type ReviewPrep = {
   skips: ReviewPrepSkip[];
   tier?: unknown;
   tier_reasons?: unknown;
+  diff_files?: DiffFiles;
 };
 
 export type ReviewPrepOptions = {
@@ -147,7 +149,21 @@ const SETUP_INCOMPLETE_MISSED_STEPS = [
 const STEP_LABELS: Record<string, string> = {
   fetch: "fetching the PR",
   review_scope: "working out what changed",
+  diff_coverage: "checking that every changed file is in the diff",
 };
+
+const NAMED_MISSING_FILES = 5;
+
+/** Throws when the scope file says a changed file is not in the diff. */
+function assertEveryFileInDiff(files: DiffFiles | undefined): void {
+  const missing = files?.missing ?? [];
+  if (missing.length === 0) return;
+  const named = missing.slice(0, NAMED_MISSING_FILES).join(", ");
+  const rest = missing.length - NAMED_MISSING_FILES;
+  throw new Error(
+    `missing from the diff: ${named}${rest > 0 ? ` and ${rest} more` : ""}`,
+  );
+}
 
 /** The escalated result written when a critical setup step failed. */
 export function setupIncompleteResult(skips: ReviewPrepSkip[]): PrReviewResult {
@@ -164,8 +180,10 @@ export function setupIncompleteResult(skips: ReviewPrepSkip[]): PrReviewResult {
   // The failure may be local (git, the worktree), so the generic next step
   // must not blame GitHub.
   const next = tooLarge
-    ? "GitHub refused the diff as too large: split the PR, then re-run the review."
-    : "Re-run the review; if it fails the same way, check that gh is signed in and the worktree is intact.";
+    ? "GitHub refused the diff as too large and the local copy could not be read either: check that the base branch and the pull request's commits are fetched, then re-run the review."
+    : critical.some((s) => s.step === "diff_coverage")
+      ? "Re-run the review, or check those files and merge by hand."
+      : "Re-run the review; if it fails the same way, check that gh is signed in and the worktree is intact.";
   return {
     status: "escalated",
     completed_steps: ["1", "1.5"],
@@ -234,6 +252,7 @@ export async function runReviewPrep(
   let delta_files: string[] = [];
   let tier: unknown;
   let tier_reasons: unknown;
+  let diffFiles: DiffFiles | undefined;
   let prompt_interpretation_tension = false;
 
   // Prior-round outputs a lens/consolidator step reads back must not
@@ -343,6 +362,8 @@ export async function runReviewPrep(
       delta_files = Array.isArray(parsed.delta_files) ? parsed.delta_files : [];
       if ("tier" in parsed) tier = parsed.tier;
       if ("tier_reasons" in parsed) tier_reasons = parsed.tier_reasons;
+      if (Array.isArray(parsed.diff_files?.missing))
+        diffFiles = parsed.diff_files;
     } catch (err) {
       // A failed scope pass can leave a prior round's scope/diff behind;
       // later steps would read them as this round's verdict.
@@ -353,6 +374,9 @@ export async function runReviewPrep(
       deleteFile(paths.result);
     }
   });
+
+  // Its own step: throwing inside review_scope would delete the scope file.
+  runStep(skips, "diff_coverage", true, () => assertEveryFileInDiff(diffFiles));
 
   runStep(skips, "intent_comments", false, () => {
     const r = exec(["flow-fetch-intent-comments", prStr]);
@@ -442,6 +466,7 @@ export async function runReviewPrep(
     notices,
     skips,
   };
+  if (diffFiles !== undefined) result.diff_files = diffFiles;
   if (tier !== undefined) result.tier = tier;
   if (tier_reasons !== undefined) result.tier_reasons = tier_reasons;
   return result;

@@ -204,7 +204,10 @@ describe("gate-grammar rows", () => {
 });
 
 describe("slotItems", () => {
-  it("returns bullet lines without a #N id and skips sentinels and counts", () => {
+  const titles = (slot: string | undefined) =>
+    slotItems(slot).map((i) => i.title);
+
+  it("returns bullet lines and skips sentinels, counts and none rows", () => {
     const slot = [
       "- serialize parallel test suites",
       "* second idea",
@@ -216,10 +219,53 @@ describe("slotItems", () => {
       "- —",
       "- n/a",
     ].join("\n");
-    expect(slotItems(slot)).toEqual([
+    expect(titles(slot)).toEqual([
       "serialize parallel test suites",
       "second idea",
+      "#3 already recorded",
     ]);
+  });
+
+  it("takes bullets under a heading, skips an item's nested details", () => {
+    const slot = [
+      "- **Smaller:**",
+      "  - first find",
+      "    - detail of the first find",
+      "  - second find",
+      "- third find",
+      "  wrapped onto a second line",
+      "  - its detail",
+    ].join("\n");
+    expect(titles(slot)).toEqual(["first find", "second find", "third find"]);
+  });
+
+  it("does not attach a flat bullet to the lead-in above it", () => {
+    expect(
+      slotItems("#1, #2 still open\n- widget search ignores accents"),
+    ).toEqual([{ title: "widget search ignores accents" }]);
+  });
+
+  it("names the lead-in line bullets sit under", () => {
+    expect(
+      slotItems("after merge, read the next rounds:\n  - one\n  - two"),
+    ).toEqual([
+      { title: "one", under: "after merge, read the next rounds:" },
+      { title: "two", under: "after merge, read the next rounds:" },
+    ]);
+  });
+
+  it("keeps the first bullet's indent and cuts a long slot at a line end", () => {
+    const rows = Array.from(
+      { length: 80 },
+      (_, i) => `  - row ${i} ${"x".repeat(40)}`,
+    );
+    const parsed = parsePauseSlots(
+      `**TLDR:** t\n**Untracked:**\n${rows.join("\n")}\n**Next action:** n`,
+    );
+    const items = titles(parsed?.untracked);
+    expect(parsed?.untracked?.startsWith("  - row 0")).toBe(true);
+    expect(items.length).toBeLessThan(80);
+    expect(items.at(-1)?.endsWith("x".repeat(40))).toBe(true);
   });
 
   it("returns nothing for an absent slot", () => {
@@ -230,13 +276,13 @@ describe("slotItems", () => {
     const parsed = parsePauseSlots(
       "**TLDR:** answered.\n**Untracked:** serialize parallel test suites\n\n**Next action:** reply file #4",
     );
-    expect(slotItems(parsed?.untracked)).toEqual([
+    expect(titles(parsed?.untracked)).toEqual([
       "serialize parallel test suites",
     ]);
   });
 
   it("keeps an item that mentions a PR or issue number in prose", () => {
-    expect(slotItems("- follow up on #1084 race condition")).toEqual([
+    expect(titles("- follow up on #1084 race condition")).toEqual([
       "follow up on #1084 race condition",
     ]);
   });
@@ -246,12 +292,12 @@ describe("slotItems", () => {
       slotItems(
         "serialize parallel test suites\n5 findings fixed, 0 deferred.",
       ),
-    ).toEqual(["serialize parallel test suites"]);
+    ).toEqual([{ title: "serialize parallel test suites" }]);
   });
 
-  it("skips a lone inline none, count line, or numbered item", () => {
+  it("skips a lone inline none, count line, or heading", () => {
     expect(slotItems("none — #1 filed as flow#1091")).toEqual([]);
     expect(slotItems("5 findings fixed, 0 deferred")).toEqual([]);
-    expect(slotItems("#4 serialize parallel test suites")).toEqual([]);
+    expect(slotItems("**Smaller:**")).toEqual([]);
   });
 });

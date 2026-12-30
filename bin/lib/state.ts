@@ -459,7 +459,9 @@ export type PlanReviewRecord = {
  * `kind` is `"manual"` for a check only the user can perform (resolved with
  * `done`, never filed); absent means `"work"`. `doneAt` marks a manual item
  * done; `launchedAs` records the slug of a pipeline started for the item via
- * `flow-untracked launch`.
+ * `flow-untracked launch`. `dropReason` is set when the row was dropped on
+ * arrival because its own text says no action is needed; `doneBy` is the link
+ * proving an observed manual action.
  */
 export type UntrackedItem = {
   id: number;
@@ -472,6 +474,8 @@ export type UntrackedItem = {
   droppedAt?: string;
   doneAt?: string;
   launchedAs?: string;
+  dropReason?: string;
+  doneBy?: string;
 };
 
 /**
@@ -1035,6 +1039,9 @@ function isUntrackedList(x: unknown): x is UntrackedItem[] {
     if (o.doneAt !== undefined && typeof o.doneAt !== "string") return false;
     if (o.launchedAs !== undefined && typeof o.launchedAs !== "string")
       return false;
+    if (o.dropReason !== undefined && typeof o.dropReason !== "string")
+      return false;
+    if (o.doneBy !== undefined && typeof o.doneBy !== "string") return false;
     // `kind` is deliberately not enum-checked: one unknown value must not
     // make readState null the whole pipeline. Consumers treat non-"manual"
     // as "work".

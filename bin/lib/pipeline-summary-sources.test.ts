@@ -572,6 +572,31 @@ describe(renderReviewCounts, () => {
     ]);
   });
 
+  it("ends the review line with the read count when the result has one", () => {
+    const out = renderReviewCounts({
+      prReviewRaw: JSON.stringify({
+        status: "clean",
+        completed_steps: [],
+        missed_steps: [],
+        escalation_tag: null,
+        summary: "ok",
+        diff_files: {
+          expected: 158,
+          delivered: 158,
+          shortened: 3,
+          missing: [],
+          source: "github",
+          read: 158,
+        },
+      }),
+      fixApplierRaw: fixApplierTwoFixedOneDeferred,
+      ciWaitRaw: "",
+    });
+    expect(out).toEqual([
+      "clean — 2 findings fixed, 1 deferred · 158 of 158 changed files read by at least one reviewer (3 shortened)",
+    ]);
+  });
+
   it("never renders a behavior-changed clause (Q8 dropped behavior_changed)", () => {
     const out = renderReviewCounts({
       prReviewRaw: JSON.stringify({

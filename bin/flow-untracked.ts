@@ -64,6 +64,7 @@ import {
 import { applyMergeSeeds, mergeSeedEntries } from "./lib/untracked-merge-seed";
 import { resolveSlugAmbient } from "./lib/session-identity";
 import { resolveAnchorRepoRoot } from "./lib/value-anchors";
+import { declaredNoAction } from "./lib/leftover-filter";
 
 export const UNTRACKED_RENDER_CAP = 2;
 
@@ -107,7 +108,9 @@ export function addItem(
  * existing UNDROPPED item shares the same `title` + `source` (a dropped
  * item's title is deliberately re-addable — the reader dropped it once,
  * a genuinely new occurrence should surface again). Distinct discoveries
- * (different title or source) still append normally.
+ * (different title or source) still append normally. A title that says itself
+ * no action is needed is stored dropped with its reason, and such a row is not
+ * re-added on a later pass.
  */
 export function addItemDedup(
   state: PipelineState,
@@ -118,11 +121,16 @@ export function addItemDedup(
     kind?: "work" | "manual";
   },
   now: () => string = () => new Date().toISOString(),
-): { state: PipelineState; id: number; deduped: boolean } {
+): {
+  state: PipelineState;
+  id: number;
+  deduped: boolean;
+  dropReason?: string;
+} {
   const items = state.untracked ?? [];
   const existing = items.find(
     (i) =>
-      i.droppedAt === undefined &&
+      (i.droppedAt === undefined || i.dropReason !== undefined) &&
       i.title === input.title &&
       i.source === input.source,
   );
@@ -131,7 +139,18 @@ export function addItemDedup(
   }
   const next = addItem(state, input, now);
   const added = next.untracked as UntrackedItem[];
-  return { state: next, id: added[added.length - 1].id, deduped: false };
+  const item = added[added.length - 1];
+  const dropReason = declaredNoAction(input.title);
+  if (dropReason === null) {
+    return { state: next, id: item.id, deduped: false };
+  }
+  const dropped = { ...item, droppedAt: item.at, dropReason };
+  return {
+    state: { ...next, untracked: [...added.slice(0, -1), dropped] },
+    id: item.id,
+    deduped: false,
+    dropReason,
+  };
 }
 
 export type CreateIssue = (
@@ -226,7 +245,9 @@ export function fileItem(
   const body = item.body ?? buildShortFormBody(item, state.slug);
   const { url } = createIssue(item.title, body);
   const next = [...items];
-  next[idx] = { ...item, filedAs: url };
+  // Filing an auto-dropped row brings it back.
+  const { droppedAt: _at, dropReason: _reason, ...kept } = item;
+  next[idx] = { ...kept, filedAs: url };
   return { ...state, untracked: next };
 }
 
@@ -450,7 +471,11 @@ function runAdd(argv: string[], deps: Deps): number {
     return 0;
   }
   commit(result.state, deps);
-  out(`flow-untracked: added #${result.id}\n`);
+  out(
+    result.dropReason === undefined
+      ? `flow-untracked: added #${result.id}\n`
+      : `flow-untracked: dropped #${result.id} (its own text says "${result.dropReason}")\n`,
+  );
   return 0;
 }
 
@@ -467,7 +492,11 @@ function runList(argv: string[], deps: Deps): number {
   const lines = items.map((i) => {
     const tags = [
       i.filedAs ? `filed: ${i.filedAs}` : undefined,
-      i.droppedAt ? "dropped" : undefined,
+      i.dropReason
+        ? `dropped: ${i.dropReason}`
+        : i.droppedAt
+          ? "dropped"
+          : undefined,
       i.doneAt ? "done" : undefined,
       i.launchedAs ? `launched: ${i.launchedAs}` : undefined,
       i.kind === "manual" ? "manual" : undefined,

@@ -366,6 +366,26 @@ describe("run — conformant output", () => {
     expect(validateAgentFindings(finalized).ok).toBe(true);
   });
 
+  it("records whether the embedded diff was the whole file or a shortened copy", () => {
+    const whole = makeDeps();
+    run(BASE_ARGV, whole);
+    expect(JSON.parse(whole.files.get(OUT)!).diff_copy).toBe("whole");
+
+    const big = makeDeps();
+    const files = Array.from(
+      { length: 100 },
+      (_, i) =>
+        `diff --git a/f${i}.ts b/f${i}.ts\n@@ -0,0 +1,300 @@\n${"+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n".repeat(300)}`,
+    );
+    big.files.set("/d.txt", files.join(""));
+    run(BASE_ARGV, big);
+
+    expect(JSON.parse(big.files.get(OUT)!).diff_copy).toBe("shortened");
+    const prompt = big.calls.writes[0]!.contents;
+    expect(Buffer.byteLength(prompt)).toBeLessThan(800_000);
+    expect(prompt).toContain("b/f99.ts");
+  });
+
   it("recovers a prose-wrapped / fenced conformant payload via the decodeDelegateArtifact ladder", () => {
     const deps = makeDeps({
       runDelegate: (argv) => {
@@ -425,6 +445,7 @@ describe("run — conformant output", () => {
     // `reasoning` key. Neither negative array was present on the source, so
     // both stay ABSENT here rather than being laundered into `[]`.
     expect(finalized).toEqual({
+      diff_copy: "whole",
       findings: [VALID_FINDING],
     });
   });
@@ -442,6 +463,7 @@ describe("run — conformant output", () => {
     });
     const finalized = JSON.parse(deps.files.get(OUT)!);
     expect(finalized).toEqual({
+      diff_copy: "whole",
       findings: [VALID_FINDING],
     });
   });
@@ -582,6 +604,7 @@ describe("run — conformant output", () => {
     // Source carried neither negative array, so both stay ABSENT rather
     // than being laundered into `[]`.
     expect(finalized).toEqual({
+      diff_copy: "whole",
       findings: [],
     });
   });
@@ -609,6 +632,7 @@ describe("run — conformant output", () => {
     expect(run(BASE_ARGV, deps)).toBe(0);
     const finalized = JSON.parse(deps.files.get(OUT)!);
     expect(finalized).toEqual({
+      diff_copy: "whole",
       findings: [VALID_FINDING],
       rejected_alternatives: [{ considered_approach: "a", why_rejected: "b" }],
       anti_patterns_found: [
@@ -665,6 +689,7 @@ describe("run — conformant output", () => {
     expect(run(BASE_ARGV, deps)).toBe(0);
     const finalized = JSON.parse(deps.files.get(OUT)!);
     expect(finalized).toEqual({
+      diff_copy: "whole",
       findings: [VALID_FINDING],
       rejected_alternatives: [],
       anti_patterns_found: [],
@@ -804,6 +829,7 @@ describe("run — malformed payloads drop the lens, never throw, leave no valid 
     expect(run(BASE_ARGV, deps)).toBe(0);
     const finalized = JSON.parse(deps.files.get(OUT)!);
     expect(finalized).toEqual({
+      diff_copy: "whole",
       findings: [VALID_FINDING],
     });
     expect(finalized).not.toHaveProperty("reasoning");

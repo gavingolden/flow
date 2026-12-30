@@ -11,6 +11,7 @@
  */
 import { ALLOWLIST } from "../flow-followups";
 import { stripBullet } from "./gate-summary-rows";
+import { declaredNoAction, restatesRow } from "./leftover-filter";
 import {
   readState,
   writeState,
@@ -85,41 +86,55 @@ export function applyMergeSeeds(
   return { state: { ...state, untracked: items }, added };
 }
 
+export type TurnEndItem = {
+  title: string;
+  kind: "work" | "manual";
+  under?: string;
+};
+
 /**
- * Records un-numbered slot items a finished-window message listed. Dedup is by
- * normalised title against EVERY existing item (so a re-run, or an idea
- * already recorded another way, adds nothing). Records only — never files.
+ * Records the slot items a finished-window message listed. An item that
+ * restates a recorded row (or sits under a line that does) adds nothing; one
+ * whose own text says no action is needed is stored as dropped. Records only —
+ * never files.
  */
 export function appendRecorded(
   state: PipelineState,
-  items: Array<{ title: string; kind: "work" | "manual" }>,
+  items: TurnEndItem[],
   now: () => string = () => new Date().toISOString(),
-): { state: PipelineState; added: number[] } {
+): { state: PipelineState; added: number[]; dropped: number[] } {
+  const recorded = state.untracked ?? [];
   const all: UntrackedItem[] = [...(state.untracked ?? [])];
   const norm = (t: string): string =>
     t.trim().replace(/\s+/g, " ").toLowerCase();
   const seen = new Set(all.map((i) => norm(i.title)));
   let next = all.reduce((m, i) => Math.max(m, i.id), 0) + 1;
   const added: number[] = [];
+  const dropped: number[] = [];
   for (const it of items) {
     if (seen.has(norm(it.title))) continue;
+    if (restatesRow(it.title, recorded)) continue;
+    if (it.under && restatesRow(it.under, recorded)) continue;
     seen.add(norm(it.title));
+    const dropReason = declaredNoAction(it.title);
+    const at = now();
     all.push({
       id: next,
       title: it.title,
       source: "turn-end",
-      at: now(),
+      at,
       ...(it.kind === "manual" ? { kind: "manual" as const } : {}),
+      ...(dropReason ? { droppedAt: at, dropReason } : {}),
     });
-    added.push(next++);
+    (dropReason ? dropped : added).push(next++);
   }
-  return { state: { ...state, untracked: all }, added };
+  return { state: { ...state, untracked: all }, added, dropped };
 }
 
-/** The hook's persisted form of `appendRecorded`: read, append, write only when something was added. */
+/** The hook's persisted form of `appendRecorded`: read, append, write only when a row was added or dropped. */
 export function recordTurnEndItems(
   slug: string,
-  items: Array<{ title: string; kind: "work" | "manual" }>,
+  items: TurnEndItem[],
   io: {
     read: typeof readState;
     write: typeof writeState;
@@ -128,6 +143,6 @@ export function recordTurnEndItems(
   const st = io.read(slug);
   if (!st) throw new Error(`no state for ${slug}`);
   const r = appendRecorded(st, items);
-  if (r.added.length > 0) io.write(r.state);
+  if (r.added.length + r.dropped.length > 0) io.write(r.state);
   return r.state;
 }

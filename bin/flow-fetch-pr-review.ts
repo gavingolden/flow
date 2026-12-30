@@ -20,6 +20,7 @@
 import { resolveSlugAmbient } from "./lib/session-identity";
 import { advancePhase } from "./lib/phase-advance";
 import { flowStateDir } from "./lib/paths";
+import { parsePrFiles, prFilesArgs } from "./lib/pr-diff-source";
 
 // --- Types ---
 
@@ -109,8 +110,7 @@ function fetchChangedFiles(
   prNumber: number,
   gh: GhRunner = defaultGh,
 ): string[] {
-  const output = gh(["pr", "diff", String(prNumber), "--name-only"]);
-  return output.split("\n").filter(Boolean);
+  return parsePrFiles(gh(prFilesArgs(prNumber)));
 }
 
 /** Parses newline-delimited JSON objects emitted by `gh api --paginate --jq`. */

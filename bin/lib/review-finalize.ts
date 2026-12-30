@@ -22,6 +22,9 @@ import {
   browserUnavailableBacked,
   driverAttemptFailure,
 } from "./browser-items";
+import { coverageText, type DiffFiles } from "./diff-parts";
+import { shortTitle } from "./leftover-filter";
+import { countReadFiles } from "./read-coverage";
 import { validatePrReviewResult } from "./pr-review-result-schema";
 import { untrackedSeedEntries } from "./untracked-seed";
 import {
@@ -39,6 +42,12 @@ export type ExecFn = (argv: string[], opts?: { cwd?: string }) => ExecResult;
 
 export type ReviewFinalizeSkip = { step: string; reason: string };
 
+/** A leftover stored as dropped, named so the report can offer it back. */
+export type DroppedRow = { id: number; title: string; reason: string };
+
+const DROPPED_OUTPUT =
+  /^flow-untracked: dropped #(\d+) \(its own text says "([^"]*)"\)/m;
+
 export type ReviewFinalize = {
   body_updated: boolean;
   screenshots_uploaded: number;
@@ -46,6 +55,8 @@ export type ReviewFinalize = {
   result_valid: boolean;
   telemetry_recorded: boolean;
   untracked_added: number;
+  untracked_dropped: number;
+  dropped_rows: DroppedRow[];
   last_sha: string;
   tier_copied: boolean;
   lens_models_forwarded: number;
@@ -94,6 +105,14 @@ const CANONICAL_STEPS = [
   "12",
   "13",
 ];
+
+const NAMED_UNREAD_FILES = 5;
+
+function coverageGapSummary(unread: string[], files: DiffFiles): string {
+  const named = unread.slice(0, NAMED_UNREAD_FILES).join(", ");
+  const rest = unread.length - NAMED_UNREAD_FILES;
+  return `No reviewer read ${unread.length} changed file(s): ${named}${rest > 0 ? ` and ${rest} more` : ""} (${coverageText(files)}). Nothing is lost — the pull request and anything already posted stand. Re-run the review, or check those files and merge by hand.`;
+}
 
 export type ReviewFinalizeOptions = {
   pr: number;
@@ -291,11 +310,13 @@ export async function runReviewFinalize(
   let tier: unknown;
   let tier_reasons: unknown;
   let tier_copied = false;
+  let scopeFile: unknown = null;
   {
     const raw = readFile(path.join(dir, "review-scope.json"));
     if (raw !== null) {
       try {
         const parsed = JSON.parse(raw);
+        scopeFile = parsed;
         if ("tier" in parsed && "tier_reasons" in parsed) {
           tier = parsed.tier;
           tier_reasons = parsed.tier_reasons;
@@ -306,6 +327,26 @@ export async function runReviewFinalize(
       }
     }
   }
+
+  // 3a. A clean wrap-up is held to the read count: computed here, not taken
+  // from the wrapper, so a skipped prose step cannot pass an unread file.
+  let counted: DiffFiles | null = null;
+  if (opts.status === "clean") {
+    runStep(skips, "read_coverage", () => {
+      counted = countReadFiles(dir, scopeFile);
+    });
+  }
+  const diffFiles =
+    (counted as DiffFiles | null) ??
+    (scopeFile as { diff_files?: DiffFiles } | null)?.diff_files;
+  // A widen rewrites the scope without going through review setup, so a file
+  // absent from the diff is held here too.
+  const unread = [
+    ...(opts.status === "clean" ? (diffFiles?.missing ?? []) : []),
+    ...(diffFiles?.unread ?? []),
+  ];
+  const coverageGap = unread.length > 0;
+  const effectiveStatus = coverageGap ? "escalated" : opts.status;
 
   // 3b. Read-before-overwrite escalation guard — computed ONCE and reused
   // by both the marker write below and the result-artifact write in step
@@ -343,7 +384,7 @@ export async function runReviewFinalize(
   // It also must not overwrite when a PRIOR run already escalated this PR
   // — otherwise the next run's metadata triage reads the marker and
   // wrongly skips the re-review the escalation demands.
-  if (opts.status === "clean" && last_sha && !escalationWins) {
+  if (effectiveStatus === "clean" && last_sha && !escalationWins) {
     writeFile(path.join(dir, "pr-review-last-sha"), `${last_sha}\n`);
   }
 
@@ -422,16 +463,27 @@ export async function runReviewFinalize(
     } else {
       const completed_steps =
         opts.completedSteps ?? (opts.status === "clean" ? CANONICAL_STEPS : []);
+      const summary =
+        opts.summary ??
+        auditLine ??
+        `PR #${opts.pr} review finalize: status=${opts.status}`;
       const resultObj: Record<string, unknown> = {
-        status: opts.status,
+        status: effectiveStatus,
         completed_steps,
         missed_steps: opts.missedSteps ?? [],
         escalation_tag: opts.escalationTag ?? null,
-        summary:
-          opts.summary ??
-          auditLine ??
-          `PR #${opts.pr} review finalize: status=${opts.status}`,
+        summary,
       };
+      if (coverageGap && diffFiles) {
+        // Step 3 (the reviewer fan-out) is the one that did not finish.
+        resultObj.completed_steps = completed_steps.filter((s) => s !== "3");
+        resultObj.missed_steps = [
+          ...new Set([...(opts.missedSteps ?? []), "3"]),
+        ];
+        resultObj.escalation_tag = "review-coverage-incomplete";
+        resultObj.summary = coverageGapSummary(unread, diffFiles);
+      }
+      if (diffFiles) resultObj.diff_files = diffFiles;
       if (tier_copied) {
         resultObj.tier = tier;
         resultObj.tier_reasons = tier_reasons;
@@ -453,6 +505,7 @@ export async function runReviewFinalize(
   // 6. Untracked follow-ups — guarded: a standalone run has no pipeline
   // state and `flow-untracked add` exits 2 there.
   let untracked_added = 0;
+  const dropped_rows: DroppedRow[] = [];
   {
     const guard = exec(["flow-untracked", "list", "--json"]);
     if (guard.exitCode !== 0) {
@@ -499,7 +552,16 @@ export async function runReviewFinalize(
               "--source",
               "pr-review",
             ]);
-            if (add.exitCode === 0) untracked_added++;
+            if (add.exitCode !== 0) continue;
+            const dropped = DROPPED_OUTPUT.exec(add.stdout);
+            if (!dropped) untracked_added++;
+            else {
+              dropped_rows.push({
+                id: Number(dropped[1]),
+                title: shortTitle(title),
+                reason: dropped[2]!,
+              });
+            }
           }
         } catch (err) {
           skips.push({ step: "untracked", reason: errMessage(err) });
@@ -515,6 +577,8 @@ export async function runReviewFinalize(
     result_valid,
     telemetry_recorded,
     untracked_added,
+    untracked_dropped: dropped_rows.length,
+    dropped_rows,
     last_sha,
     tier_copied,
     lens_models_forwarded,

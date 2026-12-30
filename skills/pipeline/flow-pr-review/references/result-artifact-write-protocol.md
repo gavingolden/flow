@@ -122,6 +122,9 @@ landing where a reader expects a well-formed JSON object.
   rename). It first deletes the prior round's result right after the scope
   step, so the read-before-overwrite guard deliberately does not apply: a
   prior round's escalation must not survive into a new round.
+- **`flow-review-finalize` read-coverage write** — a clean wrap-up with a
+  changed file no reviewer read is written as `escalated`
+  `review-coverage-incomplete` instead.
 - **Step 1.5 metadata-triage "skip" branch** — when the inline triage
   decides `decision: "skip"`, the wrapper writes
   `pr-review-result.json` with `status: "clean"` and
