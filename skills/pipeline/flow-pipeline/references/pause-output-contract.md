@@ -142,14 +142,18 @@ message mentions is recorded with `flow-untracked add` (or listed in this
 slot, which the turn-end hook records) before the turn ends, never left
 only in prose — an unrecorded idea is invisible to the close verdict.
 List recorded rows by `#N` and never restate one without its number: the
-turn-end hook skips only a number or the row's exact wording. Do not list
+turn-end hook skips a line that names a row's number, repeats its wording or
+is a run of four or more words taken from it, plus bullets nested under such a
+line. Do not list
 rows whose reason is that nothing should be done (they are stored as
 dropped).
 The reply verbs are `file #N` / `drop #N` (any pause site), `file all` /
 `drop all`, `done #N` (a manual check; bare `done` keeps its needs-human
 resume meaning) and `launch #N [model] [effort]` (starts a follow-up
-pipeline for that item). They are the only ways an item leaves the open
-list; each produces a one-line confirmation, never a silent state change.
+pipeline for that item). Apart from these verbs, a row leaves the open list
+only when the turn-end hook sees its workflow run succeed, or when its own
+text says no action is needed; each prints one line, never a silent state
+change.
 
 **Count line**: minor, already-solved problems (findings fixed, defects
 closed) collapse to one line — `N findings fixed, M deferred` — rather

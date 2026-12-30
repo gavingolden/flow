@@ -117,7 +117,8 @@ in the diff (<shortened> shortened).` from `.diff_files`.
   must still cite PR-touched lines. If a delta hunk changes a contract
   used by unchanged PR files, report it as a finding — do not assume the
   earlier review covered it.` followed by the `$DELTA_FILES` list and the
-  same count from `.diff_files`.
+  same count from `.diff_files`, which names "files changed since the last
+  review" (`since_last_review`), not the whole PR.
 
 Both scopes, when `.diff_parts` has more than one entry, also carry the
 part table — one row per part: part number, start line, line count
@@ -129,7 +130,17 @@ jq -r '.diff_parts[] | "\(.part) | \(.start_line) | \(.end_line - .start_line + 
 
 A one-part diff carries no table.
 
+When there is a part table, do NOT inline `.flow-tmp/diff.txt` into a Task
+prompt: it is too large to read at once or to repeat per reviewer. Fill
+`{{DIFF}}` with `(not inlined: read $WORKTREE/.flow-tmp/diff.txt by part, from
+the table in Review scope above)`, with the absolute path substituted.
+`flow-agy-lenses` fits its own copy.
+
 ## Read coverage
+
+The `SendMessage` below applies to the Task bug reviewer. A diff that would
+have to be shortened never leaves bug-detection on the Google plan
+(`agy-diff-shortened`), so it is one.
 
 After every reviewer returns and BEFORE Step 3.5, count which parts were
 read:

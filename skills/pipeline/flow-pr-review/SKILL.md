@@ -651,7 +651,7 @@ the gate.
 
 - Copy the shared context block from `references/agent-prompts.md`
 - Fill in the template variables: `{{PR_NUMBER}}`, `{{PR_TITLE}}`, `{{PR_DESCRIPTION}}`,
-  `{{COMMIT_MESSAGES}}` (full bodies from step 3), `{{CHANGED_FILES_LIST}}`, `{{DIFF}}`,
+  `{{COMMIT_MESSAGES}}` (full bodies from step 3), `{{CHANGED_FILES_LIST}}`, `{{DIFF}}` (a pointer, not the diff, when there is a part table: review-scope.md),
   `{{GUIDANCE_PATHS}}` (the default bullets from `references/agent-prompts.md` § Shared Context Block, or the same bullets with step 7's `copy` paths when `anyCompacted`),
   `{{STATIC_ANALYSIS_FACTS}}`, `{{EXISTING_INTENT_COMMENTS}}` (from step 6's
   `.flow-tmp/intent-comments.md`), `{{REVIEW_SCOPE}}` (per
@@ -1727,7 +1727,8 @@ report so a partial wrap-up is visible rather than silently swallowed. Then run
 its stdout under `### Lens telemetry`
 (`references/report-template.md`); read the Automation-precedence audit line back from
 `jq -r '.summary' "$WORKTREE/.flow-tmp/pr-review-result.json"` and append it to "Test Steps
-(from PR description)" per the format below.
+(from PR description)" per the format below. If that artifact's `.status` reads `escalated`, print `NEEDS HUMAN: <escalation_tag>` plus `.summary` instead and never present the review as clean.
+Print the report's **Dropped leftovers** line from the finalize envelope's `dropped_rows` when non-empty.
 
 **Agent-fallback notices.** When any spawn site's file-exists guard fired its
 `NOTICE — agent-fallback: ...` line during this run (per-lens,
@@ -1804,7 +1805,7 @@ write below), run
 so `tier` / `tier_reasons` land on the result artifact via the helper's
 `mergeScopeFields` rather than being hand-copied in prose here; the call
 is idempotent and tolerates an absent/malformed scope artifact (rewrites
-nothing beyond the two fields either way).
+nothing beyond those fields and `diff_files` either way).
 
 ## 13. Register Local Follow-ups (when applicable)
 

@@ -40,8 +40,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { HELP_TEXT, parseArgs } from "./flow-pr-static-analysis/cli";
 import {
   defaultLocalGit,
-  localPrDiff,
-  parsePrRefs,
+  localDiffFromRefs,
   prRefsArgs,
   type LocalGit,
 } from "./lib/pr-diff-source";
@@ -214,19 +213,9 @@ async function fallbackDiff(
   gh: GhRunner,
   git: LocalGit,
   cwd: string,
-): Promise<ReturnType<typeof localPrDiff>> {
+): Promise<ReturnType<typeof localDiffFromRefs>> {
   const view = await gh(prRefsArgs(pr));
-  const refs = view.exitCode === 0 ? parsePrRefs(view.stdout) : null;
-  if (!refs) {
-    return { ok: false, reason: "could not read the pull request's commits" };
-  }
-  return localPrDiff({
-    worktree: cwd,
-    pr,
-    base: refs.base,
-    head: refs.head,
-    git,
-  });
+  return localDiffFromRefs(view, { worktree: cwd, pr, git });
 }
 
 export async function run(argv: string[], deps: Deps = {}): Promise<number> {

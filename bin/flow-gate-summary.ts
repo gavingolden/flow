@@ -464,8 +464,8 @@ export const NEXT_ACTION_BY_REASON: Record<string, string> = {
   3. Redirect /flow-new-feature mode=fix with a targeted fix hint.`,
   "review-setup-incomplete": `Check the review setup output, then re-run the review.
   1. Attach (flow attach <slug>).
-  2. Read <worktree>/.flow-tmp/pr-review-result.json for what setup could not fetch (the PR metadata or the diff).
-  3. Fix the cause (GitHub access, a deleted branch), then re-invoke /flow-pr-review <PR>`,
+  2. Read <worktree>/.flow-tmp/pr-review-result.json for what setup could not get (the PR metadata, the diff, or a changed file missing from the diff).
+  3. Fix the cause (GitHub access, a deleted branch), then re-invoke /flow-pr-review <PR>, or check a missing file yourself and merge by hand`,
   "review-coverage-incomplete": `Read the unread files the result names, then re-run the review.
   1. Attach (flow attach <slug>).
   2. Read <worktree>/.flow-tmp/pr-review-result.json for the files no reviewer read.
@@ -744,7 +744,7 @@ export const WHY_BY_REASON: Record<string, string> = {
   "review-fix-verify-failed":
     "The checks still fail after the review's fixes were applied.",
   "review-setup-incomplete":
-    "The review could not fetch the PR or its diff, so it did not start.",
+    "The review could not get the PR or every changed file, so it did not start.",
   "review-coverage-incomplete":
     "No reviewer read some changed files, so the review is not clean.",
   "owner-pause":

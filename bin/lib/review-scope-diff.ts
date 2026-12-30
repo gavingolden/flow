@@ -5,7 +5,8 @@
 
 import { countCoverage, type DiffFiles } from "./diff-parts";
 import {
-  localPrDiff,
+  firstLine,
+  localDiffFromRefs,
   parsePrFiles,
   parsePrRefs,
   prFilesArgs,
@@ -43,10 +44,6 @@ export function listPrFiles(gh: Gh, pr: number): PrFileList | null {
   return { files: parsePrFiles(view.stdout), ceiling: PR_VIEW_CEILING };
 }
 
-function firstLine(text: string | undefined): string {
-  return (text ?? "").trim().split("\n")[0] ?? "";
-}
-
 export type FullDiff =
   | {
       ok: true;
@@ -77,14 +74,8 @@ export function fetchFullDiff(input: {
     return { ok: true, diff: remote.stdout, source: "github", refs: null };
   }
 
-  const view = gh(prRefsArgs(pr));
-  const refs = view.exitCode === 0 ? parsePrRefs(view.stdout) : null;
-  const local = refs
-    ? localPrDiff({ worktree, pr, base: refs.base, head: refs.head, git })
-    : {
-        ok: false as const,
-        reason: "could not read the pull request's commits",
-      };
+  const local = localDiffFromRefs(gh(prRefsArgs(pr)), { worktree, pr, git });
+  const { refs } = local;
   if (local.ok && (!remoteOk || lacking(local.diff) < lacking(remote.stdout))) {
     return { ok: true, diff: local.diff, source: "local", refs };
   }

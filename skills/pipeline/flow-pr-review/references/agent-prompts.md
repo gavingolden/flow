@@ -75,8 +75,9 @@ The `**why:** `-prefixed comments surfaced under `{{EXISTING_INTENT_COMMENTS}}` 
 
 ## Output Format
 
-Return a single JSON object with three top-level keys: `findings`,
-`rejected_alternatives`, and `anti_patterns_found` — shape
+Return a single JSON object with the top-level keys `findings`,
+`rejected_alternatives`, and `anti_patterns_found` (plus `parts_read` when
+`## Diff` asks for it) — shape
 `{findings: [...], rejected_alternatives: [...], anti_patterns_found: [...]}`.
 `findings` is an array of finding objects, documented below; the two
 negative-findings arrays are documented in "Negative Findings (required)"

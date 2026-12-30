@@ -26,6 +26,8 @@ export type DiffFiles = {
   read?: number;
   unread?: string[];
   shorter_copy?: string[];
+  /** Counted over the files a re-review covers, not the whole pull request. */
+  since_last_review?: boolean;
 };
 
 const ESCAPES: Record<string, number> = {
@@ -189,11 +191,18 @@ export function fitDiffToBytes(
   return splitIntoBlocks(diff).blocks.flatMap(statOnly).join("\n") + "\n";
 }
 
+export function changedFilesNoun(d: DiffFiles): string {
+  return d.since_last_review
+    ? "files changed since the last review"
+    : "changed files";
+}
+
 export function coverageText(d: DiffFiles): string {
+  const noun = changedFilesNoun(d);
   const base =
     d.read === undefined
-      ? `${d.delivered} of ${d.expected} changed files in the diff`
-      : `${d.read} of ${d.expected} changed files read by at least one reviewer`;
+      ? `${d.delivered} of ${d.expected} ${noun} in the diff`
+      : `${d.read} of ${d.expected} ${noun} read by at least one reviewer`;
   const shortened = d.shortened > 0 ? ` (${d.shortened} shortened)` : "";
   const shorter = d.shorter_copy?.length
     ? `; a shorter copy went to ${d.shorter_copy.join(", ")}`

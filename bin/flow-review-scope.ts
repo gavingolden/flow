@@ -43,6 +43,7 @@ import * as path from "node:path";
 import type { AgentName } from "./flow-pr-agent-lens";
 import { capDiff, DEFAULT_MAX_LINES, splitIntoBlocks } from "./flow-pr-diff";
 import {
+  changedFilesNoun,
   countCoverage,
   splitDiffParts,
   unquotePath,
@@ -202,7 +203,7 @@ export function renderNotices(scope: ReviewScope): string[] {
   if (scope.diff_files) {
     const { delivered, expected, shortened, source } = scope.diff_files;
     notices.push(
-      `NOTICE — review-files: ${delivered} of ${expected} changed files in the diff (${shortened} shortened), ${scope.diff_parts.length} part(s), from ${source === "local" ? "the local clone" : "GitHub"}`,
+      `NOTICE — review-files: ${delivered} of ${expected} ${changedFilesNoun(scope.diff_files)} in the diff (${shortened} shortened), ${scope.diff_parts.length} part(s), from ${source === "local" ? "the local clone" : "GitHub"}`,
     );
   }
   for (const [lens, verdict] of Object.entries(scope.gates)) {
@@ -734,7 +735,10 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
     tier_reasons: securityUnavailableReason
       ? [...tierReasonsBase, securityUnavailableReason]
       : tierReasonsBase,
-    diff_files: delivered.diff_files,
+    diff_files:
+      resolved.scope === "delta"
+        ? { ...delivered.diff_files, since_last_review: true }
+        : delivered.diff_files,
     diff_parts: delivered.diff_parts,
   };
 

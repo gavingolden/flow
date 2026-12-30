@@ -49,6 +49,8 @@ export const ENVIRONMENT_SKIP_REASONS: ReadonlySet<string> = new Set([
   // flow-delegate's pre-check or agy's own flag rejection fires before any
   // model call, so no quota is spent.
   "agy-schema-rejected",
+  // flow-agy-lenses keeps bug-detection on Claude before any agy call.
+  "agy-diff-shortened",
   // flow-delegate's exit-2 usage paths all precede the agy spawn.
   "delegate-usage-error",
   "gemini-lens-disabled",

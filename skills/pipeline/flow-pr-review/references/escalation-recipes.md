@@ -277,7 +277,8 @@ flow-pr-review-result-schema --validate "$RESULT_PATH.tmp" \
 
 Raised by `flow-review-prep` itself, not by prose in the wrapper, when any
 critical setup step failed — the PR fetch/metadata or the review-scope
-diff/changed-file list (the summary's non-empty `.critical_skips`).
+diff/changed-file list, or a changed file missing from the diff
+(`diff_coverage`) (the summary's non-empty `.critical_skips`).
 There is no bash recipe for the agent to run: the helper writes the
 escalated `pr-review-result.json` before it returns (tag
 `review-setup-incomplete`, `completed_steps` `["1", "1.5"]`, Steps 2
@@ -295,16 +296,17 @@ and the pull request's commits are fetched, then re-run. Otherwise re-run
 the review (and check `gh` sign-in and the worktree if it fails the same
 way).
 
-Why it stops instead of running all code checks anyway: it is reached
-only after GitHub's diff and the local clone's both failed to give every
+Why it stops instead of running all code checks anyway: for a diff
+failure, it is reached only after GitHub's diff and the local clone's both failed to give every
 changed file, so the checks could report a clean review of files they
 never saw.
 
 ## `review-coverage-incomplete`
 
 Written by `flow-review-finalize`, not by a recipe: a clean wrap-up in
-which at least one changed file was in the diff but read by no reviewer
-(see [review-scope.md](review-scope.md) `## Read coverage`). The result
+which at least one changed file was read by no reviewer, or was missing
+from the diff (which a widen can produce without review setup running
+again); see [review-scope.md](review-scope.md) `## Read coverage`. The result
 names up to 5 unread files, lists Step 3 as missed, writes no
 `pr-review-last-sha` marker, and says nothing is lost. Next step: re-run
 the review, or check those files and merge by hand.

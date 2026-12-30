@@ -35,9 +35,9 @@
  * `flow-pr-review-result-schema` validator symlink — making either
  * required would reject every in-flight artifact written before this
  * field existed. `mergeScopeFields` is the one call site that copies them
- * from a parsed `review-scope.json` onto a result object, and `--merge-scope`
- * exposes it on the CLI so Step 12 does the copy via the helper rather than
- * hand-copying two fields in prose.
+ * (with `diff_files`) from a parsed `review-scope.json` onto a result object,
+ * and `--merge-scope` exposes it on the CLI so Step 12 does the copy via the
+ * helper rather than hand-copying the fields in prose.
  */
 
 import type { DiffFiles } from "./diff-parts";
@@ -170,11 +170,12 @@ export function validatePrReviewResult(
 }
 
 /**
- * Copies `tier` / `tier_reasons` off a parsed `review-scope.json` onto
+ * Copies `tier` / `tier_reasons` / `diff_files` off a parsed `review-scope.json` onto
  * `result`, tolerating a missing/malformed scope by returning `result`
  * unchanged — the one call site for this copy, so callers never hand-copy
- * the two fields in prose. Idempotent: re-running against the same scope
- * overwrites with the same values.
+ * the fields in prose. Idempotent: re-running against the same scope
+ * overwrites with the same values, except a `diff_files` that already carries
+ * a read count, which is kept.
  */
 export function mergeScopeFields(
   result: PrReviewResult,
@@ -216,7 +217,7 @@ async function readJsonFile(
 
 /**
  * `--merge-scope <review-scope.json> <result.json>`: copies `tier` /
- * `tier_reasons` off the scope artifact onto the result artifact and
+ * `tier_reasons` / `diff_files` off the scope artifact onto the result artifact and
  * rewrites the result file in place. Idempotent — re-running against an
  * already-merged result produces the same bytes. Prints `{ok:true,tier}`
  * (`tier` omitted when the scope carried none) on success.

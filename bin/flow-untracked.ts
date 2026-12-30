@@ -245,7 +245,9 @@ export function fileItem(
   const body = item.body ?? buildShortFormBody(item, state.slug);
   const { url } = createIssue(item.title, body);
   const next = [...items];
-  next[idx] = { ...item, filedAs: url };
+  // Filing an auto-dropped row brings it back.
+  const { droppedAt: _at, dropReason: _reason, ...kept } = item;
+  next[idx] = { ...kept, filedAs: url };
   return { ...state, untracked: next };
 }
 

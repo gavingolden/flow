@@ -411,6 +411,36 @@ describe("delegated + fallback cover exactly the requested lenses (Story 1)", ()
   });
 });
 
+describe("a diff too large to embed", () => {
+  const big = Array.from(
+    { length: 100 },
+    (_, i) =>
+      `diff --git a/f${i}.ts b/f${i}.ts\n@@ -0,0 +1,300 @@\n${`+${"x".repeat(40)}\n`.repeat(300)}`,
+  ).join("");
+
+  it("sends other lenses a shortened copy and keeps bug-detection on Claude", async () => {
+    fs.writeFileSync(tmpFile("diff.txt"), big);
+    await run(argv("pattern-consistency,bug-detection"), deps());
+
+    expect(Buffer.byteLength(prompts["pattern-consistency"]!)).toBeLessThan(
+      800_000,
+    );
+    expect(prompts["pattern-consistency"]).toContain("b/f99.ts");
+    expect(prompts["bug-detection"]).toBeUndefined();
+    expect(envelope().fallback).toEqual([
+      {
+        lens: "bug-detection",
+        reason: "agy-diff-shortened",
+        skipClass: "environment",
+      },
+    ]);
+    const out = JSON.parse(
+      fs.readFileSync(tmpFile("agent-output-pattern-consistency.json"), "utf8"),
+    );
+    expect(out.diff_copy).toBe("shortened");
+  });
+});
+
 describe("routing without an agy call", () => {
   it("claudeLenses null: every lens is task/delegation-off and no agy call is made", async () => {
     await run(

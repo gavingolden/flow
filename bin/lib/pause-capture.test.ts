@@ -239,6 +239,12 @@ describe("slotItems", () => {
     expect(titles(slot)).toEqual(["first find", "second find", "third find"]);
   });
 
+  it("does not attach a flat bullet to the lead-in above it", () => {
+    expect(
+      slotItems("#1, #2 still open\n- widget search ignores accents"),
+    ).toEqual([{ title: "widget search ignores accents" }]);
+  });
+
   it("names the lead-in line bullets sit under", () => {
     expect(
       slotItems("after merge, read the next rounds:\n  - one\n  - two"),

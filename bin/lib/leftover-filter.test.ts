@@ -143,3 +143,16 @@ describe("boundaries", () => {
     expect(isHeading("Run `backfill`:")).toBe(false);
   });
 });
+
+describe("isHeading on numbered rows and italic labels", () => {
+  it.each(["#1: check these:", "**#2:** two places:"])(
+    "reads %s as a row, not a heading",
+    (text) => {
+      expect(isHeading(text)).toBe(false);
+    },
+  );
+
+  it("reads an italic label as a heading", () => {
+    expect(isHeading("*Smaller:*")).toBe(true);
+  });
+});

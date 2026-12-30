@@ -27,9 +27,8 @@
 
 import {
   defaultLocalGit,
-  localPrDiff,
+  localDiffFromRefs,
   parsePrFiles,
-  parsePrRefs,
   prFilesArgs,
   prRefsArgs,
   type LocalGit,
@@ -246,7 +245,7 @@ export function run(argv: string[], deps: RunDeps = {}): number {
   if ("error" in parsed) {
     writeErr(`flow-pr-diff: ${parsed.error}\n`);
     writeErr(
-      "usage: flow-pr-diff <pr-number> [--max-lines N] [--max-total N]\n",
+      "usage: flow-pr-diff <pr-number> [--max-lines N] [--max-total N] [--name-only]\n",
     );
     return 2;
   }
@@ -288,17 +287,10 @@ function fallbackDiff(
   pr: number,
   gh: GhRunner,
   git: LocalGit,
-): ReturnType<typeof localPrDiff> {
-  const view = gh(prRefsArgs(pr));
-  const refs = view.exitCode === 0 ? parsePrRefs(view.stdout) : null;
-  if (!refs) {
-    return { ok: false, reason: "could not read the pull request's commits" };
-  }
-  return localPrDiff({
+): ReturnType<typeof localDiffFromRefs> {
+  return localDiffFromRefs(gh(prRefsArgs(pr)), {
     worktree: process.cwd(),
     pr,
-    base: refs.base,
-    head: refs.head,
     git,
   });
 }

@@ -82,6 +82,7 @@ import {
 } from "./lib/pause-checkpoint";
 import { defaultPublishBadges } from "./lib/untracked-verbs";
 import { recordTurnEndItems } from "./lib/untracked-merge-seed";
+import { shortTitle } from "./lib/leftover-filter";
 import {
   defaultObserveGh,
   observeAndSave,
@@ -201,7 +202,7 @@ export type Deps = {
   /** Marks that gate record consumed (production: `markPauseConsumed`). */
   consumeGatePause?: (slug: string) => void;
   /**
-   * Adds un-numbered slot items to the slug's ledger with dedup and returns
+   * Adds slot items to the slug's ledger with dedup and returns
    * the updated state (production: `appendRecorded` + `writeState`).
    */
   recordItems?: (
@@ -276,14 +277,23 @@ export function verdictNotice(
 }
 
 /** One line naming the rows dropped on arrival; only a work row can be filed. */
-function droppedLine(items: Array<{ id: number; kind?: string }>): string {
-  const ids = items.map((i) => `#${i.id}`).join(", ");
+function droppedLine(
+  items: Array<{
+    id: number;
+    kind?: string;
+    title: string;
+    dropReason?: string;
+  }>,
+): string {
+  const named = items
+    .map((i) => `#${i.id} "${shortTitle(i.title)}" (${i.dropReason})`)
+    .join(", ");
   const files = items
     .filter((i) => i.kind !== "manual")
     .map((i) => `file #${i.id}`)
     .join(" or ");
   const hint = files ? `; ${files} keeps one` : "";
-  return `flow: dropped ${items.length} row${items.length === 1 ? "" : "s"} whose own text says no action is needed (${ids})${hint}`;
+  return `flow: dropped ${items.length} row${items.length === 1 ? "" : "s"} whose own text says no action is needed: ${named}${hint}`;
 }
 
 /** Closes observed manual rows and queues one line each; never throws. */
@@ -310,7 +320,7 @@ function observeHook(
 
 /**
  * At merged / cancelled / gated / needs-human turn ends: record the message's
- * un-numbered Untracked / Manual action (and, at finished phases, Unsolved)
+ * Untracked / Manual action (and, at finished phases, Unsolved)
  * bullets into the ledger, refresh the badges on every such turn end
  * (recorded items or not), and queue the close verdict line unless the
  * message already carries the helper's matching `WINDOW:` row. Best-effort;

@@ -282,7 +282,9 @@ function deltaScopeText(scope: Record<string, unknown>): string {
   const files = Array.isArray(scope.delta_files)
     ? (scope.delta_files as string[])
     : [];
-  return `Delta re-entry: the diff below covers only ${base7}..${head7} (${files.length} files). Read every listed file in full; findings must still cite PR-touched lines. If a delta hunk changes a contract used by unchanged PR files, report it as a finding — do not assume the earlier review covered it.\n${files.join("\n")}`;
+  const counted = scope.diff_files as DiffFiles | undefined;
+  const count = counted ? `\n${coverageText(counted)}.` : "";
+  return `Delta re-entry: the diff below covers only ${base7}..${head7} (${files.length} files). Read every listed file in full; findings must still cite PR-touched lines. If a delta hunk changes a contract used by unchanged PR files, report it as a finding — do not assume the earlier review covered it.\n${files.join("\n")}${count}`;
 }
 
 function fullScopeText(scope: Record<string, unknown>): string {
@@ -697,7 +699,22 @@ async function runDelegated(
     return stillFallback(rerun.fallback?.reason ?? "agy-skip");
   };
 
-  const outcomes = await Promise.all(agyLenses.map((lens) => runChain(lens)));
+  // The bug reviewer must read every part, which a shortened copy cannot
+  // show: it goes back to Claude, which reads the diff by part. No class is
+  // recorded, so the skip never affects the cooldown.
+  const offPlan = (lens: DelegatableLens) =>
+    lens === "bug-detection" && inputs.diffCopy === "shortened";
+  if (agyLenses.some(offPlan)) {
+    const reason = "agy-diff-shortened";
+    fallback.push({
+      lens: "bug-detection",
+      reason,
+      skipClass: classifyDelegateSkip(reason),
+    });
+  }
+  const outcomes = await Promise.all(
+    agyLenses.filter((l) => !offPlan(l)).map((lens) => runChain(lens)),
+  );
   for (const o of outcomes) {
     if (o.delegated !== undefined) delegated.push(o.delegated);
     if (o.fallback !== undefined) fallback.push(o.fallback);

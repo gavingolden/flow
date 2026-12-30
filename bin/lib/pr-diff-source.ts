@@ -53,7 +53,7 @@ export function parsePrRefs(stdout: string): PrRefs | null {
   }
 }
 
-function firstLine(text: string | undefined): string {
+export function firstLine(text: string | undefined): string {
   return (text ?? "").trim().split("\n")[0] ?? "";
 }
 
@@ -115,6 +115,19 @@ export function localPrDiff(input: {
     };
   }
   return { ok: true, diff: result.stdout };
+}
+
+/** `localPrDiff` from the finished reply to a `prRefsArgs` call. */
+export function localDiffFromRefs(
+  view: { stdout: string; exitCode: number },
+  o: { worktree: string; pr: number; git: LocalGit },
+): ReturnType<typeof localPrDiff> & { refs: PrRefs | null } {
+  const refs = view.exitCode === 0 ? parsePrRefs(view.stdout) : null;
+  if (!refs) {
+    const reason = "could not read the pull request's commits";
+    return { ok: false, reason, refs };
+  }
+  return { ...localPrDiff({ ...o, base: refs.base, head: refs.head }), refs };
 }
 
 export const defaultLocalGit: LocalGit = (args, cwd) => {

@@ -23,6 +23,7 @@ import {
   driverAttemptFailure,
 } from "./browser-items";
 import { coverageText, type DiffFiles } from "./diff-parts";
+import { shortTitle } from "./leftover-filter";
 import { countReadFiles } from "./read-coverage";
 import { validatePrReviewResult } from "./pr-review-result-schema";
 import { untrackedSeedEntries } from "./untracked-seed";
@@ -41,6 +42,12 @@ export type ExecFn = (argv: string[], opts?: { cwd?: string }) => ExecResult;
 
 export type ReviewFinalizeSkip = { step: string; reason: string };
 
+/** A leftover stored as dropped, named so the report can offer it back. */
+export type DroppedRow = { id: number; title: string; reason: string };
+
+const DROPPED_OUTPUT =
+  /^flow-untracked: dropped #(\d+) \(its own text says "([^"]*)"\)/m;
+
 export type ReviewFinalize = {
   body_updated: boolean;
   screenshots_uploaded: number;
@@ -49,6 +56,7 @@ export type ReviewFinalize = {
   telemetry_recorded: boolean;
   untracked_added: number;
   untracked_dropped: number;
+  dropped_rows: DroppedRow[];
   last_sha: string;
   tier_copied: boolean;
   lens_models_forwarded: number;
@@ -331,7 +339,12 @@ export async function runReviewFinalize(
   const diffFiles =
     (counted as DiffFiles | null) ??
     (scopeFile as { diff_files?: DiffFiles } | null)?.diff_files;
-  const unread = diffFiles?.unread ?? [];
+  // A widen rewrites the scope without going through review setup, so a file
+  // absent from the diff is held here too.
+  const unread = [
+    ...(opts.status === "clean" ? (diffFiles?.missing ?? []) : []),
+    ...(diffFiles?.unread ?? []),
+  ];
   const coverageGap = unread.length > 0;
   const effectiveStatus = coverageGap ? "escalated" : opts.status;
 
@@ -351,7 +364,7 @@ export async function runReviewFinalize(
       }
     }
   }
-  const escalationWins = existingEscalated && effectiveStatus !== "escalated";
+  const escalationWins = existingEscalated && opts.status !== "escalated";
 
   // 4. last_sha — LOCAL HEAD only, never `gh pr view` (head-sync stall).
   let last_sha = "";
@@ -459,8 +472,7 @@ export async function runReviewFinalize(
         completed_steps,
         missed_steps: opts.missedSteps ?? [],
         escalation_tag: opts.escalationTag ?? null,
-        summary:
-          counted === null ? summary : `${summary} — ${coverageText(counted)}`,
+        summary,
       };
       if (coverageGap && diffFiles) {
         // Step 3 (the reviewer fan-out) is the one that did not finish.
@@ -493,7 +505,7 @@ export async function runReviewFinalize(
   // 6. Untracked follow-ups — guarded: a standalone run has no pipeline
   // state and `flow-untracked add` exits 2 there.
   let untracked_added = 0;
-  let untracked_dropped = 0;
+  const dropped_rows: DroppedRow[] = [];
   {
     const guard = exec(["flow-untracked", "list", "--json"]);
     if (guard.exitCode !== 0) {
@@ -541,9 +553,15 @@ export async function runReviewFinalize(
               "pr-review",
             ]);
             if (add.exitCode !== 0) continue;
-            if (/^flow-untracked: dropped #\d+/m.test(add.stdout))
-              untracked_dropped++;
-            else untracked_added++;
+            const dropped = DROPPED_OUTPUT.exec(add.stdout);
+            if (!dropped) untracked_added++;
+            else {
+              dropped_rows.push({
+                id: Number(dropped[1]),
+                title: shortTitle(title),
+                reason: dropped[2]!,
+              });
+            }
           }
         } catch (err) {
           skips.push({ step: "untracked", reason: errMessage(err) });
@@ -559,7 +577,8 @@ export async function runReviewFinalize(
     result_valid,
     telemetry_recorded,
     untracked_added,
-    untracked_dropped,
+    untracked_dropped: dropped_rows.length,
+    dropped_rows,
     last_sha,
     tier_copied,
     lens_models_forwarded,

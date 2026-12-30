@@ -861,3 +861,33 @@ describe("run: bulk, done, launch, verdict, seed-merge, render", () => {
     expect(readState("s1", dir)!.untracked).toHaveLength(2);
   });
 });
+
+describe("fileItem on an auto-dropped row", () => {
+  it("brings it back by clearing the drop", () => {
+    const next = fileItem(
+      {
+        ...BASE,
+        untracked: [
+          {
+            id: 1,
+            title: "legend colour is fixed (below bar)",
+            source: "turn-end",
+            at: "t",
+            droppedAt: "t",
+            dropReason: "below bar",
+          },
+        ],
+      },
+      1,
+      () => ({ url: "https://x/1" }),
+    );
+
+    expect(next.untracked?.[0]).toEqual({
+      id: 1,
+      title: "legend colour is fixed (below bar)",
+      source: "turn-end",
+      at: "t",
+      filedAs: "https://x/1",
+    });
+  });
+});

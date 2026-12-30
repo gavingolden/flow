@@ -696,10 +696,50 @@ describe("read coverage", () => {
     const written = JSON.parse(fs.readFileSync(result.result_artifact, "utf8"));
     expect(written.status).toBe("clean");
     expect(written.diff_files.read).toBe(2);
-    expect(written.summary).toContain(
-      "2 of 2 changed files read by at least one reviewer",
-    );
+    expect(written.summary).not.toContain("changed files");
     expect(fs.existsSync(marker())).toBe(true);
+  });
+
+  it("stops a clean wrap-up on a changed file absent from the diff", async () => {
+    seedScope([1, 2]);
+    const scopePath = path.join(worktree, ".flow-tmp", "review-scope.json");
+    const scope = JSON.parse(fs.readFileSync(scopePath, "utf8"));
+    scope.diff_files = {
+      ...scope.diff_files,
+      expected: 3,
+      missing: ["ghost.ts"],
+    };
+    fs.writeFileSync(scopePath, JSON.stringify(scope));
+    fs.utimesSync(scopePath, new Date(0), new Date(0));
+
+    const result = await runReviewFinalize(baseOpts([]));
+
+    const written = JSON.parse(fs.readFileSync(result.result_artifact, "utf8"));
+    expect(written.escalation_tag).toBe("review-coverage-incomplete");
+    expect(written.summary).toContain("ghost.ts");
+    expect(fs.existsSync(marker())).toBe(false);
+  });
+
+  it("leaves an earlier escalation alone when a file is also unread", async () => {
+    seedScope([1]);
+    const resultPath = path.join(
+      worktree,
+      ".flow-tmp",
+      "pr-review-result.json",
+    );
+    const prior = JSON.stringify({
+      status: "escalated",
+      completed_steps: [],
+      missed_steps: ["9"],
+      escalation_tag: "intent-drift",
+      summary: "prior escalation",
+    });
+    fs.writeFileSync(resultPath, prior);
+
+    await runReviewFinalize(baseOpts([]));
+
+    expect(fs.readFileSync(resultPath, "utf8")).toBe(prior);
+    expect(fs.existsSync(marker())).toBe(false);
   });
 
   it("counts a row flow-untracked dropped apart from the added ones", async () => {
@@ -715,13 +755,20 @@ describe("read coverage", () => {
     const inner = makeExec([]);
     const exec = (argv: string[]): ExecResult =>
       argv[1] === "add" && argv.includes("b: below bar")
-        ? { stdout: "flow-untracked: dropped #2 (below bar)\n", ...OK }
+        ? {
+            stdout:
+              'flow-untracked: dropped #2 (its own text says "below bar")\n',
+            ...OK,
+          }
         : inner(argv);
 
     const result = await runReviewFinalize(baseOpts([], {}, { exec }));
 
     expect(result.untracked_added).toBe(1);
     expect(result.untracked_dropped).toBe(1);
+    expect(result.dropped_rows).toEqual([
+      { id: 2, title: "b: below bar", reason: "below bar" },
+    ]);
   });
 });
 
@@ -1117,6 +1164,7 @@ describe("run()", () => {
     telemetry_recorded: true,
     untracked_added: 0,
     untracked_dropped: 0,
+    dropped_rows: [],
     last_sha: "deadbeef",
     tier_copied: false,
     lens_models_forwarded: 0,

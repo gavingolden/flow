@@ -11,7 +11,7 @@
  * Each sub-step runs in its own try/catch and appends a named `skips[]`
  * entry rather than aborting the others. Only sub-steps that break scope
  * computation itself (PR fetch/metadata, review-scope diff/changed-file
- * list) are `critical: true`. `completeness` is `"partial"` on ANY skip.
+ * list, a changed file missing from the diff) are `critical: true`. `completeness` is `"partial"` on ANY skip.
  * Any critical skip makes this helper write the escalated
  * `review-setup-incomplete` result artifact itself and the review stops at
  * Step 2 — a non-critical hiccup never does. Prior-round inputs (consolidator

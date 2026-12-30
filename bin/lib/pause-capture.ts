@@ -106,7 +106,7 @@ export function parsePauseSlots(text: string): Parsed | null {
 
 export type SlotItem = {
   title: string;
-  /** The un-bulleted lead-in line the bullet sits under. */
+  /** The un-bulleted lead-in line the bullet is nested under. */
   under?: string;
 };
 
@@ -140,6 +140,7 @@ export function slotItems(slot: string | undefined): SlotItem[] {
   const out: SlotItem[] = [];
   let itemIndent: number | null = null;
   let under: string | undefined;
+  let underIndent = 0;
   for (const line of lines) {
     const m = BULLET.exec(line);
     if (!m) {
@@ -147,6 +148,7 @@ export function slotItems(slot: string | undefined): SlotItem[] {
       const indent = line.length - line.trimStart().length;
       if (itemIndent === null || indent <= itemIndent) {
         under = line.trim();
+        underIndent = indent;
         itemIndent = null;
       }
       continue;
@@ -160,7 +162,9 @@ export function slotItems(slot: string | undefined): SlotItem[] {
       continue;
     }
     itemIndent = indent;
-    if (keep(text)) out.push({ title: text, ...(under ? { under } : {}) });
+    // Only a bullet nested under the lead-in belongs to it.
+    const nested = under !== undefined && indent > underIndent;
+    if (keep(text)) out.push({ title: text, ...(nested ? { under } : {}) });
   }
   return out;
 }

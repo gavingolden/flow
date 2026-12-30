@@ -60,6 +60,10 @@ describe("workflowAction", () => {
       'run the "Widget Plan / Apply" workflow',
       { workflow: "Widget Plan / Apply" },
     ],
+    [
+      "after merge: `gh workflow run deploy.yml -r release`.",
+      { workflow: "deploy.yml", ref: "release" },
+    ],
   ])("reads %s", (title, expected) => {
     expect(workflowAction(row(title))).toEqual(expected);
   });
@@ -71,6 +75,19 @@ describe("workflowAction", () => {
     "gh workflow run deploy.yml, then restart the worker",
     "gh workflow run --ref main deploy.yml",
     "restart the worker",
+    "gh workflow run deploy.yml and restart the worker",
+    "gh workflow run deploy.yml, rotate the token",
+    "gh workflow run deploy.yml && ./scripts/backfill.sh",
+    "gh workflow run deploy.yml; restart-worker",
+    "gh workflow run deploy.yml after rotating the secret",
+    "gh workflow run build.yml and gh workflow run deploy.yml",
+    "gh workflow run deploy.yml -R org/infra",
+    "gh workflow run deploy.yml --repo org/infra",
+    'disable the "Nightly" workflow',
+    'delete the "Old deploy" workflow',
+    'run the "Plan" workflow and the "Apply" workflow',
+    'run the "Plan" workflow, then tidy up',
+    "failed follow-up: gh workflow run deploy.yml && ./smoke.sh — exit 1",
   ])("leaves %s to the owner", (title) => {
     expect(workflowAction(row(title))).toBeNull();
   });
@@ -151,6 +168,40 @@ describe("observeWorkflowRows", () => {
       gh,
     );
     expect(gh).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks once for rows naming the same workflow and closes both", () => {
+    const gh = ghReturning([run()]);
+
+    const r = observe(
+      state(
+        row("gh workflow run deploy.yml", { id: 1 }),
+        row("failed follow-up: gh workflow run deploy.yml — exit 1", { id: 2 }),
+      ),
+      gh,
+    );
+
+    expect(gh).toHaveBeenCalledTimes(1);
+    expect(r.closed.map((c) => c.id)).toEqual([1, 2]);
+  });
+
+  it("reaches a third workflow row on a later turn", () => {
+    const asked = new Set<string>();
+    const gh: ObserveGh = (args) => {
+      asked.add(args[args.indexOf("--workflow") + 1]!);
+      return { stdout: "[]", exitCode: 0 };
+    };
+    const s3 = state(
+      ...[1, 2, 3].map((id) => row(`gh workflow run w${id}.yml`, { id })),
+    );
+    for (const minute of [0, 1]) {
+      observeWorkflowRows(s3, {
+        gh,
+        defaultBranch: () => "main",
+        now: () => `2026-01-04T00:0${minute}:00Z`,
+      });
+    }
+    expect([...asked].sort()).toEqual(["w1.yml", "w2.yml", "w3.yml"]);
   });
 
   it("makes no call when the default branch is unknown", () => {

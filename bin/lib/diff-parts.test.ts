@@ -191,3 +191,21 @@ describe("coverageText", () => {
     );
   });
 });
+
+describe("coverageText after a re-review of new commits", () => {
+  it("names the narrower scope", () => {
+    expect(
+      coverageText({
+        expected: 3,
+        delivered: 3,
+        shortened: 0,
+        missing: [],
+        source: "local",
+        read: 3,
+        since_last_review: true,
+      }),
+    ).toBe(
+      "3 of 3 files changed since the last review read by at least one reviewer",
+    );
+  });
+});

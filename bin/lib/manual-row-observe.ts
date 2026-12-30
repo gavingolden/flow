@@ -11,13 +11,25 @@ const FAILED_PREFIX = "failed follow-up: ";
 const MAX_CALLS = 2;
 const CALL_TIMEOUT_MS = 4000;
 
-const PASSES_INPUTS = /(?:^|\s)(?:-[fF]|--field|--raw-field|--json)/;
-const ASKS_MORE =
-  /\b(?:confirm\w*|check\w*|verif\w*|make sure|expect\w*|watch\w*|then)\b/i;
-const RUN_COMMAND =
-  /gh workflow run\s+(?:"([^"]+)"|'([^']+)'|([^\s`"',;()]+))/g;
-const NAMED_WORKFLOW = /["“]([^"”]+)["”]\s+workflow\b/i;
-const REF = /(?:--ref|\s-r)(?:\s+|=)["']?([^\s`"',;()]+)/;
+// The whole title has to be the one workflow: any other word, a second command,
+// inputs or a `--repo` leaves it unmatched.
+const REF = String.raw`(?:\s+(?:--ref|-r)(?:\s+|=)["']?([^\s"',;&|()]+)["']?)?`;
+// No `i` flag: `-r` is `--ref`, `-R` is another repository.
+const RUN_COMMAND = new RegExp(
+  String.raw`^(?:[Rr]un\s+)?gh workflow run\s+(?:"([^"]+)"|'([^']+)'|([^-\s"',;&|()][^\s"',;&|()]*))${REF}$`,
+);
+const NAMED_WORKFLOW = new RegExp(
+  String.raw`^[Rr]un\s+(?:the\s+)?["“]([^"”]+)["”]\s+workflow${REF}$`,
+);
+
+/** The title without the markup and bucket label a message puts around it. */
+function bare(command: string): string {
+  return command
+    .replace(/`|\*\*/g, "")
+    .trim()
+    .replace(/^(?:after merge|whenever)[:,]\s*/i, "")
+    .replace(/[\s.:!]+$/, "");
+}
 
 export type ObserveGh = (
   args: string[],
@@ -46,16 +58,14 @@ export function workflowAction(
   if (item.doneAt || item.droppedAt || item.filedAs || item.launchedAs) {
     return null;
   }
-  const { command } = splitFollowup(item.title);
-  if (PASSES_INPUTS.test(command) || ASKS_MORE.test(command)) return null;
-  const runs = [...command.matchAll(RUN_COMMAND)];
-  if (runs.length > 1) return null;
-  const named = runs[0]
-    ? (runs[0][1] ?? runs[0][2] ?? runs[0][3]?.replace(/[.:]+$/, ""))
-    : NAMED_WORKFLOW.exec(command)?.[1];
-  if (!named || named.startsWith("-")) return null;
-  const ref = REF.exec(command)?.[1].replace(/\.+$/, "");
-  return ref ? { workflow: named, ref } : { workflow: named };
+  const command = bare(splitFollowup(item.title).command);
+  const run = RUN_COMMAND.exec(command);
+  const match = run ?? NAMED_WORKFLOW.exec(command);
+  if (!match) return null;
+  const [workflow, ref] = run
+    ? [run[1] ?? run[2] ?? run[3], run[4]]
+    : [match[1], match[2]];
+  return ref ? { workflow, ref } : { workflow };
 }
 
 function successfulRun(
@@ -105,49 +115,69 @@ export function observeWorkflowRows(
   },
 ): ObserveResult {
   const now = deps.now ?? (() => new Date().toISOString());
-  const closed: ClosedRow[] = [];
+  const items = state.untracked ?? [];
+  const eligible = items.filter((item) => workflowAction(item));
+  // The starting row moves each minute, so rows past the call budget get a
+  // turn without a saved cursor.
+  const start = eligible.length
+    ? Math.floor(Date.parse(now()) / 60_000) % eligible.length
+    : 0;
+  const lookups = new Map<string, string | null>();
+  const done = new Map<number, { item: UntrackedItem; row: ClosedRow }>();
   let calls = 0;
-  const untracked = (state.untracked ?? []).map((item) => {
-    const action = workflowAction(item);
-    if (!action || calls >= MAX_CALLS) return item;
+  for (const item of [...eligible.slice(start), ...eligible.slice(0, start)]) {
+    const action = workflowAction(item) as NonNullable<
+      ReturnType<typeof workflowAction>
+    >;
     try {
       const branch =
         action.ref ?? (deps.defaultBranch ?? defaultBranchFromGit)(state.repo);
-      if (!branch) return item;
-      calls++;
-      const result = deps.gh(
-        [
-          "run",
-          "list",
-          "--workflow",
-          action.workflow,
-          "--event",
-          "workflow_dispatch",
-          "--status",
-          "success",
-          "--branch",
-          branch,
-          "--limit",
-          "5",
-          "--json",
-          "url,createdAt,headBranch,event,conclusion",
-        ],
-        state.repo,
-        CALL_TIMEOUT_MS,
-      );
-      if (result.exitCode !== 0) return item;
-      const run = successfulRun(result.stdout, branch, item.at);
-      if (!run) return item;
+      if (!branch) continue;
+      const key = `${action.workflow}\0${branch}`;
+      if (!lookups.has(key)) {
+        if (calls >= MAX_CALLS) continue;
+        calls++;
+        lookups.set(key, null);
+        const result = deps.gh(
+          [
+            "run",
+            "list",
+            "--workflow",
+            action.workflow,
+            "--event",
+            "workflow_dispatch",
+            "--status",
+            "success",
+            "--branch",
+            branch,
+            "--limit",
+            "5",
+            "--json",
+            "url,createdAt,headBranch,event,conclusion",
+          ],
+          state.repo,
+          CALL_TIMEOUT_MS,
+        );
+        if (result.exitCode === 0) lookups.set(key, result.stdout);
+      }
+      const stdout = lookups.get(key);
+      if (!stdout) continue;
+      const run = successfulRun(stdout, branch, item.at);
+      if (!run) continue;
       const { reason } = splitFollowup(item.title);
-      closed.push({
-        id: item.id,
-        evidence: `the workflow ran successfully on ${run.createdAt.slice(0, 10)} (${run.url})${reason ? `. It also said: ${reason}` : ""}`,
+      done.set(item.id, {
+        item: { ...item, doneAt: now(), doneBy: run.url },
+        row: {
+          id: item.id,
+          evidence: `the workflow ran successfully on ${run.createdAt.slice(0, 10)} (${run.url})${reason ? `. It also said: ${reason}` : ""}`,
+        },
       });
-      return { ...item, doneAt: now(), doneBy: run.url };
     } catch {
-      return item;
+      continue;
     }
-  });
+  }
+  const closed = items.flatMap((item) => done.get(item.id)?.row ?? []);
+  const untracked = items.map((item) => done.get(item.id)?.item ?? item);
   return { state: { ...state, untracked }, closed };
 }
 
@@ -163,6 +193,7 @@ export function observeAndSave(
     read: (slug: string) => PipelineState | null;
     write: (state: PipelineState) => void;
     defaultBranch?: (cwd: string) => string | null;
+    now?: () => string;
   },
 ): ObserveResult {
   const seen = observeWorkflowRows(state, io);

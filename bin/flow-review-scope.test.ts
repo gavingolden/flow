@@ -1394,6 +1394,49 @@ describe.skipIf(!gitOnPath)("run() delivers every changed file", () => {
     expect(scopeOf(dir).diff_files.missing).toEqual(["ghost.ts"]);
   });
 
+  it("keeps a non-ASCII file name in a re-review and marks the count's scope", async () => {
+    const { dir, head } = repo();
+    for (const name of ["a.ts", "café.ts"]) {
+      fs.writeFileSync(path.join(dir, name), "export const c = 3;\n");
+      gitc(dir, ["add", name]);
+    }
+    gitc(dir, ["commit", "-q", "-m", "delta"]);
+    fs.writeFileSync(path.join(dir, ".flow-tmp", "pr-review-last-sha"), head);
+    fs.writeFileSync(
+      path.join(dir, ".flow-tmp", "pr-review-result.json"),
+      '{"status":"clean"}',
+    );
+    const files = ["a.ts", "café.ts", "base.ts"];
+    const gh: GhRunner = (args) => {
+      if (args[0] === "api")
+        return { stdout: `${files.join("\n")}\n`, exitCode: 0 };
+      if (args[1] === "diff")
+        return {
+          stdout:
+            block("a.ts", 4) + block("café.ts", 4) + block("base.ts", 400),
+          exitCode: 0,
+        };
+      return { stdout: "", exitCode: 1 };
+    };
+
+    const { out } = await capture(() =>
+      run(["--pr", "5", "--worktree", dir], depsFor(dir, gh)),
+    );
+
+    expect(scopeOf(dir)).toMatchObject({
+      scope: "delta",
+      delta_files: expect.arrayContaining(["a.ts", "café.ts"]),
+      diff_files: {
+        expected: 2,
+        delivered: 2,
+        missing: [],
+        source: "local",
+        since_last_review: true,
+      },
+    });
+    expect(out).toContain("2 of 2 files changed since the last review");
+  });
+
   it("widens to full scope when the delta diff fails", async () => {
     const { dir, base } = repo();
     fs.writeFileSync(path.join(dir, ".flow-tmp", "pr-review-last-sha"), base);

@@ -1,7 +1,8 @@
 /**
  * Pure rules that keep headings, restated rows and self-declared no-action
- * rows out of the untracked ledger. Exact matches and row numbers only: a
- * similarity rule would sooner or later delete a genuine find.
+ * rows out of the untracked ledger. A restated row is one named by number, by
+ * its wording, or by a run of four or more words taken from it. No similarity
+ * rule: one would sooner or later delete a genuine find.
  */
 
 import type { UntrackedItem } from "./state";
@@ -16,11 +17,22 @@ const words = (text: string): number =>
   text.split(/\s+/).filter(Boolean).length;
 
 export function isHeading(text: string): boolean {
-  if (text.includes("`")) return false;
+  if (text.includes("`") || leadingRowIds(text).length > 0) return false;
   const bare = stripMarks(text)
-    .replace(/^\s*#+\s*/, "")
-    .trim();
+    .replace(/^\s*#+\s+/, "")
+    .trim()
+    .replace(/^[*_]+|[*_]+$/g, "");
   return bare.endsWith(":") && words(bare) <= HEADING_MAX_WORDS;
+}
+
+const SHORT_TITLE_MAX = 60;
+
+/** A title cut for a one-line notice. */
+export function shortTitle(title: string): string {
+  const flat = title.replace(/\s+/g, " ").trim();
+  return flat.length <= SHORT_TITLE_MAX
+    ? flat
+    : `${flat.slice(0, SHORT_TITLE_MAX - 1).trimEnd()}…`;
 }
 
 /** Row numbers the line opens with: `**#4:**`, `` `#2` ``, `#2–#4`, `#2, #3`. */

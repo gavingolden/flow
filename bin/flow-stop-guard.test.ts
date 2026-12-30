@@ -1617,7 +1617,7 @@ describe("close-verdict hook line", () => {
       });
 
       expect(h.text).toContain(
-        "flow: dropped 2 rows whose own text says no action is needed (#5, #7); file #5 keeps one",
+        'flow: dropped 2 rows whose own text says no action is needed: #5 "idea 5" (below bar), #7 "idea 7" (below bar); file #5 keeps one',
       );
       expect(h.text).not.toContain("recorded just now");
     });
