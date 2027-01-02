@@ -2,7 +2,7 @@
 
 The elaboration of each hard rule in `SKILL.md`, moved unchanged. The bold rule sentence stays in `SKILL.md`; what followed it on the same line or in the lines after is here, under a heading naming the rule. This skill's verification list is parked at the end verbatim.
 
-Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Task tool at each spawn site · Detail of exemption 1 · Detail of exemption 2 · Detail of exemption 3 · Detail of exemption 4 · Detail of exemption 5 · Detail of exemption 6 · Detail of exemption 7 · Detail of exemption 8 · Gemini cross-model lens note · Step-3 cross-model plan review note · Step-3 blind method survey note · Headless Claude note · Never bypass the helper scripts · AskUserQuestion: the one named form · Auto-created GitHub issues · Never edit code in the main repo worktree · Never rename or switch branches · Scratch files under .flow-tmp · PR images: native upload only · Anchor tmux self-queries on TMUX_PANE · Verification (this skill)
+Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Task tool at each spawn site · Detail of exemption 1 · Detail of exemption 2 · Detail of exemption 3 · Detail of exemption 4 · Detail of exemption 5 · Detail of exemption 6 · Detail of exemption 7 · Detail of exemption 8 · Gemini cross-model lens note · Step-3 cross-model plan review note · Step-3 blind method survey note · Headless Claude note · Never bypass the helper scripts · AskUserQuestion: the one named form · Auto-created GitHub issues · Never edit code in the main repo worktree · Never rename or switch branches · Scratch files under .flow-tmp · PR images: native upload only · Before and after pictures · Anchor tmux self-queries on TMUX_PANE · Verification (this skill)
 
 ## Sub-agent rule: the rest of the flat-fan-out rationale
 
@@ -256,6 +256,66 @@ Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Tas
 > A PR that auto-merged with placeholders loses nothing: fix the cause, then
 > re-run `flow-pr-attach --pr <n> --body-file <file>` against that PR number
 > (`gh pr edit` works on merged PRs) to put the pictures in.
+
+### Before and after pictures
+
+> When a PR changes what a reader sees on a rendered screen, its description
+> shows each changed state on the base branch and on the PR. Judge by what is
+> seen, not by file type: a server change that alters a page's words counts;
+> terminal output does not. Step 9 runs this once, after the gate answers
+> `auto-merge` or `gated` and before that answer is acted on. It is never a
+> merge block, a Test Step, a pause or a gate change.
+>
+> **Always print one line**, and repeat it in the closing message beside any
+> `PR screenshots:` line: `PR pictures: <n> state(s) added`,
+> `PR pictures: not possible, <reason>`, or
+> `PR pictures: none, nothing on screen changed`.
+>
+> 1. **States.** List each changed state from the diff and the plan; phone,
+>    desktop or both, only where the change shows.
+> 2. **Base version.** Unpack it inside the worktree, where it finds the
+>    installed packages (install in the copy only when the lockfile differs):
+>    `mkdir -p .flow-tmp/base && git archive "$(git merge-base origin/<base> HEAD)" | tar -x -C .flow-tmp/base`.
+>    Link the worktree's `.env` into it when the launch needs one; never read it.
+> 3. **Shared data is off limits.** Neither version may write to a shared or
+>    production database or service while pictures are taken. If the app's
+>    settings point at one and it cannot be stubbed or swapped for a local one,
+>    do not start the app; write the `Not pictured:` line with that reason.
+> 4. **Start one version at a time**, never both, each the way
+>    [the UI checks launch the app](ui-smoke-pass.md#launch-and-drive)
+>    (`flow-spawn`, with `--cwd` for the copy).
+> 5. **One script for both**, throwaway, under `.flow-tmp/`: the repo's own
+>    Playwright, or the connected browser tools when it has none (never install
+>    a browser). Same stubbed answers, clock, size and theme, made-up data only;
+>    when old and new code read different fields, each answer carries both. Stub
+>    anything that costs money, sends something or takes a long wait, and refuse
+>    its start request. For a page behind sign-in use the repo's faked session or
+>    its local test account (`flow-ui-login`); never a real account, a picture of
+>    a login form, or credentials in a file. Sign-in alone is no reason to skip.
+> 6. **Crop as you shoot.** Photograph the smallest element that holds the change
+>    and the label that gives it meaning (an element screenshot, or `clip`), the
+>    same crop on both sides, at 2x density, into `.flow-tmp/pr-images/`. Open
+>    the light pair once per state and check it shows the intended state and a
+>    visible difference; do not open the dark copies.
+> 7. **Section.** Save the live description to a fresh file and add
+>    `## What it looks like` straight after `## User-facing changes`. Its first
+>    sentence names the base commit and the PR commit pictured and says the data
+>    is made up; when the design review's own pairs are also there, it adds that
+>    those show the page before the review's fixes, not the base branch. Then, per
+>    state, a bold caption and a table:
+>    - up to 400 CSS px wide: `| Before | After |`, each cell
+>      `<img src="…" alt="…" width="<css px>">`;
+>    - wider: two one-column tables, Before above After;
+>    - dark versions, folded under `<details>`, only when the app has a dark theme
+>      and the change touches colour, border, shadow, an image or an icon;
+>    - a new or removed screen says so in the empty cell;
+>    - a state that cannot be staged: `Not pictured: <state> — <reason>`.
+> 8. **Upload with `flow-pr-attach`, then clean up**, even after a failure: stop
+>    each app and delete `.flow-tmp/base`, so later checks do not pick it up.
+>
+> **Back at the gate later:** compare the PR commit named in the section with
+> HEAD. Retake only a part that changed since, and update the commit; otherwise
+> leave the section alone.
 
 ## Anchor tmux self-queries on TMUX_PANE
 
