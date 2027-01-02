@@ -311,9 +311,11 @@ Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Tas
 > 6. **Crop as you shoot.** Photograph the smallest element that holds the change
 >    and the label that gives it meaning (an element screenshot, or `clip`), the
 >    same crop on both sides, at 2x density, into `.flow-tmp/pr-images/`. Open
->    the light pair once per state and check it shows the intended state and a
->    visible difference; do not open the dark copies.
-> 7. **Section.** Save the live description to a fresh file and add
+>    the light pair once per state (the dark pair when only dark mode changed) and
+>    check it shows the intended state and a visible difference; do not open the
+>    other copies.
+> 7. **Section.** Once every picture is taken, so an edit made meanwhile is not
+>    lost, save the live description to a fresh file and add
 >    `## What it looks like` straight after `## User-facing changes`. Its first
 >    sentence names the base commit and the PR commit pictured and says the data
 >    is made up; when the design review's own pairs are also there, it adds that
