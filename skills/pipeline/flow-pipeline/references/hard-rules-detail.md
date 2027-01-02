@@ -266,11 +266,9 @@ Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Tas
 > `auto-merge` or `gated` and before that answer is acted on. It is never a
 > merge block, a Test Step, a pause or a gate change.
 >
-> **Always print one line**: `PR pictures: <n> state(s) added`,
-> `PR pictures: <n> added, <m> not pictured (<reason>)`,
-> `PR pictures: already up to date, <n> state(s)`,
-> `PR pictures: not possible, <reason>`, or
-> `PR pictures: none, nothing on screen changed`. Save it to
+> **Always print one line**, `PR pictures: ` then `<n> state(s) added`,
+> `<n> added, <m> not pictured (<reason>)`, `already up to date, <n> state(s)`,
+> `not possible, <reason>` or `none, nothing on screen changed`. Save it to
 > `.flow-tmp/pr-pictures.txt` and read that file back to repeat it in the
 > closing message, beside any `PR screenshots:` line.
 >
@@ -323,19 +321,18 @@ Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Tas
 >    nothing was pictured, leave that sentence out. Then, per state, a bold
 >    caption and a table, every image as
 >    `<img src="…" alt="…" width="<css px>">`:
->    - up to 400 CSS px wide: `| Before | After |`;
->    - wider: two one-column tables, Before above After;
+>    - up to 400 CSS px wide `| Before | After |`; wider, two one-column tables,
+>      Before above After;
 >    - dark versions, folded under `<details>` (blank line after `</summary>` and
 >      `</details>`), only when the app has a dark theme and the change touches
 >      colour, border, shadow, an image or an icon;
->    - a new or removed screen says so in the empty cell;
->    - a state that cannot be staged: `Not pictured: <state> — <reason>`.
-> 8. **Upload with `flow-pr-attach`.** If it exits non-zero, replace each picture
->    that did not upload with a `Not pictured:` line and push that description
->    before going on, so no broken placeholder is merged.
+>    - a new or removed screen says so in the empty cell; a state that cannot be
+>      staged gets `Not pictured: <state> — <reason>`.
+> 8. **Upload with `flow-pr-attach`.** On a non-zero exit, follow the fallback
+>    under "PR images" above, replace each picture that did not upload with a
+>    `Not pictured:` line and push that description before going on.
 > 9. **Clean up**, even after a failure (but see the refusal in step 5): stop
->    each app, `close_page` any page you opened, and delete `.flow-tmp/base`, so
->    later checks do not pick it up.
+>    each app, `close_page` any page you opened and delete `.flow-tmp/base`.
 >
 > **Back at the gate later:** compare the PR commit named in the section with
 > HEAD. Retake only a part that changed since, and update the commit; otherwise
