@@ -266,32 +266,50 @@ Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Tas
 > `auto-merge` or `gated` and before that answer is acted on. It is never a
 > merge block, a Test Step, a pause or a gate change.
 >
-> **Always print one line**, and repeat it in the closing message beside any
-> `PR screenshots:` line: `PR pictures: <n> state(s) added`,
+> **Always print one line**: `PR pictures: <n> state(s) added`,
+> `PR pictures: <n> added, <m> not pictured (<reason>)`,
+> `PR pictures: already up to date, <n> state(s)`,
 > `PR pictures: not possible, <reason>`, or
-> `PR pictures: none, nothing on screen changed`.
+> `PR pictures: none, nothing on screen changed`. Save it to
+> `.flow-tmp/pr-pictures.txt` and read that file back to repeat it in the
+> closing message, beside any `PR screenshots:` line.
 >
 > 1. **States.** List each changed state from the diff and the plan; phone,
->    desktop or both, only where the change shows.
+>    desktop or both, only where the change shows. Picture at most 6; when one
+>    change repeats across screens, picture one and name the rest in a single
+>    `Not pictured:` line.
 > 2. **Base version.** Unpack it inside the worktree, where it finds the
->    installed packages (install in the copy only when the lockfile differs):
->    `mkdir -p .flow-tmp/base && git archive "$(git merge-base origin/<base> HEAD)" | tar -x -C .flow-tmp/base`.
->    Link the worktree's `.env` into it when the launch needs one; never read it.
+>    installed packages:
+>    `rm -rf .flow-tmp/base && mkdir -p .flow-tmp/base && git archive "$(git merge-base origin/<base> HEAD)" | tar -x -C .flow-tmp/base`.
+>    Install in the copy when the lockfile differs, when the repo uses workspaces
+>    and the diff touches one, or when the launch cannot find its packages. Link
+>    the worktree's `.env` into it when the launch needs one; never read it.
 > 3. **Shared data is off limits.** Neither version may write to a shared or
->    production database or service while pictures are taken. If the app's
->    settings point at one and it cannot be stubbed or swapped for a local one,
->    do not start the app; write the `Not pictured:` line with that reason.
-> 4. **Start one version at a time**, never both, each the way
->    [the UI checks launch the app](ui-smoke-pass.md#launch-and-drive)
->    (`flow-spawn`, with `--cwd` for the copy).
+>    production database or service while pictures are taken. Tell where the app
+>    points from the repo's docs, UI manifest or example settings, never from
+>    `.env`; when that cannot tell, pass a local address inline at launch. If the
+>    app points at a shared one, or may, and it cannot be stubbed or swapped for
+>    a local one, do not start the app; write the `Not pictured:` line saying so.
+> 4. **Start one version at a time**, never both. With
+>    `.flow/ui-validation.json`, save a fresh `flow-ui-validate` verdict for each
+>    and [launch it as the UI checks do](ui-smoke-pass.md#launch-and-drive), with
+>    `--cwd` for the copy; without one, run
+>    `flow-spawn --detach --stdout <log> --stderr <log> --cwd <dir> -- <dev command>`.
+>    [Stop](ui-smoke-pass.md#teardown-servers-and-browser-symmetric) the first
+>    version's whole process group and confirm its port is free before starting
+>    the second.
 > 5. **One script for both**, throwaway, under `.flow-tmp/`: the repo's own
->    Playwright, or the connected browser tools when it has none (never install
->    a browser). Same stubbed answers, clock, size and theme, made-up data only;
+>    Playwright, or, when it has none, the connected browser tools on a page in
+>    your own `isolatedContext` (never install a browser). Same stubbed answers,
+>    clock, size and theme, made-up data only;
 >    when old and new code read different fields, each answer carries both. Stub
 >    anything that costs money, sends something or takes a long wait, and refuse
 >    its start request. For a page behind sign-in use the repo's faked session or
 >    its local test account (`flow-ui-login`); never a real account, a picture of
 >    a login form, or credentials in a file. Sign-in alone is no reason to skip.
+>    A refused credential action means stop: try no other sign-in route, make no
+>    more browser or teardown calls, and write the `Not pictured:` line; the
+>    gate's `flow-browser-teardown --reap --record` cleans up.
 > 6. **Crop as you shoot.** Photograph the smallest element that holds the change
 >    and the label that gives it meaning (an element screenshot, or `clip`), the
 >    same crop on both sides, at 2x density, into `.flow-tmp/pr-images/`. Open
@@ -301,21 +319,29 @@ Contents: Sub-agent rule: the rest of the flat-fan-out rationale · Load the Tas
 >    `## What it looks like` straight after `## User-facing changes`. Its first
 >    sentence names the base commit and the PR commit pictured and says the data
 >    is made up; when the design review's own pairs are also there, it adds that
->    those show the page before the review's fixes, not the base branch. Then, per
->    state, a bold caption and a table:
->    - up to 400 CSS px wide: `| Before | After |`, each cell
->      `<img src="…" alt="…" width="<css px>">`;
+>    those show the page before the review's fixes, not the base branch. When
+>    nothing was pictured, leave that sentence out. Then, per state, a bold
+>    caption and a table, every image as
+>    `<img src="…" alt="…" width="<css px>">`:
+>    - up to 400 CSS px wide: `| Before | After |`;
 >    - wider: two one-column tables, Before above After;
->    - dark versions, folded under `<details>`, only when the app has a dark theme
->      and the change touches colour, border, shadow, an image or an icon;
+>    - dark versions, folded under `<details>` (blank line after `</summary>` and
+>      `</details>`), only when the app has a dark theme and the change touches
+>      colour, border, shadow, an image or an icon;
 >    - a new or removed screen says so in the empty cell;
 >    - a state that cannot be staged: `Not pictured: <state> — <reason>`.
-> 8. **Upload with `flow-pr-attach`, then clean up**, even after a failure: stop
->    each app and delete `.flow-tmp/base`, so later checks do not pick it up.
+> 8. **Upload with `flow-pr-attach`.** If it exits non-zero, replace each picture
+>    that did not upload with a `Not pictured:` line and push that description
+>    before going on, so no broken placeholder is merged.
+> 9. **Clean up**, even after a failure (but see the refusal in step 5): stop
+>    each app, `close_page` any page you opened, and delete `.flow-tmp/base`, so
+>    later checks do not pick it up.
 >
 > **Back at the gate later:** compare the PR commit named in the section with
 > HEAD. Retake only a part that changed since, and update the commit; otherwise
-> leave the section alone.
+> leave the section alone (the `already up to date` line). If a retake fails,
+> keep the unchanged pictures and replace only the changed part with a
+> `Not pictured:` line.
 
 ## Anchor tmux self-queries on TMUX_PANE
 
